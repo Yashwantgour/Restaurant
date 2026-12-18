@@ -1,0 +1,65 @@
+cmake_minimum_required(VERSION 3.20)
+project(restaurant_saas VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Drogon CONFIG REQUIRED)
+
+add_library(restaurant_core STATIC
+    src/config/AppConfig.cpp
+    src/utils/Logger.cpp
+    src/controllers/HealthController.cpp
+)
+
+target_include_directories(restaurant_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(restaurant_core PUBLIC
+    Drogon::Drogon
+)
+
+target_compile_options(restaurant_core PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic>
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
+)
+
+add_executable(restaurant_saas
+    src/main.cpp
+)
+
+target_link_libraries(restaurant_saas PRIVATE
+    restaurant_core
+)
+
+target_compile_options(restaurant_saas PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic>
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
+)
+
+option(BUILD_TESTING "Build unit and integration tests" ON)
+if(BUILD_TESTING)
+    enable_testing()
+    find_package(GTest CONFIG QUIET)
+    if(NOT GTest_FOUND)
+        find_package(GTest MODULE QUIET)
+    endif()
+    if(GTest_FOUND)
+        add_executable(restaurant_tests
+            tests/unit/test_foundation.cpp
+        )
+        target_link_libraries(restaurant_tests PRIVATE
+            restaurant_core
+            GTest::gtest_main
+        )
+        target_compile_options(restaurant_tests PRIVATE
+            $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic>
+        )
+        include(GoogleTest)
+        gtest_discover_tests(restaurant_tests)
+    else()
+        message(WARNING "GoogleTest not found; skipping test target build")
+    endif()
+endif()

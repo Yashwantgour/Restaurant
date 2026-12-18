@@ -1,0 +1,87 @@
+# Multi-Restaurant SaaS Management & Kitchen Automation Platform
+
+A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL 8 (InnoDB)**, **REST APIs**, **authenticated WebSockets**, and **HTML5/CSS3/JavaScript** role-based dashboards.
+
+## Current Status
+
+- **Completed / In Progress:** Task 1 — Project Foundation (`C++20`, `CMake`, `Drogon`, `AppConfig`, `Logger`, `GET /api/v1/health`, `GoogleTest`, `Docker`)
+- See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
+
+## Repository Structure
+
+```text
+Restaurant/
+├── CMakeLists.txt
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── TASK_STATUS.md
+├── docker/
+│   └── Dockerfile
+├── docs/                  # Architecture, DB schema, API spec, security & roadmap
+├── include/
+│   ├── config/            # AppConfig
+│   ├── controllers/       # HealthController
+│   └── utils/             # Thread-safe Logger
+├── src/
+│   ├── config/
+│   ├── controllers/
+│   ├── utils/
+│   └── main.cpp
+└── tests/
+    └── unit/              # GoogleTest unit tests
+```
+
+## Build & Run Guide
+
+### Option 1: Docker Compose (Recommended on Windows / macOS / Linux)
+
+1. Copy `.env.example` to `.env` (optional for Task 1 defaults; never commit `.env`):
+   ```bash
+   cp .env.example .env
+   ```
+2. Build and start the backend container (this also compiles `restaurant_saas` and runs `ctest` unit tests inside the builder stage):
+   ```bash
+   docker compose up --build
+   ```
+3. Verify the health endpoint:
+   ```bash
+   curl http://localhost:8080/api/v1/health
+   ```
+   Expected JSON (`200 OK`):
+   ```json
+   {
+     "environment": "development",
+     "service": "restaurant-saas",
+     "status": "ok",
+     "version": "0.1.0"
+   }
+   ```
+
+### Option 2: Native Linux Build (Ubuntu / Debian with Drogon installed)
+
+1. Install dependencies: C++20 compiler (`g++` / `clang++`), `cmake` (>= 3.20), `ninja-build`, `libdrogon-dev` (or Drogon built from source), and `libgtest-dev`.
+2. Configure, build, and run tests:
+   ```bash
+   cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+   cmake --build build --parallel
+   ctest --test-dir build --output-on-failure
+   ```
+3. Run the server:
+   ```bash
+   ./build/restaurant_saas
+   ```
+
+## Documentation
+
+All system specifications are maintained in [`docs/`](./docs/):
+- [Project Requirements](./docs/PROJECT_REQUIREMENTS.md)
+- [Tech Stack](./docs/TECH_STACK.md)
+- [System Architecture](./docs/ARCHITECTURE.md)
+- [Database Schema](./docs/DATABASE_SCHEMA.md)
+- [API Specification](./docs/API_SPEC.md)
+- [Security Requirements](./docs/SECURITY.md)
+- [Implementation Roadmap](./docs/IMPLEMENTATION_ROADMAP.md)
+- [Testing Checklist](./docs/TESTING_CHECKLIST.md)
+- [AI Working Rules](./docs/AI_WORKING_RULES.md)
+- [Changelog](./docs/CHANGELOG.md)

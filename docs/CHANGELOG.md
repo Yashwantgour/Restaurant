@@ -1,0 +1,64 @@
+# Changelog
+
+Record meaningful product and architecture decisions here.
+
+## Initial documentation baseline
+
+Created documentation for: - project identity and requirements - C++
+technology stack - system architecture - multi-tenant database schema -
+API specification - feature scope - security requirements -
+implementation roadmap - future implementation - environment
+configuration - deployment - testing checklist - AI coding rules
+
+## Architecture decisions
+
+### C++20 backend
+
+-   Decision: C++20 with Drogon.
+-   Reason: demonstrate C++ OOPS, networking and backend engineering.
+-   Affected: `TECH_STACK.md`, `ARCHITECTURE.md`.
+
+### MySQL 8
+
+-   Decision: MySQL 8 with InnoDB.
+-   Reason: relational integrity, transactions, joins and concurrency
+    control.
+-   Affected: `TECH_STACK.md`, `DATABASE_SCHEMA.md`.
+
+### Multi-tenant SaaS
+
+-   Decision: each restaurant is an isolated tenant.
+-   Reason: multiple owners use one platform without seeing one
+    another's business data.
+-   Affected: requirements, architecture, schema and security docs.
+
+### Automatic Free-plan provisioning
+
+-   Decision: owner registration creates user, restaurant, owner
+    membership and Free subscription in one transaction.
+-   Reason: a new restaurant should receive a ready-to-configure
+    workspace.
+-   Affected: requirements, architecture, schema and roadmap.
+
+### Realtime kitchen updates
+
+-   Decision: authenticated tenant-scoped WebSockets; database remains
+    authoritative.
+-   Reason: kitchen screens need timely order updates.
+-   Affected: architecture, API and security docs.
+
+## Change entry template
+
+``` text
+## YYYY-MM-DD — Decision title
+- Decision:
+- Reason:
+- Affected files:
+- Migration / compatibility notes:
+```
+
+## 2026-12-18 — Task 1: Project Foundation & Dockerized C++20/Drogon Runtime
+- Decision: Implemented the C++20/Drogon/CMake backend foundation (`AppConfig`, thread-safe `Logger`, `HealthController`, centralized 404/exception handling) with a multi-stage Docker build on `drogonframework/drogon:latest` and GoogleTest unit testing.
+- Reason: Native Windows hosts lack CMake/Drogon/MySQL dev headers; Docker provides a reproducible Linux C++20 + Drogon + MySQL 8 development and verification runtime.
+- Affected files: `CMakeLists.txt`, `.env.example`, `docker/Dockerfile`, `docker-compose.yml`, `include/`, `src/`, `tests/unit/test_foundation.cpp`, `README.md`, `TASK_STATUS.md`, `docs/IMPLEMENTATION_ROADMAP.md`.
+- Migration / compatibility notes: Database connection and SQL migrations will be added in Tasks 2 and 3.

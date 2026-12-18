@@ -1,0 +1,22 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: restaurant_saas_backend
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    env_file:
+      - .env.example
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
+      APP_THREADS: ${APP_THREADS:-4}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DB_HOST: ${DB_HOST:-mysql}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-restaurant_saas}
+      DB_USER: ${DB_USER:-restaurant_app}
+      DB_PASSWORD: ${DB_PASSWORD:-change_me_local_dev}
+    restart: unless-stopped

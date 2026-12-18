@@ -1,0 +1,140 @@
+#include "config/AppConfig.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+
+namespace restaurant::config {
+
+namespace {
+
+std::string trim(const std::string& s) {
+    const auto start = s.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos) {
+        return "";
+    }
+    const auto end = s.find_last_not_of(" \t\r\n");
+    return s.substr(start, end - start + 1);
+}
+
+std::string stripQuotes(const std::string& value) {
+    if (value.size() >= 2 &&
+        ((value.front() == '"' && value.back() == '"') ||
+         (value.front() == '\'' && value.back() == '\''))) {
+        return value.substr(1, value.size() - 2);
+    }
+    return value;
+}
+
+std::unordered_map<std::string, std::string> parseEnvFile(const std::string& path) {
+    std::unordered_map<std::string, std::string> values;
+    std::ifstream file(path);
+    if (!file.is_open()) {
+        return values;
+    }
+
+    std::string line;
+    while (std::getline(file, line)) {
+        const auto cleaned = trim(line);
+        if (cleaned.empty() || cleaned.front() == '#') {
+            continue;
+        }
+        const auto eqPos = cleaned.find('=');
+        if (eqPos == std::string::npos) {
+            continue;
+        }
+        const auto key = trim(cleaned.substr(0, eqPos));
+        const auto val = stripQuotes(trim(cleaned.substr(eqPos + 1)));
+        if (!key.empty()) {
+            values.emplace(key, val);
+        }
+    }
+    return values;
+}
+
+std::string getEnvOrFile(const char* name,
+                         const std::unordered_map<std::string, std::string>& fileValues,
+                         const std::string& fallback) {
+    if (const char* envVal = std::getenv(name); envVal != nullptr && envVal[0] != '\0') {
+        return std::string(envVal);
+    }
+    if (const auto it = fileValues.find(name); it != fileValues.end() && !it->second.empty()) {
+        return it->second;
+    }
+    return fallback;
+}
+
+std::uint16_t parsePort(const std::string& raw, const std::string& fieldName) {
+    try {
+        const unsigned long parsed = std::stoul(raw);
+        if (parsed == 0 || parsed > 65535) {
+            throw std::invalid_argument(fieldName + " must be between 1 and 65535");
+        }
+        return static_cast<std::uint16_t>(parsed);
+    } catch (const std::invalid_argument&) {
+        throw;
+    } catch (const std::exception&) {
+        throw std::invalid_argument("Invalid port value for " + fieldName);
+    }
+}
+
+std::size_t parsePositiveSize(const std::string& raw, const std::string& fieldName) {
+    try {
+        const unsigned long parsed = std::stoul(raw);
+        if (parsed == 0) {
+            throw std::invalid_argument(fieldName + " must be greater than 0");
+        }
+        return static_cast<std::size_t>(parsed);
+    } catch (const std::invalid_argument&) {
+        throw;
+    } catch (const std::exception&) {
+        throw std::invalid_argument("Invalid integer value for " + fieldName);
+    }
+}
+
+}  // namespace
+
+AppConfig AppConfig::loadFromEnv(const std::string& envFilePath) {
+    const auto fileValues = parseEnvFile(envFilePath);
+
+    AppConfig cfg;
+    cfg.appEnv = getEnvOrFile("APP_ENV", fileValues, cfg.appEnv);
+    cfg.appHost = getEnvOrFile("APP_HOST", fileValues, cfg.appHost);
+    cfg.appPort = parsePort(getEnvOrFile("APP_PORT", fileValues, "8080"), "APP_PORT");
+    cfg.appThreads = parsePositiveSize(getEnvOrFile("APP_THREADS", fileValues, "4"), "APP_THREADS");
+
+    cfg.logLevel = getEnvOrFile("LOG_LEVEL", fileValues, cfg.logLevel);
+    std::transform(cfg.logLevel.begin(), cfg.logLevel.end(), cfg.logLevel.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+
+    cfg.dbHost = getEnvOrFile("DB_HOST", fileValues, cfg.dbHost);
+    cfg.dbPort = parsePort(getEnvOrFile("DB_PORT", fileValues, "3306"), "DB_PORT");
+    cfg.dbName = getEnvOrFile("DB_NAME", fileValues, cfg.dbName);
+    cfg.dbUser = getEnvOrFile("DB_USER", fileValues, cfg.dbUser);
+    cfg.dbPassword = getEnvOrFile("DB_PASSWORD", fileValues, "");
+    cfg.corsAllowedOrigins = getEnvOrFile("CORS_ALLOWED_ORIGINS", fileValues, cfg.corsAllowedOrigins);
+
+    cfg.validate();
+    return cfg;
+}
+
+void AppConfig::validate() const {
+    if (appHost.empty()) {
+        throw std::invalid_argument("APP_HOST must not be empty");
+    }
+    if (appPort == 0) {
+        throw std::invalid_argument("APP_PORT must be between 1 and 65535");
+    }
+    if (appThreads == 0) {
+        throw std::invalid_argument("APP_THREADS must be greater than 0");
+    }
+    if (logLevel != "debug" && logLevel != "info" && logLevel != "warn" && logLevel != "error") {
+        throw std::invalid_argument("LOG_LEVEL must be one of: debug, info, warn, error");
+    }
+}
+
+}  // namespace restaurant::config
