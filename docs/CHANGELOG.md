@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 12: Customer Ordering (Public QR)
+
+- Added `OrderRecord`, `OrderItemRecord`, `OrderItemAddonSnapshot`, `OrderStatusHistoryRecord`, `PublicMenuPayload`, and order input structs in `include/models/Order.h`.
+- Added `IPublicOrderRepository` / `MySqlPublicOrderRepository` enforcing server-side integer-cents pricing (`subtotal`, `taxAmount`, `totalAmount`) from active `menu_items`, `item_variants`, `add_ons`, and `restaurants.tax_rate_percent`, immutable price/name snapshots in `order_items` and `order_item_addons`, `order_status_history` initial `PLACED` row, tenant-scoped `idempotency_keys` (`Idempotency-Replayed` / `409 IDEMPOTENCY_CONFLICT`), and synchronous `COMMIT`.
+- Added `PublicOrderService` and `PublicOrderController` exposing rate-limited `/api/v1/public/restaurants/{slug}/menu`, `/table-session`, `/orders`, and session-token-gated `/orders/{orderId}`.
+- Added `tests/unit/test_public_orders.cpp` and verified **31 / 31** `ctest` tests (`0.43s`) plus live MySQL 8 E2E checks (public menu, QR session open, server-computed totals ignoring client prices, idempotency replay & conflict, `OUT_OF_STOCK` `409`, cross-tenant item rejection `400`, and session-scoped order tracking `200`/`404`).
+
 ## 2026-12-18 — Task 11: Tables, QR Codes & Dining Sessions
 
 - Added `DiningTableRecord`, `DiningSessionRecord`, `TableQrInfo`, and `PublicQrLookupRecord` models in `include/models/Table.h`.

@@ -22,8 +22,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 - [x] **Task 11: Tables & QR Codes** *(COMPLETED 2026-12-18)* — `Table` / `DiningSession` / `PublicQrLookupRecord` models, `ITableRepository` / `MySqlTableRepository` (transactional `FOR UPDATE` plan `max_tables=10` limit, synchronous `COMMIT`, `SHA-256` hashed opaque QR/session tokens, `ON DELETE RESTRICT` session guard, and `audit_logs`), `TableService`, `TableController` (`/api/v1/tables*`, `/tables/{id}/qr-code*`, `/tables/{id}/sessions`, `/sessions/{id}/close`, `/api/v1/public/qr/validate`), 30/30 unit tests, and live MySQL 8 E2E checks.
 
 ### Phase 4 — Operations
-- [ ] **Task 12: Customer Ordering (Public QR)** *(NEXT — Depends on: Task 10, Task 11)* — Public menu API, table session validation, server-side pricing, immutable order/addon snapshots, idempotency.
-- [ ] **Task 13: Order Management** *(Depends on: Task 12)* — Order lifecycle state machine (`PLACED -> ACCEPTED -> PREPARING -> READY -> SERVED -> COMPLETED`), cancellation, status history.
+- [x] **Task 12: Customer Ordering (Public QR)** *(COMPLETED 2026-12-18)* — `Order` / `PublicMenuPayload` models, `IPublicOrderRepository` / `MySqlPublicOrderRepository` (transactional server-side integer-cents pricing, immutable `order_items` + `order_item_addons` + `order_status_history` snapshots, tenant-scoped `idempotency_keys` replay/conflict detection, `OUT_OF_STOCK`/`UNAVAILABLE` rejection, synchronous `COMMIT`, `audit_logs`), `PublicOrderService`, `PublicOrderController` (`/api/v1/public/restaurants/{slug}/menu`, `/table-session`, `/orders`, `/orders/{orderId}`), 31/31 unit tests, and live MySQL 8 E2E checks.
+- [ ] **Task 13: Order Management** *(NEXT — Depends on: Task 12)* — Order lifecycle state machine (`PLACED -> ACCEPTED -> PREPARING -> READY -> SERVED -> COMPLETED`), cancellation, status history.
 - [ ] **Task 14: Kitchen Display System (KDS)** *(Depends on: Task 13)* — Kitchen tickets, authenticated tenant-scoped WebSocket rooms (`/ws/kitchen`), reconnect state recovery, Kitchen UI.
 - [ ] **Task 15: Waiter Dashboard** *(Depends on: Task 14)* — Table status, active/ready order tracking, mark served, Waiter UI.
 - [ ] **Task 16: POS & Billing** *(Depends on: Task 13, Task 15)* — Cashier checkout, invoice generation, tax/discount calculation, cash/card/UPI payment records, refund & webhook verification hooks, Cashier UI.
@@ -44,8 +44,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 11 — Tables & QR Codes (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 45 build targets, 0 errors).
-  - Unit Tests: `ctest` passed **30 / 30** tests (`0.43 sec`), including `TableQrTest.TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation` covering table CRUD, FREE plan `max_tables` enforcement (`403`), opaque 256-bit QR token generation/rotation/revocation without hash leakage, `WAITER`/`CASHIER`/`CHEF` RBAC matrix, dining session open/close lifecycle, and cross-tenant isolation (`404`).
-  - Live E2E Tests: Verified Chef denial (`403`), `T1..T10` creation (`201`) + duplicate (`409`) + 11th FREE limit (`403`), QR generation + public validation (`200`), QR rotation revoking old token (`404`) + enabling new (`200`), dining session open (`201`) blocking table delete (`409`) -> close (`200`) returning table to `AVAILABLE`, cross-tenant `404`, QR revoke (`200` -> `404`), and MySQL `audit_logs`.
-- **Next Task:** Task 12 — Customer Ordering (Public QR) (awaiting user approval)
+- **Last Completed Task:** Task 12 — Customer Ordering (Public QR) (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 49 build targets, 0 errors).
+  - Unit Tests: `ctest` passed **31 / 31** tests (`0.43 sec`), including `PublicOrderTest.QrSessionServerPricingIdempotencyAndAccessControl` covering active-restaurant public menu lookup, QR session creation, server-side integer-cents calculation (`subtotal`, `taxAmount`, `totalAmount`) ignoring client prices, idempotency replay & `409` conflict, `OUT_OF_STOCK` rejection, and session-token order tracking access control.
+  - Live E2E Tests: Verified public menu (`200`), QR table-session open (`201`), order creation (`201`, `subtotal=800.00`, `tax=40.00`, `total=840.00`), idempotency replay (`201`, `Idempotency-Replayed: true`, `orders_cnt=1`, `idem_cnt=1`), idempotency conflict (`409`), `OUT_OF_STOCK` (`409`), cross-tenant item rejection (`400`), and session-scoped order tracking (`200` / `404`).
+- **Next Task:** Task 13 — Order Management (awaiting user approval)

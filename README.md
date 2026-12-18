@@ -16,6 +16,7 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 9 — Employee Management (`EmployeeRepository`, `EmployeeService`, `EmployeeController`, staff invitations, role/status lifecycle, FREE plan employee limits, audit logging)
   - Task 10 — Menu Management (`MenuValidator`, `MenuRepository`, `MenuService`, `MenuController`, categories, items, variants, add-ons, availability toggles, FREE plan item limits, audit logging)
   - Task 11 — Tables & QR Codes (`TableRepository`, `TableService`, `TableController`, dining tables, unguessable hashed QR generation/rotation/revocation, public QR validation, dining sessions, FREE plan table limits)
+  - Task 12 — Customer Ordering (Public QR) (`PublicOrderRepository`, `PublicOrderService`, `PublicOrderController`, public menu, QR session open, server-side cents pricing, immutable snapshots, `idempotency_keys` replay protection)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -32,11 +33,11 @@ Restaurant/
 ├── docs/                  # Architecture, DB schema, API spec, security & roadmap
 ├── include/
 │   ├── config/            # AppConfig
-│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController, EmployeeController, MenuController, TableController
+│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController, EmployeeController, MenuController, TableController, PublicOrderController
 │   ├── middleware/        # RateLimiter, TenantContext, TenantMiddleware, RbacGuard, PlatformAuthMiddleware
-│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord, Menu*, DiningTable*)
-│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository, MenuRepository, TableRepository
-│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService, MenuService, TableService
+│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord, Menu*, DiningTable*, Order*)
+│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository, MenuRepository, TableRepository, PublicOrderRepository
+│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService, MenuService, TableService, PublicOrderService
 │   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
 │   └── validators/        # AuthValidator, RestaurantValidator, MenuValidator
 ├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)
