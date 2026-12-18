@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 3 of 11 (Tenant Security & RBAC — Task 6 next; Tasks 1–5 complete)
-Plan: Task 5 verified; ready for Task 6 (Tenant Isolation Middleware)
-Status: Waiting for approval before Task 6
-Last activity: 2026-12-18 — Completed Task 5 (Atomic owner + restaurant + OWNER + FREE plan provisioning, rollback E2E, 19/19 unit tests)
+Phase: 3 of 11 (Tenant Security & RBAC — Task 7 next; Tasks 1–6 complete)
+Plan: Task 6 verified; ready for Task 7 (Roles & Permissions RBAC)
+Status: Waiting for approval before Task 7
+Last activity: 2026-12-18 — Completed Task 6 (TenantContext, TenantMiddleware, cross-tenant tampering blocks, 22/22 unit tests + live E2E)
 
-Progress: [███░░░░░░░] 21%
+Progress: [███░░░░░░░] 25%
 
 ## Performance Metrics
 

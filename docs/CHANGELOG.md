@@ -57,6 +57,12 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 6: Tenant Isolation Middleware & Trusted TenantContext
+- Decision: Added `TenantContext`, `ITenantRepository`/`MySqlTenantRepository`, `TenantMiddleware`, and `RestaurantController` (`/api/v1/restaurants/current` and `/api/v1/restaurants/{restaurantId}`) so every tenant-scoped query requires a server-resolved `TenantContext` and rejects URL/header/body `restaurantId` tampering.
+- Reason: Prevents horizontal cross-tenant privilege escalation and enforces active user, membership, and restaurant checks before controller/repository execution.
+- Affected files: `include/middleware/TenantContext.h`, `include/middleware/TenantMiddleware.h`, `src/middleware/TenantMiddleware.cpp`, `include/repositories/TenantRepository.h`, `src/repositories/TenantRepository.cpp`, `include/controllers/RestaurantController.h`, `src/controllers/RestaurantController.cpp`, `src/main.cpp`, `CMakeLists.txt`, `tests/unit/test_tenant_isolation.cpp`.
+- Migration / compatibility notes: Loads `role_permissions` into `TenantContext.permissions` for RBAC enforcement in Task 7.
+
 ## 2026-12-18 — Task 5: Atomic Owner & Free-Plan Tenant Provisioning
 - Decision: Upgraded `POST /api/v1/auth/register` to provision `users`, `restaurants`, `restaurant_members` (`OWNER`), `subscriptions` (`FREE`), `email_verification_tokens`, and `audit_logs` inside one ACID MySQL transaction, and exposed `GET /api/v1/restaurants` for workspace lookup.
 - Reason: Guarantees zero partial tenant records on any failure while automatically disambiguating default restaurant slugs and rejecting explicit duplicate slugs/emails safely.

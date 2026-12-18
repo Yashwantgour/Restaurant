@@ -15,13 +15,16 @@ add_library(restaurant_core STATIC
     src/utils/PasswordHasher.cpp
     src/utils/JwtService.cpp
     src/middleware/RateLimiter.cpp
+    src/middleware/TenantMiddleware.cpp
     src/validators/AuthValidator.cpp
     src/services/EmailSender.cpp
     src/services/AuthService.cpp
     src/repositories/Database.cpp
     src/repositories/AuthRepository.cpp
+    src/repositories/TenantRepository.cpp
     src/controllers/HealthController.cpp
     src/controllers/AuthController.cpp
+    src/controllers/RestaurantController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -63,6 +66,7 @@ if(BUILD_TESTING)
         add_executable(restaurant_tests
             tests/unit/test_foundation.cpp
             tests/unit/test_auth.cpp
+            tests/unit/test_tenant_isolation.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core

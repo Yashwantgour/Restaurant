@@ -1,9 +1,12 @@
 #include "config/AppConfig.h"
 #include "controllers/AuthController.h"
 #include "controllers/HealthController.h"
+#include "controllers/RestaurantController.h"
 #include "middleware/RateLimiter.h"
+#include "middleware/TenantMiddleware.h"
 #include "repositories/AuthRepository.h"
 #include "repositories/Database.h"
+#include "repositories/TenantRepository.h"
 #include "services/AuthService.h"
 #include "services/EmailSender.h"
 #include "utils/JwtService.h"
@@ -75,6 +78,13 @@ int main() {
         cfg.authRateLimitPerMinute, std::chrono::seconds(60));
     restaurant::controllers::AuthController::setDependencies(
         authService, jwtService, rateLimiter);
+
+    auto tenantRepo =
+        std::make_shared<restaurant::repositories::MySqlTenantRepository>(database);
+    auto tenantMiddleware =
+        std::make_shared<restaurant::middleware::TenantMiddleware>(jwtService, tenantRepo);
+    restaurant::controllers::RestaurantController::setDependencies(
+        tenantMiddleware, tenantRepo);
 
     logger.info("Main",
                 "Configured MySQL client pool for " + cfg.dbHost + ":" +
