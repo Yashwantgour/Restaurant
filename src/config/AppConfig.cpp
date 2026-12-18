@@ -69,9 +69,14 @@ std::string getEnvOrFile(const char* name,
 }
 
 std::uint16_t parsePort(const std::string& raw, const std::string& fieldName) {
+    if (raw.empty() || !std::all_of(raw.begin(), raw.end(),
+                                    [](unsigned char ch) { return std::isdigit(ch) != 0; })) {
+        throw std::invalid_argument("Invalid port value for " + fieldName);
+    }
     try {
-        const unsigned long parsed = std::stoul(raw);
-        if (parsed == 0 || parsed > 65535) {
+        std::size_t pos = 0;
+        const unsigned long parsed = std::stoul(raw, &pos, 10);
+        if (pos != raw.size() || parsed == 0 || parsed > 65535) {
             throw std::invalid_argument(fieldName + " must be between 1 and 65535");
         }
         return static_cast<std::uint16_t>(parsed);
@@ -83,9 +88,14 @@ std::uint16_t parsePort(const std::string& raw, const std::string& fieldName) {
 }
 
 std::size_t parsePositiveSize(const std::string& raw, const std::string& fieldName) {
+    if (raw.empty() || !std::all_of(raw.begin(), raw.end(),
+                                    [](unsigned char ch) { return std::isdigit(ch) != 0; })) {
+        throw std::invalid_argument("Invalid integer value for " + fieldName);
+    }
     try {
-        const unsigned long parsed = std::stoul(raw);
-        if (parsed == 0) {
+        std::size_t pos = 0;
+        const unsigned long parsed = std::stoul(raw, &pos, 10);
+        if (pos != raw.size() || parsed == 0) {
             throw std::invalid_argument(fieldName + " must be greater than 0");
         }
         return static_cast<std::size_t>(parsed);

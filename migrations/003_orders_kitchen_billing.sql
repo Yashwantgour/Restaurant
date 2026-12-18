@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS orders (
     UNIQUE KEY uq_orders_tenant_number (restaurant_id, order_number),
     KEY idx_orders_tenant_created (restaurant_id, created_at),
     KEY idx_orders_tenant_status (restaurant_id, status),
+    CONSTRAINT chk_orders_amounts CHECK (subtotal >= 0 AND tax_amount >= 0 AND discount_amount >= 0 AND total_amount >= 0),
     CONSTRAINT fk_orders_restaurant
         FOREIGN KEY (restaurant_id) REFERENCES restaurants (restaurant_id) ON DELETE RESTRICT,
     CONSTRAINT fk_orders_customer
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS order_items (
     UNIQUE KEY uq_order_items_tenant_id (restaurant_id, order_item_id),
     KEY idx_order_items_tenant_order (restaurant_id, order_id),
     CONSTRAINT chk_order_items_qty CHECK (quantity > 0),
+    CONSTRAINT chk_order_items_amounts CHECK (unit_price_snapshot >= 0 AND line_total >= 0),
     CONSTRAINT fk_order_items_order
         FOREIGN KEY (restaurant_id, order_id) REFERENCES orders (restaurant_id, order_id) ON DELETE RESTRICT,
     CONSTRAINT fk_order_items_item
@@ -143,6 +145,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     UNIQUE KEY uq_invoices_tenant_id (restaurant_id, invoice_id),
     UNIQUE KEY uq_invoices_tenant_order (restaurant_id, order_id),
     UNIQUE KEY uq_invoices_tenant_number (restaurant_id, invoice_number),
+    CONSTRAINT chk_invoices_amounts CHECK (subtotal >= 0 AND tax_amount >= 0 AND discount_amount >= 0 AND total_amount >= 0),
     CONSTRAINT fk_invoices_order
         FOREIGN KEY (restaurant_id, order_id) REFERENCES orders (restaurant_id, order_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

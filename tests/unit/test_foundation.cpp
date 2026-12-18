@@ -75,6 +75,22 @@ TEST(AppConfigTest, RejectsInvalidPortAndLogLevel) {
     EXPECT_THROW(cfg.validate(), std::invalid_argument);
 }
 
+TEST(AppConfigTest, RejectsMalformedNumericEnvValues) {
+    unsetEnvVar("APP_THREADS");
+    setEnvVar("APP_PORT", "8080abc");
+    EXPECT_THROW(restaurant::config::AppConfig::loadFromEnv("nonexistent.env"), std::invalid_argument);
+
+    setEnvVar("APP_PORT", "65536");
+    EXPECT_THROW(restaurant::config::AppConfig::loadFromEnv("nonexistent.env"), std::invalid_argument);
+
+    setEnvVar("APP_PORT", "8080");
+    setEnvVar("APP_THREADS", "-1");
+    EXPECT_THROW(restaurant::config::AppConfig::loadFromEnv("nonexistent.env"), std::invalid_argument);
+
+    unsetEnvVar("APP_PORT");
+    unsetEnvVar("APP_THREADS");
+}
+
 TEST(HealthControllerTest, BuildsExpectedJsonPayload) {
     const auto payload = restaurant::controllers::HealthController::buildHealthPayload("testing");
     EXPECT_EQ(payload["status"].asString(), "ok");

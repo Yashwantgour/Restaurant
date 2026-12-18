@@ -122,11 +122,13 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     restaurant_id BIGINT UNSIGNED NOT NULL,
     plan_id BIGINT UNSIGNED NOT NULL,
     status ENUM('ACTIVE', 'TRIAL', 'PAST_DUE', 'EXPIRED', 'CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+    is_current TINYINT(1) GENERATED ALWAYS AS (IF(status IN ('ACTIVE', 'TRIAL'), 1, NULL)) STORED,
     start_date DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     end_date DATETIME(3) NULL,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     PRIMARY KEY (subscription_id),
+    UNIQUE KEY uq_subscriptions_one_current (restaurant_id, is_current),
     KEY idx_subscriptions_restaurant_status (restaurant_id, status),
     CONSTRAINT fk_subscriptions_restaurant
         FOREIGN KEY (restaurant_id) REFERENCES restaurants (restaurant_id) ON DELETE CASCADE,

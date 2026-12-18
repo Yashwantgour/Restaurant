@@ -21,12 +21,17 @@ FROM drogonframework/drogon:latest AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system appuser \
+    && useradd --system --gid appuser --no-create-home appuser
 
 WORKDIR /app
 
 COPY --from=builder /app/build/restaurant_saas /app/restaurant_saas
 COPY .env.example /app/.env.example
+
+RUN chown -R appuser:appuser /app
+USER appuser
 
 EXPOSE 8080
 
