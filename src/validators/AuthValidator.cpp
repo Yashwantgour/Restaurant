@@ -85,8 +85,12 @@ bool AuthValidator::isValidEmail(std::string_view normalizedEmail, std::string& 
         return false;
     }
     const std::string_view domain = normalizedEmail.substr(atPos + 1);
+    if (domain.size() < 3) {
+        errorMessage = "Email domain is invalid";
+        return false;
+    }
     const auto dotPos = domain.find('.');
-    if (domain.size() < 3 || dotPos == std::string_view::npos || dotPos == 0 ||
+    if (dotPos == std::string_view::npos || dotPos == 0 ||
         dotPos == domain.size() - 1 || domain.find("..") != std::string_view::npos) {
         errorMessage = "Email domain is invalid";
         return false;
