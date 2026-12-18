@@ -213,6 +213,7 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
         const std::uint64_t orderId = oRes.insertId();
 
         order_sql::insertOrderLinesAndSnapshots(tx, restaurantId, orderId, pricing.lines);
+        order_sql::createKitchenTicketForOrder(tx, restaurantId, orderId);
 
         const std::string histReason = "Staff created order";
         tx->execSqlSync(
@@ -278,6 +279,7 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
         tx->execSqlSync(
             "UPDATE orders SET status = ? WHERE restaurant_id = ? AND order_id = ?",
             targetStatus, restaurantId, orderId);
+        order_sql::syncKitchenTicketStatus(tx, restaurantId, orderId, targetStatus);
 
         const std::string reasonVal = reason.value_or("");
         tx->execSqlSync(

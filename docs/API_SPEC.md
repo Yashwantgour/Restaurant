@@ -95,10 +95,13 @@ Validate every status transition server-side.
 
 ``` text
 GET   /kitchen/tickets
+GET   /kitchen/orders
 GET   /kitchen/tickets/:ticketId
 POST  /kitchen/tickets/:ticketId/start
 POST  /kitchen/tickets/:ticketId/ready
 PATCH /kitchen/tickets/:ticketId/status
+WS    /ws/kitchen
+WS    /api/v1/ws/kitchen
 ```
 
 ## Billing and payments

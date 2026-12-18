@@ -106,8 +106,15 @@ std::optional<std::uint64_t> TenantMiddleware::parsePositiveId(const std::string
 
 TenantAuthOutcome TenantMiddleware::resolve(
     const drogon::HttpRequestPtr& req,
-    const std::optional<std::string>& rawPathRestaurantId) const {
-    const auto bearer = extractBearerToken(req);
+    const std::optional<std::string>& rawPathRestaurantId,
+    bool allowQueryToken) const {
+    auto bearer = extractBearerToken(req);
+    if (!bearer.has_value() && allowQueryToken) {
+        const std::string qTok = req->getParameter("token");
+        if (!qTok.empty()) {
+            bearer = qTok;
+        }
+    }
     if (!bearer.has_value()) {
         return {false, std::nullopt,
                 jsonError(drogon::k401Unauthorized, "UNAUTHORIZED",
@@ -132,7 +139,10 @@ TenantAuthOutcome TenantMiddleware::resolve(
         targetId = *parsedPath;
     }
 
-    const std::string headerRaw = req->getHeader("X-Restaurant-Id");
+    std::string headerRaw = req->getHeader("X-Restaurant-Id");
+    if (headerRaw.empty() && allowQueryToken) {
+        headerRaw = req->getParameter("restaurantId");
+    }
     if (!headerRaw.empty()) {
         const auto parsedHeader = parsePositiveId(headerRaw);
         if (!parsedHeader.has_value()) {

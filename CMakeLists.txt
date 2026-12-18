@@ -29,6 +29,8 @@ add_library(restaurant_core STATIC
     src/services/TableService.cpp
     src/services/PublicOrderService.cpp
     src/services/OrderService.cpp
+    src/services/KitchenEventHub.cpp
+    src/services/KitchenService.cpp
     src/repositories/Database.cpp
     src/repositories/AuthRepository.cpp
     src/repositories/TenantRepository.cpp
@@ -40,6 +42,7 @@ add_library(restaurant_core STATIC
     src/repositories/PublicOrderRepository.cpp
     src/repositories/OrderSqlHelper.cpp
     src/repositories/OrderRepository.cpp
+    src/repositories/KitchenRepository.cpp
     src/controllers/HealthController.cpp
     src/controllers/AuthController.cpp
     src/controllers/RestaurantController.cpp
@@ -49,6 +52,8 @@ add_library(restaurant_core STATIC
     src/controllers/TableController.cpp
     src/controllers/PublicOrderController.cpp
     src/controllers/OrderController.cpp
+    src/controllers/KitchenController.cpp
+    src/controllers/KitchenWebSocketController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -98,6 +103,7 @@ if(BUILD_TESTING)
             tests/unit/test_tables.cpp
             tests/unit/test_public_orders.cpp
             tests/unit/test_orders.cpp
+            tests/unit/test_kitchen.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core

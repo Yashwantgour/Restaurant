@@ -369,4 +369,64 @@ std::string serializeOrderSnapshotJson(const models::OrderRecord& order,
     return Json::writeString(builder, root);
 }
 
+std::uint64_t createKitchenTicketForOrder(const drogon::orm::DbClientPtr& tx,
+                                          std::uint64_t restaurantId,
+                                          std::uint64_t orderId) {
+    const std::string statusPending = "PENDING";
+    const auto tkRes = tx->execSqlSync(
+        "INSERT INTO kitchen_tickets (restaurant_id, order_id, status, priority) "
+        "VALUES (?, ?, ?, 0)",
+        restaurantId, orderId, statusPending);
+    const std::uint64_t ticketId = tkRes.insertId();
+
+    tx->execSqlSync(
+        "INSERT INTO kitchen_ticket_items "
+        "(restaurant_id, ticket_id, order_item_id, quantity, status, notes) "
+        "SELECT restaurant_id, ?, order_item_id, quantity, ?, notes "
+        "FROM order_items WHERE restaurant_id = ? AND order_id = ? "
+        "ORDER BY order_item_id ASC",
+        ticketId, statusPending, restaurantId, orderId);
+
+    return ticketId;
+}
+
+void syncKitchenTicketStatus(const drogon::orm::DbClientPtr& tx,
+                             std::uint64_t restaurantId,
+                             std::uint64_t orderId,
+                             const std::string& newOrderStatus) {
+    if (newOrderStatus != "ACCEPTED" && newOrderStatus != "PREPARING" &&
+        newOrderStatus != "READY" && newOrderStatus != "CANCELLED") {
+        return;
+    }
+
+    if (newOrderStatus == "PREPARING") {
+        tx->execSqlSync(
+            "UPDATE kitchen_tickets SET status = 'PREPARING', "
+            "started_at = COALESCE(started_at, UTC_TIMESTAMP(3)) "
+            "WHERE restaurant_id = ? AND order_id = ?",
+            restaurantId, orderId);
+    } else if (newOrderStatus == "READY") {
+        tx->execSqlSync(
+            "UPDATE kitchen_tickets SET status = 'READY', "
+            "ready_at = COALESCE(ready_at, UTC_TIMESTAMP(3)) "
+            "WHERE restaurant_id = ? AND order_id = ?",
+            restaurantId, orderId);
+    } else {
+        tx->execSqlSync(
+            "UPDATE kitchen_tickets SET status = ? "
+            "WHERE restaurant_id = ? AND order_id = ?",
+            newOrderStatus, restaurantId, orderId);
+    }
+
+    if (newOrderStatus == "PREPARING" || newOrderStatus == "READY" ||
+        newOrderStatus == "CANCELLED") {
+        tx->execSqlSync(
+            "UPDATE kitchen_ticket_items kti "
+            "INNER JOIN kitchen_tickets kt ON kt.restaurant_id = kti.restaurant_id AND kt.ticket_id = kti.ticket_id "
+            "SET kti.status = ? "
+            "WHERE kt.restaurant_id = ? AND kt.order_id = ?",
+            newOrderStatus, restaurantId, orderId);
+    }
+}
+
 }  // namespace restaurant::repositories::order_sql

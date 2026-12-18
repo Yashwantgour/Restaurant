@@ -2,6 +2,8 @@
 #include "controllers/AuthController.h"
 #include "controllers/EmployeeController.h"
 #include "controllers/HealthController.h"
+#include "controllers/KitchenController.h"
+#include "controllers/KitchenWebSocketController.h"
 #include "controllers/MenuController.h"
 #include "controllers/OrderController.h"
 #include "controllers/PublicOrderController.h"
@@ -14,6 +16,7 @@
 #include "repositories/AuthRepository.h"
 #include "repositories/Database.h"
 #include "repositories/EmployeeRepository.h"
+#include "repositories/KitchenRepository.h"
 #include "repositories/MenuRepository.h"
 #include "repositories/OrderRepository.h"
 #include "repositories/PlatformRoleRepository.h"
@@ -24,6 +27,8 @@
 #include "services/AuthService.h"
 #include "services/EmailSender.h"
 #include "services/EmployeeService.h"
+#include "services/KitchenEventHub.h"
+#include "services/KitchenService.h"
 #include "services/MenuService.h"
 #include "services/OrderService.h"
 #include "services/PublicOrderService.h"
@@ -131,17 +136,29 @@ int main() {
     restaurant::controllers::TableController::setDependencies(
         tenantMiddleware, tableService, rateLimiter);
 
+    auto kitchenEventHub = std::make_shared<restaurant::services::KitchenEventHub>();
+    auto kitchenRepo =
+        std::make_shared<restaurant::repositories::MySqlKitchenRepository>(database);
+    auto kitchenService =
+        std::make_shared<restaurant::services::KitchenService>(kitchenRepo, kitchenEventHub);
+    restaurant::controllers::KitchenController::setDependencies(
+        tenantMiddleware, kitchenService, rateLimiter);
+    restaurant::controllers::KitchenWebSocketController::setDependencies(
+        tenantMiddleware, kitchenService, kitchenEventHub);
+
     auto publicOrderRepo =
         std::make_shared<restaurant::repositories::MySqlPublicOrderRepository>(database);
     auto publicOrderService =
-        std::make_shared<restaurant::services::PublicOrderService>(publicOrderRepo);
+        std::make_shared<restaurant::services::PublicOrderService>(
+            publicOrderRepo, kitchenEventHub, kitchenRepo);
     restaurant::controllers::PublicOrderController::setDependencies(
         publicOrderService, rateLimiter);
 
     auto orderRepo =
         std::make_shared<restaurant::repositories::MySqlOrderRepository>(database);
     auto orderService =
-        std::make_shared<restaurant::services::OrderService>(orderRepo);
+        std::make_shared<restaurant::services::OrderService>(
+            orderRepo, kitchenEventHub, kitchenRepo);
     restaurant::controllers::OrderController::setDependencies(
         tenantMiddleware, orderService, rateLimiter);
 

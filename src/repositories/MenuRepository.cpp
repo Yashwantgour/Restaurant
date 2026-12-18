@@ -285,6 +285,7 @@ MenuRepoResult<models::MenuCategoryRecord> MySqlMenuRepository::createCategory(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_CATEGORY_CREATED",
                        "menu_categories", categoryId, serializeDetail("name", input.name));
         auto created = fetchCategoryById(tx, restaurantId, categoryId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -322,6 +323,7 @@ MenuRepoResult<models::MenuCategoryRecord> MySqlMenuRepository::updateCategory(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_CATEGORY_UPDATED",
                        "menu_categories", categoryId, serializeDetail("name", nextName));
         auto updated = fetchCategoryById(tx, restaurantId, categoryId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -349,6 +351,7 @@ MenuStatusResult MySqlMenuRepository::deleteCategory(std::uint64_t restaurantId,
         }
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_CATEGORY_DELETED",
                        "menu_categories", categoryId, "{}");
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -435,6 +438,7 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::createItem(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_CREATED",
                        "menu_items", itemId, serializeDetail("name", input.name));
         auto created = fetchItemById(tx, restaurantId, itemId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (...) {
         tx->rollback();
@@ -485,6 +489,7 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::updateItem(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_UPDATED",
                        "menu_items", itemId, serializeDetail("name", nextName));
         auto updated = fetchItemById(tx, restaurantId, itemId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (...) {
         tx->rollback();
@@ -514,6 +519,7 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::updateItemAvailabili
                        "menu_items", itemId,
                        serializeDetail("availabilityStatus", availabilityStatus));
         auto updated = fetchItemById(tx, restaurantId, itemId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (...) {
         tx->rollback();
@@ -535,6 +541,7 @@ MenuStatusResult MySqlMenuRepository::deleteItem(std::uint64_t restaurantId,
         }
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_DELETED",
                        "menu_items", itemId, "{}");
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -568,6 +575,7 @@ MenuRepoResult<models::ItemVariantRecord> MySqlMenuRepository::createVariant(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_VARIANT_CREATED",
                        "item_variants", variantId, serializeDetail("name", input.name));
         auto created = fetchVariantById(tx, restaurantId, itemId, variantId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -605,6 +613,7 @@ MenuRepoResult<models::ItemVariantRecord> MySqlMenuRepository::updateVariant(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_VARIANT_UPDATED",
                        "item_variants", variantId, serializeDetail("name", nextName));
         auto updated = fetchVariantById(tx, restaurantId, itemId, variantId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -634,6 +643,7 @@ MenuStatusResult MySqlMenuRepository::deleteVariant(std::uint64_t restaurantId,
         }
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_VARIANT_DELETED",
                        "item_variants", variantId, "{}");
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -675,6 +685,7 @@ MenuRepoResult<models::AddOnRecord> MySqlMenuRepository::createAddOn(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ADDON_CREATED",
                        "add_ons", addonId, serializeDetail("name", input.name));
         auto created = fetchAddOnById(tx, restaurantId, addonId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -711,6 +722,7 @@ MenuRepoResult<models::AddOnRecord> MySqlMenuRepository::updateAddOn(
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ADDON_UPDATED",
                        "add_ons", addonId, serializeDetail("name", nextName));
         auto updated = fetchAddOnById(tx, restaurantId, addonId);
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -738,6 +750,7 @@ MenuStatusResult MySqlMenuRepository::deleteAddOn(std::uint64_t restaurantId,
         }
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ADDON_DELETED",
                        "add_ons", addonId, "{}");
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
         tx->rollback();
@@ -769,6 +782,7 @@ MenuStatusResult MySqlMenuRepository::attachAddOnToItem(std::uint64_t restaurant
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_ADDON_ATTACHED",
                        "item_addons", itemId,
                        serializeDetail("addonId", std::to_string(addonId)));
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok};
     } catch (...) {
         tx->rollback();
@@ -793,6 +807,7 @@ MenuStatusResult MySqlMenuRepository::detachAddOnFromItem(std::uint64_t restaura
         writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_ADDON_DETACHED",
                        "item_addons", itemId,
                        serializeDetail("addonId", std::to_string(addonId)));
+        tx->execSqlSync("COMMIT");
         return {MenuRepoStatus::Ok};
     } catch (...) {
         tx->rollback();

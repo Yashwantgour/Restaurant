@@ -1,8 +1,11 @@
 #pragma once
 
+#include "models/Kitchen.h"
 #include "models/Order.h"
 #include "models/Table.h"
+#include "repositories/KitchenRepository.h"
 #include "repositories/PublicOrderRepository.h"
+#include "services/KitchenEventHub.h"
 
 #include <cstdint>
 #include <memory>
@@ -55,7 +58,10 @@ struct PublicOrderPlacePayload {
 
 class PublicOrderService {
 public:
-    explicit PublicOrderService(std::shared_ptr<repositories::IPublicOrderRepository> repo);
+    PublicOrderService(
+        std::shared_ptr<repositories::IPublicOrderRepository> repo,
+        std::shared_ptr<KitchenEventHub> eventHub = nullptr,
+        std::shared_ptr<repositories::IKitchenRepository> kitchenRepo = nullptr);
 
     PublicOrderServiceResult<models::PublicMenuPayload> getPublicMenu(
         const std::string& rawSlug);
@@ -74,6 +80,8 @@ public:
 
 private:
     std::shared_ptr<repositories::IPublicOrderRepository> repo_;
+    std::shared_ptr<KitchenEventHub> eventHub_;
+    std::shared_ptr<repositories::IKitchenRepository> kitchenRepo_;
 };
 
 }  // namespace restaurant::services

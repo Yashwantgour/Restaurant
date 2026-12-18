@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 5 of 11 (Customer Ordering & Orders — Task 14 next; Tasks 1–13 complete)
-Plan: Task 13 verified; ready for Task 14 (Kitchen Display System)
-Status: Waiting for approval before Task 14
-Last activity: 2026-12-18 — Completed Task 13 (Order Management: staff POS orders, strict server-side state machine, per-transition RBAC, `FOR UPDATE` locking, cancellation, status history, 34/34 unit tests + live E2E)
+Phase: 6 of 11 (Kitchen Display System & Operations — Task 15 next; Tasks 1–14 complete)
+Plan: Task 14 verified; ready for Task 15 (Waiter Dashboard)
+Status: Waiting for approval before Task 15
+Last activity: 2026-12-18 — Completed Task 14 (Kitchen Display System: KDS tickets, authenticated tenant-scoped WebSocket rooms /ws/kitchen, reconnect SYNC recovery, synchronous COMMIT fix in MenuRepository, 36/36 unit tests + live WebSocket E2E)
 
-Progress: [█████░░░░░] 54%
+Progress: [██████░░░░] 58%
 
 ## Performance Metrics
 

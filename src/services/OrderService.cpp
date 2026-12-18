@@ -126,8 +126,13 @@ std::string generateOrderNumber() {
 
 }  // namespace
 
-OrderService::OrderService(std::shared_ptr<repositories::IOrderRepository> repo)
-    : repo_(std::move(repo)) {
+OrderService::OrderService(
+    std::shared_ptr<repositories::IOrderRepository> repo,
+    std::shared_ptr<KitchenEventHub> eventHub,
+    std::shared_ptr<repositories::IKitchenRepository> kitchenRepo)
+    : repo_(std::move(repo)),
+      eventHub_(std::move(eventHub)),
+      kitchenRepo_(std::move(kitchenRepo)) {
     if (!repo_) {
         throw std::invalid_argument("OrderService requires a non-null IOrderRepository");
     }
@@ -329,6 +334,9 @@ OrderServiceResult<StaffOrderCreatePayload> OrderService::createStaffOrder(
     StaffOrderCreatePayload payload;
     switch (repoRes.status) {
         case repositories::OrderRepoStatus::Ok:
+            if (repoRes.order.has_value()) {
+                emitRealtimeEvent("NEW_ORDER", *repoRes.order);
+            }
             payload.isReplay = false;
             payload.order = repoRes.order;
             return {true, OrderErrorCode::None, "", std::move(payload)};
@@ -403,6 +411,23 @@ OrderServiceResult<models::OrderRecord> OrderService::updateOrderStatus(
 
     switch (repoRes.status) {
         case repositories::OrderRepoStatus::Ok:
+            if (repoRes.order.has_value()) {
+                std::string evType;
+                if (targetStatus == "ACCEPTED") {
+                    evType = "ORDER_ACCEPTED";
+                } else if (targetStatus == "PREPARING") {
+                    evType = "ORDER_PREPARING";
+                } else if (targetStatus == "READY") {
+                    evType = "ORDER_READY";
+                } else if (targetStatus == "SERVED") {
+                    evType = "ORDER_SERVED";
+                } else if (targetStatus == "CANCELLED") {
+                    evType = "ORDER_CANCELLED";
+                }
+                if (!evType.empty()) {
+                    emitRealtimeEvent(evType, *repoRes.order);
+                }
+            }
             return {true, OrderErrorCode::None, "", repoRes.order};
         case repositories::OrderRepoStatus::NotFound:
             return {false, OrderErrorCode::NotFound, "Order not found", std::nullopt};
@@ -421,6 +446,18 @@ OrderServiceResult<models::OrderRecord> OrderService::cancelOrder(
     std::uint64_t orderId,
     const std::optional<std::string>& rawReason) {
     return updateOrderStatus(ctx, orderId, "CANCELLED", rawReason);
+}
+
+void OrderService::emitRealtimeEvent(const std::string& eventType,
+                                     const models::OrderRecord& order) const {
+    if (!eventHub_) {
+        return;
+    }
+    std::optional<models::KitchenTicketRecord> ticket;
+    if (kitchenRepo_) {
+        ticket = kitchenRepo_->findTicketByOrderId(order.restaurantId, order.orderId);
+    }
+    eventHub_->publishOrderLifecycleEvent(eventType, order, ticket);
 }
 
 }  // namespace restaurant::services

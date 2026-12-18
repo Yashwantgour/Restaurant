@@ -1,8 +1,11 @@
 #pragma once
 
 #include "middleware/TenantContext.h"
+#include "models/Kitchen.h"
 #include "models/Order.h"
+#include "repositories/KitchenRepository.h"
 #include "repositories/OrderRepository.h"
+#include "services/KitchenEventHub.h"
 
 #include <cstdint>
 #include <memory>
@@ -49,7 +52,9 @@ struct StaffOrderCreatePayload {
 
 class OrderService {
 public:
-    explicit OrderService(std::shared_ptr<repositories::IOrderRepository> repo);
+    OrderService(std::shared_ptr<repositories::IOrderRepository> repo,
+                 std::shared_ptr<KitchenEventHub> eventHub = nullptr,
+                 std::shared_ptr<repositories::IKitchenRepository> kitchenRepo = nullptr);
 
     OrderServiceResult<std::vector<models::OrderRecord>> listOrders(
         const middleware::TenantContext& ctx,
@@ -76,7 +81,12 @@ public:
         const std::optional<std::string>& rawReason);
 
 private:
+    void emitRealtimeEvent(const std::string& eventType,
+                           const models::OrderRecord& order) const;
+
     std::shared_ptr<repositories::IOrderRepository> repo_;
+    std::shared_ptr<KitchenEventHub> eventHub_;
+    std::shared_ptr<repositories::IKitchenRepository> kitchenRepo_;
 };
 
 }  // namespace restaurant::services

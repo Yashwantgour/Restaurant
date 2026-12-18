@@ -81,8 +81,12 @@ std::string generateOrderNumber() {
 }  // namespace
 
 PublicOrderService::PublicOrderService(
-    std::shared_ptr<repositories::IPublicOrderRepository> repo)
-    : repo_(std::move(repo)) {
+    std::shared_ptr<repositories::IPublicOrderRepository> repo,
+    std::shared_ptr<KitchenEventHub> eventHub,
+    std::shared_ptr<repositories::IKitchenRepository> kitchenRepo)
+    : repo_(std::move(repo)),
+      eventHub_(std::move(eventHub)),
+      kitchenRepo_(std::move(kitchenRepo)) {
     if (!repo_) {
         throw std::invalid_argument(
             "PublicOrderService requires a non-null IPublicOrderRepository");
@@ -273,6 +277,14 @@ PublicOrderServiceResult<PublicOrderPlacePayload> PublicOrderService::placeOrder
     using repositories::PublicOrderRepoStatus;
     switch (res.status) {
         case PublicOrderRepoStatus::Ok: {
+            if (eventHub_ && res.order.has_value()) {
+                std::optional<models::KitchenTicketRecord> ticket;
+                if (kitchenRepo_) {
+                    ticket = kitchenRepo_->findTicketByOrderId(
+                        res.order->restaurantId, res.order->orderId);
+                }
+                eventHub_->publishOrderLifecycleEvent("NEW_ORDER", *res.order, ticket);
+            }
             PublicOrderPlacePayload payload;
             payload.isReplay = false;
             payload.order = res.order;

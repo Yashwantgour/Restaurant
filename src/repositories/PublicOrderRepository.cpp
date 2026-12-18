@@ -1,5 +1,7 @@
 #include "repositories/PublicOrderRepository.h"
 
+#include "repositories/OrderSqlHelper.h"
+
 #include <drogon/orm/Exception.h>
 #include <json/json.h>
 
@@ -731,6 +733,8 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                     restaurantId, orderItemId, a.addonId, a.name, a.priceDecimal);
             }
         }
+
+        order_sql::createKitchenTicketForOrder(tx, restaurantId, orderId);
 
         const std::string reason = "Customer placed QR order";
         tx->execSqlSync(

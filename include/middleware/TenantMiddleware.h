@@ -32,7 +32,8 @@ public:
 
     TenantAuthOutcome resolve(
         const drogon::HttpRequestPtr& req,
-        const std::optional<std::string>& rawPathRestaurantId = std::nullopt) const;
+        const std::optional<std::string>& rawPathRestaurantId = std::nullopt,
+        bool allowQueryToken = false) const;
 
     static std::optional<std::uint64_t> parsePositiveId(const std::string& raw);
 

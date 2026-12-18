@@ -57,6 +57,15 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 14: Kitchen Display System (KDS & Authenticated WebSockets)
+
+- Added `KitchenTicketRecord`, `KitchenTicketItemRecord`, and `RealtimeOrderEvent` domain models in `include/models/Kitchen.h`.
+- Added thread-safe `KitchenEventHub` (`include/services/KitchenEventHub.h`, `src/services/KitchenEventHub.cpp`) managing tenant-scoped WebSocket rooms under `std::mutex` and sending JSON payloads outside the lock, plus `TenantMiddleware::resolve(..., allowQueryToken)` for WebSocket `?token=` or `Authorization: Bearer` authentication.
+- Added atomic `createKitchenTicketForOrder` and `syncKitchenTicketStatus` helpers in `OrderSqlHelper` so QR customer orders, Waiter/Cashier POS orders, and `/orders/{id}/status` transitions stay synchronized with `kitchen_tickets` and `kitchen_ticket_items`.
+- Added `IKitchenRepository` / `MySqlKitchenRepository`, `KitchenService`, `KitchenController` (`GET /api/v1/kitchen/tickets`, `GET /api/v1/kitchen/orders`, `GET/POST/PATCH /api/v1/kitchen/tickets/{ticketId}*`), and `KitchenWebSocketController` (`/ws/kitchen`, `/api/v1/ws/kitchen`) with initial `CONNECTED` queue snapshot and `PING`/`SYNC` reconnection recovery.
+- Fixed missing explicit `COMMIT` before returning in all 15 transactional write methods in `MySqlMenuRepository` to eliminate read-after-write races across pooled MySQL connections.
+- Added `tests/unit/test_kitchen.cpp` and verified **36 / 36** `ctest` tests (`0.44s`) plus live MySQL 8 and RFC 6455 WebSocket E2E tests (`UNAUTHORIZED`/`FORBIDDEN` socket closure, isolated tenant rooms, `NEW_ORDER` -> `ORDER_PREPARING` -> `ORDER_READY`, disconnect/reconnect recovery, and MySQL KDS persistence).
+
 ## 2026-12-18 — Task 13: Order Management (Staff POS & Lifecycle State Machine)
 
 - Added shared `OrderSqlHelper` (`include/repositories/OrderSqlHelper.h`, `src/repositories/OrderSqlHelper.cpp`) encapsulating integer-cents money conversion, server-side locked menu/variant/add-on pricing, immutable snapshot inserts (`order_items`, `order_item_addons`), hydrated order loading with `order_status_history`, and synchronous `COMMIT`.

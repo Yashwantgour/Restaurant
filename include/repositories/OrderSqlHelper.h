@@ -65,4 +65,13 @@ std::optional<models::OrderRecord> fetchOrderHydrated(const drogon::orm::DbClien
 std::string serializeOrderSnapshotJson(const models::OrderRecord& order,
                                        const std::string& message);
 
+std::uint64_t createKitchenTicketForOrder(const drogon::orm::DbClientPtr& tx,
+                                          std::uint64_t restaurantId,
+                                          std::uint64_t orderId);
+
+void syncKitchenTicketStatus(const drogon::orm::DbClientPtr& tx,
+                             std::uint64_t restaurantId,
+                             std::uint64_t orderId,
+                             const std::string& newOrderStatus);
+
 }  // namespace restaurant::repositories::order_sql
