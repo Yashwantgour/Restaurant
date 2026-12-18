@@ -11,8 +11,14 @@ struct RestaurantSummary {
     std::string restaurantName;
     std::string slug;
     std::string restaurantType{"GENERAL"};
+    std::optional<std::string> address;
+    std::optional<std::string> phone;
+    std::optional<std::string> email;
+    std::optional<std::string> logoUrl;
     std::string timezone{"UTC"};
     std::string currency{"INR"};
+    std::string taxRatePercent{"0.00"};
+    std::optional<std::string> businessHoursJson;
     std::string status{"ACTIVE"};
     std::string role{"OWNER"};
     std::string membershipStatus{"ACTIVE"};
@@ -22,6 +28,26 @@ struct RestaurantSummary {
     std::uint32_t maxEmployees{5};
     std::uint32_t maxTables{10};
     std::uint32_t maxMenuItems{50};
+};
+
+struct RestaurantProfilePatch {
+    std::optional<std::string> restaurantName;
+    std::optional<std::string> slug;
+    std::optional<std::string> restaurantType;
+    std::optional<std::string> address;
+    std::optional<std::string> phone;
+    std::optional<std::string> email;
+    std::optional<std::string> logoUrl;
+    std::optional<std::string> timezone;
+    std::optional<std::string> currency;
+    std::optional<std::string> taxRatePercent;
+    std::optional<std::string> businessHoursJson;
+};
+
+struct RestaurantSettingItem {
+    std::string key;
+    std::string value;
+    std::string updatedAt;
 };
 
 struct ProvisionedMembership {

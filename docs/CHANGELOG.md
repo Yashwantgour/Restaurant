@@ -57,6 +57,12 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 8: Restaurant Profile & Settings Management
+- Decision: Added `RestaurantValidator`, `IRestaurantRepository`/`MySqlRestaurantRepository`, `RestaurantService`, and `PATCH /api/v1/restaurants/{current|id}` + `GET/PUT/PATCH /api/v1/restaurants/{current|id}/settings` guarded by `restaurant.settings.manage`.
+- Reason: Enables Restaurant Owners to configure business profile, tax rate (`DECIMAL(5,2)` string validation), currency, business hours JSON, and operational key-value settings safely with full audit logs.
+- Affected files: `include/models/Restaurant.h`, `include/validators/RestaurantValidator.h`, `src/validators/RestaurantValidator.cpp`, `include/repositories/RestaurantRepository.h`, `src/repositories/RestaurantRepository.cpp`, `include/services/RestaurantService.h`, `src/services/RestaurantService.cpp`, `include/controllers/RestaurantController.h`, `src/controllers/RestaurantController.cpp`, `src/main.cpp`, `CMakeLists.txt`, `tests/unit/test_tenant_isolation.cpp`, `tests/unit/test_restaurant.cpp`.
+- Migration / compatibility notes: Uses existing `restaurants` and `restaurant_settings` columns from migration `001`.
+
 ## 2026-12-18 — Task 7: RBAC Guards & Platform Super Admin Separation
 - Decision: Added `RbacGuard` (`requirePermission`, `requireAnyPermission`, `requireRole`) backed by `TenantContext.permissions`, plus isolated `PlatformAuthMiddleware` and `IPlatformRoleRepository` checking `platform_roles` (`SUPER_ADMIN`) separately from restaurant roles.
 - Reason: Ensures least-privilege enforcement across all restaurant staff roles while preventing normal Restaurant Owners from accessing `/api/v1/platform/*` APIs.

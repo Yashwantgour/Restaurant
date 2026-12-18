@@ -9,9 +9,11 @@
 #include "repositories/AuthRepository.h"
 #include "repositories/Database.h"
 #include "repositories/PlatformRoleRepository.h"
+#include "repositories/RestaurantRepository.h"
 #include "repositories/TenantRepository.h"
 #include "services/AuthService.h"
 #include "services/EmailSender.h"
+#include "services/RestaurantService.h"
 #include "utils/JwtService.h"
 #include "utils/Logger.h"
 #include "utils/PasswordHasher.h"
@@ -86,8 +88,12 @@ int main() {
         std::make_shared<restaurant::repositories::MySqlTenantRepository>(database);
     auto tenantMiddleware =
         std::make_shared<restaurant::middleware::TenantMiddleware>(jwtService, tenantRepo);
+    auto restaurantRepo =
+        std::make_shared<restaurant::repositories::MySqlRestaurantRepository>(database);
+    auto restaurantService =
+        std::make_shared<restaurant::services::RestaurantService>(restaurantRepo);
     restaurant::controllers::RestaurantController::setDependencies(
-        tenantMiddleware, tenantRepo);
+        tenantMiddleware, restaurantService);
 
     auto platformRepo =
         std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(database);

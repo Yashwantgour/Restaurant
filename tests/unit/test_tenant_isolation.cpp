@@ -1,6 +1,8 @@
 #include "controllers/RestaurantController.h"
 #include "middleware/TenantMiddleware.h"
+#include "repositories/RestaurantRepository.h"
 #include "repositories/TenantRepository.h"
+#include "services/RestaurantService.h"
 #include "utils/JwtService.h"
 
 #include <drogon/HttpRequest.h>
@@ -137,6 +139,38 @@ private:
     std::vector<MembershipRecord> memberships_;
 };
 
+class TenantTestRestaurantRepo final : public restaurant::repositories::IRestaurantRepository {
+public:
+    explicit TenantTestRestaurantRepo(std::shared_ptr<FakeTenantRepository> tenantRepo)
+        : tenantRepo_(std::move(tenantRepo)) {}
+
+    std::optional<restaurant::models::RestaurantSummary> getProfile(
+        const restaurant::middleware::TenantContext& ctx) override {
+        return tenantRepo_->findRestaurantByContext(ctx);
+    }
+
+    restaurant::repositories::UpdateProfileResult updateProfile(
+        const restaurant::middleware::TenantContext& /*ctx*/,
+        const restaurant::models::RestaurantProfilePatch& /*patch*/) override {
+        return {restaurant::repositories::UpdateProfileStatus::NotFound, std::nullopt};
+    }
+
+    std::vector<restaurant::models::RestaurantSettingItem> getSettings(
+        const restaurant::middleware::TenantContext& /*ctx*/) override {
+        return {};
+    }
+
+    std::vector<restaurant::models::RestaurantSettingItem> upsertSettings(
+        const restaurant::middleware::TenantContext& /*ctx*/,
+        const std::vector<std::pair<std::string, std::string>>& /*items*/,
+        bool /*replaceAll*/) override {
+        return {};
+    }
+
+private:
+    std::shared_ptr<FakeTenantRepository> tenantRepo_;
+};
+
 drogon::HttpRequestPtr makeRequest(const std::string& token,
                                   const std::string& headerRestId = "",
                                   const std::string& jsonBody = "") {
@@ -169,7 +203,9 @@ TEST(TenantIsolationTest, AllowsTenantAButBlocksCrossTenantAndTampering) {
     auto jwt = std::make_shared<restaurant::utils::JwtService>(
         "test_jwt_access_secret_minimum_32_characters", 15);
     auto mw = std::make_shared<restaurant::middleware::TenantMiddleware>(jwt, repo);
-    restaurant::controllers::RestaurantController::setDependencies(mw, repo);
+    auto restService = std::make_shared<restaurant::services::RestaurantService>(
+        std::make_shared<TenantTestRestaurantRepo>(repo));
+    restaurant::controllers::RestaurantController::setDependencies(mw, restService);
 
     const std::string tokenA = jwt->generateAccessToken(10, "ownera@test.com");
     const std::string waiterTokenA = jwt->generateAccessToken(11, "waitera@test.com");

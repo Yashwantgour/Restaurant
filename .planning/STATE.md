@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 4 of 11 (Restaurant & Employees — Task 8 next; Tasks 1–7 complete)
-Plan: Task 7 verified; ready for Task 8 (Restaurant Settings & Profile)
-Status: Waiting for approval before Task 8
-Last activity: 2026-12-18 — Completed Task 7 (RBAC permission guards, Platform Super Admin isolation, 24/24 unit tests + live E2E)
+Phase: 4 of 11 (Restaurant & Employees — Task 9 next; Tasks 1–8 complete)
+Plan: Task 8 verified; ready for Task 9 (Employee Management)
+Status: Waiting for approval before Task 9
+Last activity: 2026-12-18 — Completed Task 8 (Restaurant profile & settings CRUD, decimal tax validation, RBAC + audit logs, 26/26 unit tests + live E2E)
 
-Progress: [███░░░░░░░] 29%
+Progress: [███░░░░░░░] 33%
 
 ## Performance Metrics
 

@@ -16,8 +16,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 - [x] **Task 7: Roles & Permissions (RBAC)** *(COMPLETED 2026-12-18)* — Canonical RBAC permission constants + `RbacGuard` (`requirePermission`, `requireAnyPermission`, `requireRole`), isolated `PlatformAuthMiddleware` (`platform_roles` table) + `IPlatformRoleRepository`, `RbacController` (`/api/v1/rbac/roles`, `/api/v1/rbac/me`, `/api/v1/platform/metrics`), 24/24 unit tests, and live MySQL 8 E2E checks.
 
 ### Phase 3 — Restaurant Management
-- [ ] **Task 8: Restaurant Settings & Profile** *(NEXT — Depends on: Task 7)* — Restaurant profile CRUD, slug uniqueness, currency/tax/business hours/settings endpoints.
-- [ ] **Task 9: Employee Management** *(Depends on: Task 8)* — Staff invitations, registration, role assignment, activation/deactivation, removal, plan employee limits, audit logs.
+- [x] **Task 8: Restaurant Settings & Profile** *(COMPLETED 2026-12-18)* — `RestaurantValidator`, tenant-scoped `IRestaurantRepository` / `MySqlRestaurantRepository`, `RestaurantService`, `PATCH /api/v1/restaurants/{current|id}` (name, slug, type, address, phone, email, logoUrl, timezone, currency, decimal taxRatePercent, businessHours JSON), `GET/PUT/PATCH /api/v1/restaurants/{current|id}/settings`, audit logging, 26/26 unit tests, and live MySQL 8 E2E checks.
+- [ ] **Task 9: Employee Management** *(NEXT — Depends on: Task 8)* — Staff invitations, registration, role assignment, activation/deactivation, removal, plan employee limits, audit logs.
 - [ ] **Task 10: Menu Management** *(Depends on: Task 8)* — Categories, items, dietary classification, availability, variants, and add-on groups.
 - [ ] **Task 11: Tables & QR Codes** *(Depends on: Task 8)* — Dining tables, unguessable hashed QR tokens, rotation/revocation, dining sessions, plan table limits.
 
@@ -44,8 +44,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 7 — Roles & Permissions (RBAC) (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 28 build targets).
-  - Unit Tests: `ctest` passed **24 / 24** tests (`0.43 sec`), verifying permission boundaries for `OWNER`, `MANAGER`, `WAITER`, `CHEF`, `CASHIER`, `INVENTORY_MANAGER`, suspended members, external/non-members, and `SUPER_ADMIN` separation.
-  - Live E2E Tests: Verified `/api/v1/rbac/roles` (`200`), `/api/v1/rbac/me` (`200` for Owner with 18 permissions & `isSuperAdmin: false`), `/api/v1/platform/metrics` rejected (`403`) for normal Restaurant Owner and allowed (`200`) for `SUPER_ADMIN`.
-- **Next Task:** Task 8 — Restaurant Settings & Profile (awaiting user approval)
+- **Last Completed Task:** Task 8 — Restaurant Settings & Profile (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 32 build targets).
+  - Unit Tests: `ctest` passed **26 / 26** tests (`0.48 sec`), covering tax-rate decimal normalization, XSS logo URL blocking, slug uniqueness (`409`), RBAC denials (`403`), cross-tenant PATCH rejection (`403`), and `PATCH` merge vs `PUT` replace settings.
+  - Live E2E Tests: Verified `PATCH /restaurants/current` (`200`), duplicate slug (`409`), Manager blocked (`403`), cross-tenant `/restaurants/2` blocked (`403`), `PATCH`/`GET`/`PUT /settings` (`200`), and `audit_logs` rows in MySQL 8.
+- **Next Task:** Task 9 — Employee Management (awaiting user approval)
