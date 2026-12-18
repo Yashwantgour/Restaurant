@@ -18,8 +18,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 ### Phase 3 — Restaurant Management
 - [x] **Task 8: Restaurant Settings & Profile** *(COMPLETED 2026-12-18)* — `RestaurantValidator`, tenant-scoped `IRestaurantRepository` / `MySqlRestaurantRepository`, `RestaurantService`, `PATCH /api/v1/restaurants/{current|id}` (name, slug, type, address, phone, email, logoUrl, timezone, currency, decimal taxRatePercent, businessHours JSON), `GET/PUT/PATCH /api/v1/restaurants/{current|id}/settings`, audit logging, 26/26 unit tests, and live MySQL 8 E2E checks.
 - [x] **Task 9: Employee Management** *(COMPLETED 2026-12-18)* — `EmployeeRecord` / `InviteEmployeeInput`, `IEmployeeRepository` / `MySqlEmployeeRepository` (transactional `FOR UPDATE` plan `max_employees` check, role escalation & last-active-OWNER protection, refresh-token revocation on suspension, soft removal, and `audit_logs`), `EmployeeService`, `EmailSender::sendEmployeeInviteEmail`, `EmployeeController` (`/api/v1/employees/invite`, `/employees`, `/employees/accept-invite`, `/employees/{memberId}`, `/role`, `/status`), 27/27 unit tests, and live MySQL 8 E2E checks.
-- [ ] **Task 10: Menu Management** *(NEXT — Depends on: Task 8)* — Categories, items, dietary classification, availability, variants, and add-on groups.
-- [ ] **Task 11: Tables & QR Codes** *(Depends on: Task 8)* — Dining tables, unguessable hashed QR tokens, rotation/revocation, dining sessions, plan table limits.
+- [x] **Task 10: Menu Management** *(COMPLETED 2026-12-18)* — `Menu` domain models, `MenuValidator` (decimal money arithmetic, UTF-8/XSS image guards, `VEG`/`NON_VEG`/`VEGAN`/`EGG`/`OTHER` & `AVAILABLE`/`UNAVAILABLE`/`OUT_OF_STOCK`), `IMenuRepository` / `MySqlMenuRepository` (transactional `FOR UPDATE` plan `max_menu_items` limit, batch hydrated variants & add-ons, composite-FK category/item isolation, and `audit_logs`), `MenuService`, `MenuController` (`/api/v1/menu`, `/menu/categories*`, `/menu/items*`, `/variants*`, `/addons*`), 29/29 unit tests, and live MySQL 8 E2E checks.
+- [ ] **Task 11: Tables & QR Codes** *(NEXT — Depends on: Task 8)* — Dining tables, unguessable hashed QR tokens, rotation/revocation, dining sessions, plan table limits.
 
 ### Phase 4 — Operations
 - [ ] **Task 12: Customer Ordering (Public QR)** *(Depends on: Task 10, Task 11)* — Public menu API, table session validation, server-side pricing, immutable order/addon snapshots, idempotency.
@@ -44,8 +44,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 9 — Employee Management (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 36 build targets, zero warnings in Task 9 files).
-  - Unit Tests: `ctest` passed **27 / 27** tests (`0.44 sec`), including `EmployeeTest.InviteManagePlanLimitsRoleProtectionAndTenantIsolation` covering staff creation/invite acceptance, FREE plan `max_employees` (`5`) enforcement, role escalation guards, suspension + refresh-token revocation, last-OWNER protection, soft removal, and cross-tenant isolation.
-  - Live E2E Tests: Verified adding 4 employees (`201`), FREE plan 6th-member rejection (`403`), waiter blocked from `GET /employees` (`403`), owner listing (`200`, `count=5`), cross-tenant `GET /employees/2` isolation (`404`), role update to `MANAGER` (`200`), suspension revoking access (`200` -> `403`), soft delete (`200`), and `audit_logs` counts in MySQL 8.
-- **Next Task:** Task 10 — Menu Management (awaiting user approval)
+- **Last Completed Task:** Task 10 — Menu Management (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 41 build targets, 0 errors/warnings).
+  - Unit Tests: `ctest` passed **29 / 29** tests (`0.42 sec`), including `MenuValidatorTest.ValidatesNamesDecimalMoneyDietaryAndUrls` and `MenuControllerTest.CategoriesItemsVariantsAddOnsPlanLimitsRbacAndTenantIsolation` covering category/item/variant/add-on CRUD, decimal `price`/`priceDelta`, plan `max_menu_items` (`403`), non-empty category delete protection (`409`), waiter read-only RBAC (`403` write / `200` read), and cross-tenant isolation (`404`).
+  - Live E2E Tests: Verified waiter write block (`403`), category creation (`201`) + duplicate (`409`), item/variant/add-on creation (`201`) + linking (`200`), `OUT_OF_STOCK` availability toggle (`200`), in-use category delete protection (`409`), waiter full menu read (`200` with hydrated `variants=1`, `addOns=1`, `price=249.50`), cross-tenant `404` rejections, and MySQL `audit_logs` (`MENU_%`).
+- **Next Task:** Task 11 — Tables & QR Codes (awaiting user approval)

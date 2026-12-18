@@ -57,6 +57,14 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 10: Menu Management (Categories, Items, Variants & Add-ons)
+
+- Added `Menu` domain structs (`MenuCategoryRecord`, `MenuItemRecord`, `ItemVariantRecord`, `AddOnRecord`, and create/update inputs) in `include/models/Menu.h`.
+- Added `MenuValidator` enforcing decimal `DECIMAL(12,2)` integer-cents formatting (allowing signed `priceDelta` on variants and non-negative `price` on items/add-ons), dietary labels (`VEG`, `NON_VEG`, `VEGAN`, `EGG`, `OTHER`), availability (`AVAILABLE`, `UNAVAILABLE`, `OUT_OF_STOCK`), UTF-8/control-character bounds, and XSS/protocol-relative image URL rejection.
+- Added `IMenuRepository` / `MySqlMenuRepository` with transactional `FOR UPDATE` subscription `max_menu_items` checks (`FREE` = `50`), batch variant & add-on hydration (`item_variants`, `add_ons`, `item_addons`), foreign-key conflict detection (`409 MENU_RESOURCE_IN_USE`), tenant-scoped category/item isolation, and `audit_logs` tracking (`MENU_*`).
+- Added `MenuService` and `MenuController` exposing `/api/v1/menu`, `/api/v1/menu/categories*`, `/api/v1/menu/items*`, `/api/v1/menu/items/{itemId}/availability`, `/api/v1/menu/items/{itemId}/variants*`, `/api/v1/menu/addons*`, and `/api/v1/menu/items/{itemId}/addons/{addonId}` protected by `RbacGuard` (`menu.read` / `menu.manage`).
+- Added `tests/unit/test_menu.cpp` and verified **29 / 29** `ctest` tests (`0.42s`) plus live MySQL 8 E2E checks (waiter RBAC, duplicate category `409`, item/variant/add-on linking, `OUT_OF_STOCK` toggle, in-use category delete `409`, cross-tenant `404` blocks, and MySQL `audit_logs`).
+
 ## 2026-12-18 — Task 9: Employee Management & Staff Invitations
 
 - Added `EmployeeRecord` and `InviteEmployeeInput` models in `include/models/Employee.h`.

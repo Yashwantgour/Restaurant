@@ -19,9 +19,11 @@ add_library(restaurant_core STATIC
     src/middleware/Rbac.cpp
     src/middleware/PlatformAuthMiddleware.cpp
     src/validators/AuthValidator.cpp
+    src/validators/MenuValidator.cpp
     src/validators/RestaurantValidator.cpp
     src/services/EmailSender.cpp
     src/services/AuthService.cpp
+    src/services/MenuService.cpp
     src/services/RestaurantService.cpp
     src/services/EmployeeService.cpp
     src/repositories/Database.cpp
@@ -30,11 +32,13 @@ add_library(restaurant_core STATIC
     src/repositories/PlatformRoleRepository.cpp
     src/repositories/RestaurantRepository.cpp
     src/repositories/EmployeeRepository.cpp
+    src/repositories/MenuRepository.cpp
     src/controllers/HealthController.cpp
     src/controllers/AuthController.cpp
     src/controllers/RestaurantController.cpp
     src/controllers/RbacController.cpp
     src/controllers/EmployeeController.cpp
+    src/controllers/MenuController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -80,6 +84,7 @@ if(BUILD_TESTING)
             tests/unit/test_rbac.cpp
             tests/unit/test_restaurant.cpp
             tests/unit/test_employee.cpp
+            tests/unit/test_menu.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core
