@@ -2,6 +2,7 @@ FROM drogonframework/drogon:latest AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgtest-dev \
+    libargon2-dev \
     ninja-build \
     curl \
     && rm -rf /var/lib/apt/lists/*

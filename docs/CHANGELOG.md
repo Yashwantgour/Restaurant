@@ -57,6 +57,12 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 4: Authentication, Argon2id, JWT & Refresh Token Rotation
+- Decision: Implemented Argon2id password hashing (`libargon2`), OpenSSL HS256 JWT access tokens (`JwtService`), SHA-256 hashed verification/reset/refresh tokens, atomic refresh-token rotation with replay-reuse revocation, and thread-safe sliding-window rate limiting on `/api/v1/auth/*`.
+- Reason: Meets security requirements (`docs/SECURITY.md`) without exposing plaintext tokens/passwords in DB or logs, while keeping dependencies minimal (OpenSSL + libargon2).
+- Affected files: `include/{config,controllers,middleware,models,repositories,services,utils,validators}/*`, `src/*`, `tests/unit/test_auth.cpp`, `CMakeLists.txt`, `docker/Dockerfile`, `docker-compose.yml`, `.env.example`.
+- Migration / compatibility notes: Requires `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` (>= 32 chars; non-default required when `APP_ENV=production`).
+
 ## 2026-12-18 — Task 3: Drogon MySQL Client Pool & Health Readiness
 - Decision: Configured Drogon's MySQL client pool via `drogon::orm::MysqlConfig` (`app.addDbClient`) and introduced `IDatabaseHealthProbe` / `DrogonDatabase` for non-blocking `SELECT 1` readiness checks and transactional repository entry points.
 - Reason: Decouples `HealthController` from live DB sockets in unit tests while making `GET /api/v1/health` reflect real MySQL pool availability (`200` vs `503`) without leaking internal DB errors.

@@ -129,6 +129,19 @@ AppConfig AppConfig::loadFromEnv(const std::string& envFilePath) {
     cfg.dbPoolSize = parsePositiveSize(getEnvOrFile("DB_POOL_SIZE", fileValues, "10"), "DB_POOL_SIZE");
     cfg.dbTimeoutSeconds = parsePositiveSize(
         getEnvOrFile("DB_TIMEOUT_SECONDS", fileValues, "5"), "DB_TIMEOUT_SECONDS");
+
+    cfg.jwtAccessSecret = getEnvOrFile(
+        "JWT_ACCESS_SECRET", fileValues, "dev_only_jwt_access_secret_minimum_32_chars");
+    cfg.jwtRefreshSecret = getEnvOrFile(
+        "JWT_REFRESH_SECRET", fileValues, "dev_only_jwt_refresh_secret_minimum_32_chars");
+    cfg.accessTokenTtlMinutes = static_cast<std::uint32_t>(parsePositiveSize(
+        getEnvOrFile("ACCESS_TOKEN_TTL_MINUTES", fileValues, "15"), "ACCESS_TOKEN_TTL_MINUTES"));
+    cfg.refreshTokenTtlDays = static_cast<std::uint32_t>(parsePositiveSize(
+        getEnvOrFile("REFRESH_TOKEN_TTL_DAYS", fileValues, "30"), "REFRESH_TOKEN_TTL_DAYS"));
+    cfg.authRateLimitPerMinute = parsePositiveSize(
+        getEnvOrFile("AUTH_RATE_LIMIT_PER_MINUTE", fileValues, "20"), "AUTH_RATE_LIMIT_PER_MINUTE");
+
+    cfg.frontendBaseUrl = getEnvOrFile("FRONTEND_BASE_URL", fileValues, cfg.frontendBaseUrl);
     cfg.corsAllowedOrigins = getEnvOrFile("CORS_ALLOWED_ORIGINS", fileValues, cfg.corsAllowedOrigins);
 
     cfg.validate();
@@ -159,6 +172,23 @@ void AppConfig::validate() const {
     }
     if (dbTimeoutSeconds == 0) {
         throw std::invalid_argument("DB_TIMEOUT_SECONDS must be greater than 0");
+    }
+    if (jwtAccessSecret.size() < 32) {
+        throw std::invalid_argument("JWT_ACCESS_SECRET must be at least 32 characters");
+    }
+    if (jwtRefreshSecret.size() < 32) {
+        throw std::invalid_argument("JWT_REFRESH_SECRET must be at least 32 characters");
+    }
+    if (appEnv == "production" &&
+        (jwtAccessSecret.rfind("dev_only_", 0) == 0 ||
+         jwtRefreshSecret.rfind("dev_only_", 0) == 0)) {
+        throw std::invalid_argument("Production environment requires non-default JWT secrets");
+    }
+    if (accessTokenTtlMinutes == 0 || refreshTokenTtlDays == 0) {
+        throw std::invalid_argument("Token TTLs must be greater than 0");
+    }
+    if (authRateLimitPerMinute == 0) {
+        throw std::invalid_argument("AUTH_RATE_LIMIT_PER_MINUTE must be greater than 0");
     }
     if (logLevel != "debug" && logLevel != "info" && logLevel != "warn" && logLevel != "error") {
         throw std::invalid_argument("LOG_LEVEL must be one of: debug, info, warn, error");

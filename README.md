@@ -8,6 +8,7 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 1 — Project Foundation (`C++20`, `CMake`, `Drogon`, `AppConfig`, `Logger`, `GET /api/v1/health`, `GoogleTest`, `Docker`)
   - Task 2 — Database Design & Migrations (`MySQL 8.0 InnoDB`, `migrations/001–005`, 39 tables, composite tenant FKs, `FREE`/`PRO` & RBAC seeds)
   - Task 3 — Database Connection & Health Readiness (Drogon MySQL client pool, `DrogonDatabase` helper, async DB health check in `GET /api/v1/health`)
+  - Task 4 — Authentication & User Management (Argon2id, HS256 JWT, rotating refresh tokens with replay protection, email verification, password reset, rate limiting)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -24,9 +25,13 @@ Restaurant/
 ├── docs/                  # Architecture, DB schema, API spec, security & roadmap
 ├── include/
 │   ├── config/            # AppConfig
-│   ├── controllers/       # HealthController
-│   ├── repositories/      # DrogonDatabase & IDatabaseHealthProbe
-│   └── utils/             # Thread-safe Logger
+│   ├── controllers/       # HealthController, AuthController
+│   ├── middleware/        # Sliding-window RateLimiter
+│   ├── models/            # Domain models (User, UserMembershipSummary)
+│   ├── repositories/      # DrogonDatabase, AuthRepository
+│   ├── services/          # AuthService, EmailSender
+│   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
+│   └── validators/        # AuthValidator
 ├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)
 ├── scripts/
 │   └── migrate.sh         # Idempotent SQL migration runner

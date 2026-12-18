@@ -1,12 +1,21 @@
 #include "config/AppConfig.h"
+#include "controllers/AuthController.h"
 #include "controllers/HealthController.h"
+#include "middleware/RateLimiter.h"
+#include "repositories/AuthRepository.h"
 #include "repositories/Database.h"
+#include "services/AuthService.h"
+#include "services/EmailSender.h"
+#include "utils/JwtService.h"
 #include "utils/Logger.h"
+#include "utils/PasswordHasher.h"
 
 #include <drogon/drogon.h>
 
+#include <chrono>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <string>
 
 namespace {
@@ -44,14 +53,28 @@ int main() {
                     cfg.appHost + ":" + std::to_string(cfg.appPort));
 
     HealthController::setEnvironment(cfg.appEnv);
-    HealthController::setDatabaseProbe(
-        std::make_shared<restaurant::repositories::DrogonDatabase>("default"));
+    auto database = std::make_shared<restaurant::repositories::DrogonDatabase>("default");
+    HealthController::setDatabaseProbe(database);
 
     auto& app = drogon::app();
     app.addListener(cfg.appHost, cfg.appPort);
     app.setThreadNum(cfg.appThreads);
     app.setServerHeaderField("restaurant-saas");
     app.addDbClient(restaurant::repositories::DrogonDatabase::buildMysqlConfig(cfg));
+
+    auto authRepo =
+        std::make_shared<restaurant::repositories::MySqlAuthRepository>(database);
+    auto passwordHasher = std::make_shared<restaurant::utils::Argon2idPasswordHasher>();
+    auto jwtService = std::make_shared<restaurant::utils::JwtService>(
+        cfg.jwtAccessSecret, cfg.accessTokenTtlMinutes);
+    auto emailSender = std::make_shared<restaurant::services::LoggingEmailSender>();
+    auto authService = std::make_shared<restaurant::services::AuthService>(
+        authRepo, passwordHasher, jwtService, emailSender, cfg.frontendBaseUrl,
+        cfg.refreshTokenTtlDays);
+    auto rateLimiter = std::make_shared<restaurant::middleware::RateLimiter>(
+        cfg.authRateLimitPerMinute, std::chrono::seconds(60));
+    restaurant::controllers::AuthController::setDependencies(
+        authService, jwtService, rateLimiter);
 
     logger.info("Main",
                 "Configured MySQL client pool for " + cfg.dbHost + ":" +

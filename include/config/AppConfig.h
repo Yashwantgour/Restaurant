@@ -24,6 +24,13 @@ struct AppConfig {
     std::size_t dbPoolSize{10};
     std::size_t dbTimeoutSeconds{5};
 
+    std::string jwtAccessSecret;
+    std::string jwtRefreshSecret;
+    std::uint32_t accessTokenTtlMinutes{15};
+    std::uint32_t refreshTokenTtlDays{30};
+    std::size_t authRateLimitPerMinute{20};
+
+    std::string frontendBaseUrl{"http://localhost:5173"};
     std::string corsAllowedOrigins{"http://localhost:5173"};
 
     /**

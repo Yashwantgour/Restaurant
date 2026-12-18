@@ -6,12 +6,22 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Drogon CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 add_library(restaurant_core STATIC
     src/config/AppConfig.cpp
     src/utils/Logger.cpp
+    src/utils/Crypto.cpp
+    src/utils/PasswordHasher.cpp
+    src/utils/JwtService.cpp
+    src/middleware/RateLimiter.cpp
+    src/validators/AuthValidator.cpp
+    src/services/EmailSender.cpp
+    src/services/AuthService.cpp
     src/repositories/Database.cpp
+    src/repositories/AuthRepository.cpp
     src/controllers/HealthController.cpp
+    src/controllers/AuthController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -20,6 +30,8 @@ target_include_directories(restaurant_core PUBLIC
 
 target_link_libraries(restaurant_core PUBLIC
     Drogon::Drogon
+    OpenSSL::Crypto
+    argon2
 )
 
 target_compile_options(restaurant_core PRIVATE
@@ -50,6 +62,7 @@ if(BUILD_TESTING)
     if(GTest_FOUND)
         add_executable(restaurant_tests
             tests/unit/test_foundation.cpp
+            tests/unit/test_auth.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core
