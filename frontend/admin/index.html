@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Admin Platform Console — Multi-Restaurant SaaS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">ADM</span>
+        <div>
+          <h1>Platform Admin</h1>
+          <p id="platformBadge">Platform Operator Only</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Super Admin sections">
+        <a href="#overviewSection" class="nav-item active">Platform Overview</a>
+        <a href="#restaurantsSection" class="nav-item">Restaurants</a>
+        <a href="#plansSection" class="nav-item">SaaS Plans</a>
+        <a href="#auditSection" class="nav-item">Audit Logs</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="refreshBtn" class="btn btn-secondary btn-full" disabled>Refresh Console</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>Multi-Tenant SaaS Control Plane</h2>
+          <p class="subtitle">Isolated Super Admin console for tenant lifecycle, subscription plans, platform telemetry, and audit logs</p>
+        </div>
+        <div id="userChip" class="user-chip hidden"></div>
+      </header>
+
+      <section id="loginPanel" class="card login-card">
+        <h3>Super Admin Sign In</h3>
+        <p class="muted">Requires platform-level <code>SUPER_ADMIN</code> role. Restaurant Owners and staff are denied.</p>
+        <form id="loginForm" class="login-form">
+          <label>
+            Email
+            <input type="email" id="emailInput" required placeholder="superadmin@platform.com" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="passwordInput" required placeholder="••••••••" />
+          </label>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </form>
+        <p id="loginError" class="error-banner hidden"></p>
+      </section>
+
+      <div id="toastBanner" class="toast hidden"></div>
+
+      <div id="workspace" class="workspace hidden">
+        <section id="overviewSection" class="stats-grid">
+          <article class="stat-card"><span class="stat-label">Total Restaurants</span><strong id="kpiTotalRest" class="stat-value">0</strong></article>
+          <article class="stat-card"><span class="stat-label">Active / Suspended</span><strong id="kpiActiveRest" class="stat-value">0 / 0</strong></article>
+          <article class="stat-card"><span class="stat-label">Platform Users</span><strong id="kpiUsers" class="stat-value">0</strong></article>
+          <article class="stat-card"><span class="stat-label">Platform Orders</span><strong id="kpiOrders" class="stat-value">0</strong></article>
+          <article class="stat-card"><span class="stat-label">Gross Order Volume</span><strong id="kpiGross" class="stat-value">0.00</strong></article>
+          <article class="stat-card"><span class="stat-label">Settled Payments</span><strong id="kpiPaid" class="stat-value">0.00</strong></article>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-header"><h3>Subscriptions by Plan</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Plan</th><th>Cycle</th><th>Active</th><th>Expired</th><th>Cancelled</th></tr></thead>
+              <tbody id="subBreakdownBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="restaurantsSection" class="card section-card">
+          <div class="section-header">
+            <h3>Registered Restaurants</h3>
+            <form id="restFilterForm" class="filter-row">
+              <select id="restStatusFilter">
+                <option value="">All statuses</option>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="SUSPENDED">SUSPENDED</option>
+              </select>
+              <input type="search" id="restSearchInput" placeholder="Search name or slug..." />
+              <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+            </form>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Restaurant</th>
+                  <th>Owner</th>
+                  <th>Plan</th>
+                  <th>Usage (E / T / M)</th>
+                  <th>Orders</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="restaurantsBody"></tbody>
+            </table>
+          </div>
+          <div id="restaurantDetailBox" class="detail-box hidden"></div>
+        </section>
+
+        <section id="plansSection" class="card section-card">
+          <div class="section-header"><h3>Platform Plan Catalog</h3></div>
+          <form id="createPlanForm" class="plan-form">
+            <input type="text" id="planCodeInput" required placeholder="Code (e.g. ENTERPRISE)" />
+            <input type="text" id="planNameInput" required placeholder="Name (e.g. Enterprise)" />
+            <input type="number" id="planPriceInput" step="0.01" min="0" required placeholder="Price" />
+            <select id="planCycleSelect">
+              <option value="MONTHLY">MONTHLY</option>
+              <option value="YEARLY">YEARLY</option>
+              <option value="FREE">FREE</option>
+            </select>
+            <input type="number" id="planEmpInput" min="1" required placeholder="Max Employees" />
+            <input type="number" id="planTblInput" min="1" required placeholder="Max Tables" />
+            <input type="number" id="planMenuInput" min="1" required placeholder="Max Menu Items" />
+            <button type="submit" class="btn btn-primary">Create Plan</button>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>ID</th><th>Code</th><th>Name</th><th>Cycle</th><th>Price</th><th>Limits</th><th>Active</th><th>Toggle</th></tr>
+              </thead>
+              <tbody id="plansBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="auditSection" class="card section-card">
+          <div class="section-header"><h3>Platform Audit Logs</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>When (UTC)</th><th>Restaurant</th><th>Actor</th><th>Action</th><th>Entity</th><th>Metadata</th></tr></thead>
+              <tbody id="auditBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="app.js" defer></script>
+</body>
+</html>

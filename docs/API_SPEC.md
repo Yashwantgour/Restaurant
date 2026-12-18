@@ -189,7 +189,13 @@ POST /subscriptions/cancel
 ## Platform admin
 
 ``` text
+GET   /admin/overview
+GET   /admin/restaurants
+GET   /admin/restaurants/:restaurantId
+PATCH /admin/restaurants/:restaurantId/status
+GET   /platform/overview
 GET   /platform/restaurants
+GET   /platform/restaurants/:restaurantId
 PATCH /platform/restaurants/:restaurantId/status
 GET   /platform/metrics
 GET   /platform/plans

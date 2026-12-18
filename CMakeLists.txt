@@ -36,6 +36,7 @@ add_library(restaurant_core STATIC
     src/services/InventoryService.cpp
     src/services/ReportService.cpp
     src/services/SubscriptionService.cpp
+    src/services/PlatformAdminService.cpp
     src/dto/JsonSerializers.cpp
     src/repositories/Database.cpp
     src/repositories/AuthRepository.cpp
@@ -53,6 +54,7 @@ add_library(restaurant_core STATIC
     src/repositories/InventoryRepository.cpp
     src/repositories/ReportRepository.cpp
     src/repositories/SubscriptionRepository.cpp
+    src/repositories/PlatformAdminRepository.cpp
     src/controllers/HealthController.cpp
     src/controllers/AuthController.cpp
     src/controllers/RestaurantController.cpp
@@ -70,6 +72,7 @@ add_library(restaurant_core STATIC
     src/controllers/InventoryController.cpp
     src/controllers/ReportsController.cpp
     src/controllers/SubscriptionController.cpp
+    src/controllers/PlatformAdminController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -125,6 +128,7 @@ if(BUILD_TESTING)
             tests/unit/test_inventory.cpp
             tests/unit/test_reports.cpp
             tests/unit/test_subscriptions.cpp
+            tests/unit/test_platform_admin.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core

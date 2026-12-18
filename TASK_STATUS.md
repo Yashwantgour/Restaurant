@@ -32,11 +32,10 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 - [x] **Task 17: Inventory Management** *(COMPLETED 2026-12-18)* — `Inventory.h`, `InventoryRepository` (`ingredients`, `recipes`, `suppliers`, `purchase_orders`, `purchase_order_items`, `inventory_transactions` with `FOR UPDATE` locking, ascending `ingredient_id` lock order, and `audit_logs`), `OrderSqlHelper::syncInventoryForOrderLifecycleLocked` (configurable `inventory_deduction_stage` auto-deduction, duplicate-deduction guard, and order cancellation restoration across `PublicOrderRepository`, `OrderRepository`, `KitchenRepository`, and `BillingRepository`), `InventoryService` (`inventory.read`/`inventory.manage` RBAC, 3dp decimal math), `InventoryController`, responsive `frontend/inventory/` UI, 39/39 unit tests, and live MySQL 8 + concurrency race E2E checks.
 - [x] **Task 18: Reports & Analytics** *(COMPLETED 2026-12-18)* — `Report.h`, `IReportRepository` / `MySqlReportRepository` (tenant-isolated daily/weekly/monthly sales buckets, integer-cents revenue/tax/discount/AOV aggregation, top-selling items, category-wise sales, payment method/status breakdown, cancelled order summaries, inventory consumption/wastage/restoration metrics), `ReportService` (`reports.read` RBAC, UTC calendar date-range validation), `ReportsController` (`/api/v1/reports/*`), responsive `frontend/reports/` BI dashboard, 40/40 unit tests, and live MySQL 8 E2E checks.
 - [x] **Task 19: Subscription Management** *(COMPLETED 2026-12-18)* — `Subscription.h`, `ISubscriptionRepository` / `MySqlSubscriptionRepository` (active SaaS plans, live employee/table/menu usage tracking, atomic plan upgrades, downgrade usage-limit protection, renewals, lazy expiry transition to `EXPIRED` + `FREE` fallback, cancellations, `audit_logs`), real-time expiry checks across `EmployeeRepository`, `MenuRepository`, `TableRepository`, `TenantRepository`, and `RestaurantRepository`, `SubscriptionService`, `SubscriptionController` (`/api/v1/subscription-plans`, `/api/v1/subscriptions/*`), responsive `frontend/subscriptions/` UI, 41/41 unit tests, and live MySQL 8 E2E checks.
-- [ ] **Task 20: Super Admin Dashboard** *(NEXT — Depends on: Task 18, Task 19)* — Separate platform-level authorization, tenant listing, suspension/reactivation, platform metrics, Super Admin UI.
+- [x] **Task 20: Super Admin Dashboard** *(COMPLETED 2026-12-18)* — `PlatformAdmin.h`, `IPlatformAdminRepository` / `MySqlPlatformAdminRepository`, `PlatformAdminService`, `PlatformAdminController` (`/api/v1/admin/*`, `/api/v1/platform/overview`, `/platform/restaurants*`, `/platform/plans*`, `/platform/audit-logs`) strictly gated by isolated `PlatformAuthMiddleware` (`SUPER_ADMIN`), responsive `frontend/admin/` Platform Console SPA, 42/42 unit tests, and live MySQL 8 E2E checks.
 
 ### Phase 6 — Final Application
-- [ ] **Task 21: Frontend Integration & Polish** *(Depends
- on: Task 14–20)* — Full responsive SaaS UI polish across Customer, Owner, Kitchen, Waiter, Cashier, and Super Admin surfaces.
+- [ ] **Task 21: Frontend Integration & Polish** *(NEXT — Depends on: Task 14–20)* — Full responsive SaaS UI polish across Customer, Owner, Kitchen, Waiter, Cashier, and Super Admin surfaces.
 - [ ] **Task 22: Testing & Security Audit** *(Depends on: Task 21)* — Full GoogleTest unit, integration, security, and concurrency suites; CodeRabbit / static analysis audit.
 - [ ] **Task 23: Deployment** *(Depends on: Task 22)* — Production Dockerfile, Nginx reverse proxy with HTTPS/TLS & WebSocket upgrade, backup/restore verification.
 - [ ] **Task 24: Final Documentation** *(Depends on: Task 23)* — Finalize README, API docs, CN/OS/OOP/DBMS architecture notes, changelog, and end-to-end acceptance walkthrough.
@@ -45,10 +44,10 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 19 — Subscription Management (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20 -Wall -Wextra -Wpedantic`, 81 build targets, 0 errors).
-  - Unit Tests: `ctest` passed **41 / 41** tests (`0.66 sec`), including `SubscriptionManagementTest.EnforcesUsageLimitsUpgradesDowngradesRenewalsExpiryAndRbac`.
-  - Live E2E Tests: Verified Subscriptions static UI (`/subscriptions/index.html`, `styles.css`, `app.js`), public `GET /subscription-plans`, Waiter RBAC `403`, FREE plan employee cap blocking 6th employee (`403`), upgrade to `PRO` unlocking 6th employee (`201`), downgrade-to-FREE rejection when usage > 5 (`409`), live expiry of `PRO` falling back to `FREE` limits (blocking 7th employee + lazy `EXPIRED` status transition), renewal restoring `PRO` & unlocking 7th employee, and cross-tenant `Owner B` isolation on `FREE`.
-- **Next Task:** Task 20 — Super Admin Dashboard (awaiting user approval)
+- **Last Completed Task:** Task 20 — Super Admin Dashboard (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20 -Wall -Wextra -Wpedantic`, 85 build targets, 0 errors).
+  - Unit Tests: `ctest` passed **42 / 42** tests (`0.71 sec`), including `SuperAdminDashboardTest.EnforcesPlatformAuthorizationSeparationTenantSuspensionAndPlanManagement`.
+  - Live E2E Tests: Verified Super Admin static UI (`/admin/index.html`, `styles.css`, `app.js`), platform role separation (Restaurant Owner denied `403` on `/admin/overview`, `/admin/restaurants`, `/platform/restaurants/*/status`, `/platform/plans`), `SUPER_ADMIN` overview counts & subscription breakdown, restaurant search & detail view, tenant suspension blocking Owner APIs (`403`) & reactivation restoring access (`200`), plan creation (`ENTERPRISE`) & updates, public plan visibility, and platform `audit_logs`.
+- **Next Task:** Task 21 — Frontend Integration & Polish (awaiting user approval)
 
 

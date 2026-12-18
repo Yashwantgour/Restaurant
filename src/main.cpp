@@ -8,6 +8,7 @@
 #include "controllers/KitchenWebSocketController.h"
 #include "controllers/MenuController.h"
 #include "controllers/OrderController.h"
+#include "controllers/PlatformAdminController.h"
 #include "controllers/PublicOrderController.h"
 #include "controllers/RbacController.h"
 #include "controllers/ReportsController.h"
@@ -27,6 +28,7 @@
 #include "repositories/KitchenRepository.h"
 #include "repositories/MenuRepository.h"
 #include "repositories/OrderRepository.h"
+#include "repositories/PlatformAdminRepository.h"
 #include "repositories/PlatformRoleRepository.h"
 #include "repositories/PublicOrderRepository.h"
 #include "repositories/ReportRepository.h"
@@ -43,6 +45,7 @@
 #include "services/KitchenService.h"
 #include "services/MenuService.h"
 #include "services/OrderService.h"
+#include "services/PlatformAdminService.h"
 #include "services/PublicOrderService.h"
 #include "services/ReportService.h"
 #include "services/RestaurantService.h"
@@ -222,12 +225,14 @@ int main() {
   restaurant::controllers::ReportsController::setDependencies(
       tenantMiddleware, reportService, rateLimiter);
 
-    auto subscriptionRepo =
-        std::make_shared<restaurant::repositories::MySqlSubscriptionRepository>(database);
-    auto subscriptionService =
-        std::make_shared<restaurant::services::SubscriptionService>(subscriptionRepo);
-    restaurant::controllers::SubscriptionController::setDependencies(
-        tenantMiddleware, subscriptionService, rateLimiter);
+  auto subscriptionRepo =
+      std::make_shared<restaurant::repositories::MySqlSubscriptionRepository>(
+          database);
+  auto subscriptionService =
+      std::make_shared<restaurant::services::SubscriptionService>(
+          subscriptionRepo);
+  restaurant::controllers::SubscriptionController::setDependencies(
+      tenantMiddleware, subscriptionService, rateLimiter);
 
   auto platformRepo =
       std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(
@@ -237,6 +242,15 @@ int main() {
           jwtService, platformRepo);
   restaurant::controllers::RbacController::setDependencies(
       jwtService, tenantMiddleware, platformAuth, platformRepo);
+
+  auto platformAdminRepo =
+      std::make_shared<restaurant::repositories::MySqlPlatformAdminRepository>(
+          database);
+  auto platformAdminService =
+      std::make_shared<restaurant::services::PlatformAdminService>(
+          platformAdminRepo);
+  restaurant::controllers::PlatformAdminController::setDependencies(
+      platformAuth, platformAdminService, rateLimiter);
 
   logger.info("Main", "Configured MySQL client pool for " + cfg.dbHost + ":" +
                           std::to_string(cfg.dbPort) + "/" + cfg.dbName +

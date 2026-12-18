@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 20: Super Admin Dashboard (Platform Control Plane & Tenant Governance)
+
+- Added platform admin domain models (`PlatformOverviewRecord`, `SubscriptionPlanBreakdownRow`, `AdminRestaurantSummary`, `AdminRestaurantDetail`, `AdminAuditLogRow`) in `include/models/PlatformAdmin.h`.
+- Added `IPlatformAdminRepository` / `MySqlPlatformAdminRepository` (`include/repositories/PlatformAdminRepository.h`, `src/repositories/PlatformAdminRepository.cpp`), `PlatformAdminService` (`include/services/PlatformAdminService.h`, `src/services/PlatformAdminService.cpp`), and `PlatformAdminController` (`include/controllers/PlatformAdminController.h`, `src/controllers/PlatformAdminController.cpp`) exposing `/api/v1/admin/overview`, `/admin/restaurants*`, `/platform/overview`, `/platform/restaurants*`, `/platform/plans*`, and `/platform/audit-logs`.
+- Strictly isolated every platform endpoint behind `PlatformAuthMiddleware` (`platform_roles` `SUPER_ADMIN` permissions `platform.metrics.read`, `platform.restaurants.manage`, `platform.plans.manage`), denying all restaurant-level accounts (`403`).
+- Added responsive `frontend/admin/` Platform Console SPA, added `tests/unit/test_platform_admin.cpp`, and verified **42 / 42** `ctest` tests (`0.71s`) plus live MySQL 8 E2E assertions.
+
 ## 2026-12-18 — Task 19: Subscription Management (Plans, Quotas, Upgrades, Renewals & Expiry)
 
 - Added subscription models (`SubscriptionPlanRecord`, `SubscriptionUsageRecord`, `SubscriptionRecord`, `SubscriptionHistoryItem`, `SubscriptionOverviewRecord`) in `include/models/Subscription.h`.
