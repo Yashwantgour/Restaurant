@@ -358,14 +358,77 @@ TEST(RateLimiterTest, EnforcesSlidingWindowLimit) {
 }
 
 TEST(AuthValidatorTest, NormalizesEmailsAndEnforcesPasswordRules) {
-    std::string err;
-    EXPECT_EQ(restaurant::validators::AuthValidator::normalizeEmail("  Owner@Example.COM "),
-              "owner@example.com");
-    EXPECT_TRUE(restaurant::validators::AuthValidator::isValidEmail("owner@example.com", err));
-    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidEmail("bad-email", err));
-    EXPECT_TRUE(restaurant::validators::AuthValidator::isValidPassword("Pass1234", err));
-    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidPassword("short1", err));
-    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidPassword("OnlyLetters", err));
+    using restaurant::validators::AuthValidator;
+    std::string err = "stale error";
+
+    // trim() edge cases
+    EXPECT_EQ(AuthValidator::trim(""), "");
+    EXPECT_EQ(AuthValidator::trim("   \t\n\r "), "");
+    EXPECT_EQ(AuthValidator::trim("  hello world \t"), "hello world");
+
+    // Email normalization & strict RFC-style validation
+    EXPECT_EQ(AuthValidator::normalizeEmail("  Owner+Tag@Example.COM \n"),
+              "owner+tag@example.com");
+    EXPECT_TRUE(AuthValidator::isValidEmail("owner+tag_1@sub.example.co.in", err));
+    EXPECT_TRUE(err.empty());
+    EXPECT_FALSE(AuthValidator::isValidEmail("", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("bad-email", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail(".leading@example.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("trailing.@example.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("two..dots@example.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("a@b@example.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("a@-example.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("a@example-.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("a@example.123", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("a@example.c", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail("a@foo<script>.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail(std::string(65, 'a') + "@example.com", err));
+    EXPECT_FALSE(AuthValidator::isValidEmail(std::string(245, 'a') + "@example.com", err));
+
+    // Password boundary, UTF-8, and control-char validation
+    EXPECT_TRUE(AuthValidator::isValidPassword("Pass1234", err));
+    EXPECT_TRUE(AuthValidator::isValidPassword(std::string(126, 'a') + "1b", err));
+    EXPECT_FALSE(AuthValidator::isValidPassword("", err));
+    EXPECT_FALSE(AuthValidator::isValidPassword("short1", err));
+    EXPECT_FALSE(AuthValidator::isValidPassword(std::string(127, 'a') + "1b", err));
+    EXPECT_FALSE(AuthValidator::isValidPassword("OnlyLetters", err));
+    EXPECT_FALSE(AuthValidator::isValidPassword("12345678", err));
+    EXPECT_FALSE(AuthValidator::isValidPassword("Pass\n1234", err));
+    EXPECT_FALSE(AuthValidator::isValidPassword(std::string("Pass1234\0x", 10), err));
+    EXPECT_FALSE(AuthValidator::isValidPassword("Pass12\xFF\xFE", err));
+
+    // Name & UTF-8 validation
+    EXPECT_TRUE(AuthValidator::isValidName("Jo", err));
+    EXPECT_TRUE(AuthValidator::isValidName("Jos\xC3\xA9 Silva", err));
+    EXPECT_TRUE(AuthValidator::isValidName(std::string(150, 'a'), err));
+    EXPECT_FALSE(AuthValidator::isValidName("", err));
+    EXPECT_FALSE(AuthValidator::isValidName(" ", err));
+    EXPECT_FALSE(AuthValidator::isValidName("A", err));
+    EXPECT_FALSE(AuthValidator::isValidName("\xC3\xA9", err));  // 2 bytes but 1 UTF-8 code point
+    EXPECT_FALSE(AuthValidator::isValidName("Bad\nName", err));
+    EXPECT_FALSE(AuthValidator::isValidName("Bad\xFFName", err));
+    EXPECT_FALSE(AuthValidator::isValidName(std::string(151, 'a'), err));
+
+    // Phone validation
+    EXPECT_TRUE(AuthValidator::isValidPhone(std::nullopt, err));
+    EXPECT_TRUE(AuthValidator::isValidPhone(std::string(""), err));
+    EXPECT_TRUE(AuthValidator::isValidPhone(std::string("+91 (987) 654-3210"), err));
+    EXPECT_TRUE(AuthValidator::isValidPhone(std::string("123456"), err));
+    EXPECT_FALSE(AuthValidator::isValidPhone(std::string("   "), err));
+    EXPECT_FALSE(AuthValidator::isValidPhone(std::string("12345"), err));
+    EXPECT_FALSE(AuthValidator::isValidPhone(std::string("------"), err));
+    EXPECT_FALSE(AuthValidator::isValidPhone(std::string("((()))"), err));
+    EXPECT_FALSE(AuthValidator::isValidPhone(std::string("123+4567"), err));
+    EXPECT_FALSE(AuthValidator::isValidPhone(std::string("(123456"), err));
+    EXPECT_FALSE(AuthValidator::isValidPhone(std::string("1234567890123456"), err));
+
+    // Token validation
+    EXPECT_TRUE(AuthValidator::isValidToken("abcd1234_EFGH-56", err));
+    EXPECT_TRUE(AuthValidator::isValidToken(std::string(256, 'A'), err));
+    EXPECT_FALSE(AuthValidator::isValidToken("", err));
+    EXPECT_FALSE(AuthValidator::isValidToken("too_short_12345", err));
+    EXPECT_FALSE(AuthValidator::isValidToken(std::string(257, 'A'), err));
+    EXPECT_FALSE(AuthValidator::isValidToken("valid_len_token_with.dot", err));
 }
 
 TEST(AuthServiceTest, FullRegisterVerifyLoginRotateLogoutAndResetFlow) {
@@ -456,14 +519,39 @@ TEST(AuthServiceTest, RejectsExpiredVerificationToken) {
 }
 
 TEST(AuthValidatorTest, SlugifiesAndValidatesRestaurantFields) {
+    using restaurant::validators::AuthValidator;
     std::string err;
-    EXPECT_EQ(restaurant::validators::AuthValidator::slugify("  Sharma's Royal Kitchen! "),
-              "sharma-s-royal-kitchen");
-    EXPECT_TRUE(restaurant::validators::AuthValidator::isValidSlug("sharma-restaurant", err));
-    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidSlug("-bad-slug", err));
-    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidSlug("Bad_Slug", err));
-    EXPECT_TRUE(restaurant::validators::AuthValidator::isValidCurrency("INR", err));
-    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidCurrency("inr", err));
+
+    EXPECT_EQ(AuthValidator::slugify("  Sharma's Royal Kitchen! "), "sharma-s-royal-kitchen");
+    EXPECT_EQ(AuthValidator::slugify("Caf\xC3\xA9   Royale!!"), "caf-royale");
+    EXPECT_EQ(AuthValidator::slugify("!!!"), "");
+    const std::string longSlug = AuthValidator::slugify(std::string(150, 'A'));
+    EXPECT_EQ(longSlug.size(), AuthValidator::kMaxSlugLength);
+    EXPECT_TRUE(AuthValidator::isValidSlug(longSlug, err));
+
+    EXPECT_TRUE(AuthValidator::isValidRestaurantName("Al", err));
+    EXPECT_TRUE(AuthValidator::isValidRestaurantName(std::string(180, 'R'), err));
+    EXPECT_FALSE(AuthValidator::isValidRestaurantName("", err));
+    EXPECT_FALSE(AuthValidator::isValidRestaurantName("X", err));
+    EXPECT_FALSE(AuthValidator::isValidRestaurantName("Cafe\r\nEvil", err));
+    EXPECT_FALSE(AuthValidator::isValidRestaurantName(std::string(181, 'R'), err));
+
+    EXPECT_TRUE(AuthValidator::isValidSlug("ab", err));
+    EXPECT_TRUE(AuthValidator::isValidSlug("sharma-restaurant", err));
+    EXPECT_FALSE(AuthValidator::isValidSlug("", err));
+    EXPECT_FALSE(AuthValidator::isValidSlug("a", err));
+    EXPECT_FALSE(AuthValidator::isValidSlug(std::string(121, 'a'), err));
+    EXPECT_FALSE(AuthValidator::isValidSlug("-bad-slug", err));
+    EXPECT_FALSE(AuthValidator::isValidSlug("bad-slug-", err));
+    EXPECT_FALSE(AuthValidator::isValidSlug("bad--slug", err));
+    EXPECT_FALSE(AuthValidator::isValidSlug("Bad_Slug", err));
+
+    EXPECT_TRUE(AuthValidator::isValidCurrency("INR", err));
+    EXPECT_FALSE(AuthValidator::isValidCurrency("", err));
+    EXPECT_FALSE(AuthValidator::isValidCurrency("IN", err));
+    EXPECT_FALSE(AuthValidator::isValidCurrency("INRX", err));
+    EXPECT_FALSE(AuthValidator::isValidCurrency("inr", err));
+    EXPECT_FALSE(AuthValidator::isValidCurrency("1N$", err));
 }
 
 TEST(TenantProvisioningTest, OwnerRegistrationProvisionsWorkspaceRoleAndFreePlanAtomically) {
