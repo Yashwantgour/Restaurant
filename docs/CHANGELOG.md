@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 13: Order Management (Staff POS & Lifecycle State Machine)
+
+- Added shared `OrderSqlHelper` (`include/repositories/OrderSqlHelper.h`, `src/repositories/OrderSqlHelper.cpp`) encapsulating integer-cents money conversion, server-side locked menu/variant/add-on pricing, immutable snapshot inserts (`order_items`, `order_item_addons`), hydrated order loading with `order_status_history`, and synchronous `COMMIT`.
+- Added `IOrderRepository` / `MySqlOrderRepository` (`include/repositories/OrderRepository.h`, `src/repositories/OrderRepository.cpp`) and `isAllowedOrderTransition` (`PLACED -> ACCEPTED -> PREPARING -> READY -> SERVED -> COMPLETED`, `PLACED`/`ACCEPTED -> CANCELLED`) using `SELECT ... FOR UPDATE` row locking, tenant-scoped `idempotency_keys` (`staff:order:<restaurantId>`), and `audit_logs` (`ORDER_CREATED`, `ORDER_STATUS_UPDATED`, `ORDER_CANCELLED`).
+- Added `OrderService` and `OrderController` exposing `GET /api/v1/orders` (`status`, `tableId` filters), `POST /api/v1/orders`, `GET /api/v1/orders/{orderId}`, `PATCH /api/v1/orders/{orderId}/status`, and `POST /api/v1/orders/{orderId}/cancel` with strict per-transition RBAC (`kitchen.update` for `ACCEPTED`/`PREPARING`/`READY`, `orders.serve` for `SERVED`, `orders.serve` or `billing.manage` for `COMPLETED`, `orders.cancel` for `CANCELLED`).
+- Added `tests/unit/test_orders.cpp` and verified **34 / 34** `ctest` tests (`0.53s`) plus live MySQL 8 E2E checks across Owner, Chef, Waiter, Cashier, and cross-tenant actors (`201`, idempotency replay `201`, payload conflict `409`, per-transition RBAC `403`, skip/late-cancel `409`, cross-tenant `404`, and MySQL `orders` / `order_status_history` / `audit_logs`).
+
 ## 2026-12-18 — Task 12: Customer Ordering (Public QR)
 
 - Added `OrderRecord`, `OrderItemRecord`, `OrderItemAddonSnapshot`, `OrderStatusHistoryRecord`, `PublicMenuPayload`, and order input structs in `include/models/Order.h`.

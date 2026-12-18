@@ -3,6 +3,7 @@
 #include "controllers/EmployeeController.h"
 #include "controllers/HealthController.h"
 #include "controllers/MenuController.h"
+#include "controllers/OrderController.h"
 #include "controllers/PublicOrderController.h"
 #include "controllers/RbacController.h"
 #include "controllers/RestaurantController.h"
@@ -14,6 +15,7 @@
 #include "repositories/Database.h"
 #include "repositories/EmployeeRepository.h"
 #include "repositories/MenuRepository.h"
+#include "repositories/OrderRepository.h"
 #include "repositories/PlatformRoleRepository.h"
 #include "repositories/PublicOrderRepository.h"
 #include "repositories/RestaurantRepository.h"
@@ -23,6 +25,7 @@
 #include "services/EmailSender.h"
 #include "services/EmployeeService.h"
 #include "services/MenuService.h"
+#include "services/OrderService.h"
 #include "services/PublicOrderService.h"
 #include "services/RestaurantService.h"
 #include "services/TableService.h"
@@ -134,6 +137,13 @@ int main() {
         std::make_shared<restaurant::services::PublicOrderService>(publicOrderRepo);
     restaurant::controllers::PublicOrderController::setDependencies(
         publicOrderService, rateLimiter);
+
+    auto orderRepo =
+        std::make_shared<restaurant::repositories::MySqlOrderRepository>(database);
+    auto orderService =
+        std::make_shared<restaurant::services::OrderService>(orderRepo);
+    restaurant::controllers::OrderController::setDependencies(
+        tenantMiddleware, orderService, rateLimiter);
 
     auto platformRepo =
         std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(database);

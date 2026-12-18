@@ -23,7 +23,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ### Phase 4 — Operations
 - [x] **Task 12: Customer Ordering (Public QR)** *(COMPLETED 2026-12-18)* — `Order` / `PublicMenuPayload` models, `IPublicOrderRepository` / `MySqlPublicOrderRepository` (transactional server-side integer-cents pricing, immutable `order_items` + `order_item_addons` + `order_status_history` snapshots, tenant-scoped `idempotency_keys` replay/conflict detection, `OUT_OF_STOCK`/`UNAVAILABLE` rejection, synchronous `COMMIT`, `audit_logs`), `PublicOrderService`, `PublicOrderController` (`/api/v1/public/restaurants/{slug}/menu`, `/table-session`, `/orders`, `/orders/{orderId}`), 31/31 unit tests, and live MySQL 8 E2E checks.
-- [ ] **Task 13: Order Management** *(NEXT — Depends on: Task 12)* — Order lifecycle state machine (`PLACED -> ACCEPTED -> PREPARING -> READY -> SERVED -> COMPLETED`), cancellation, status history.
+- [x] **Task 13: Order Management** *(COMPLETED 2026-12-18)* — `OrderSqlHelper` (shared integer-cents pricing, snapshots, hydration, synchronous `COMMIT`), `IOrderRepository` / `MySqlOrderRepository` (staff POS order creation with `WAITER_POS`/`CASHIER_POS`, `FOR UPDATE` transition locking, `order_status_history`, `audit_logs`, tenant-scoped `idempotency_keys`), `isAllowedOrderTransition` state machine (`PLACED -> ACCEPTED -> PREPARING -> READY -> SERVED -> COMPLETED`, `PLACED`/`ACCEPTED -> CANCELLED`), `OrderService` (per-transition RBAC permissions), `OrderController` (`GET /api/v1/orders`, `POST /api/v1/orders`, `GET /api/v1/orders/{orderId}`, `PATCH /api/v1/orders/{orderId}/status`, `POST /api/v1/orders/{orderId}/cancel`), 34/34 unit tests, and live MySQL 8 E2E checks.
+- [ ] **Task 14: Kitchen Display System (KDS)** *(NEXT — Depends on: Task 13)* — Kitchen ticket queue + authenticated `/ws/kitchen` WebSockets, reconnection state recovery.
 - [ ] **Task 14: Kitchen Display System (KDS)** *(Depends on: Task 13)* — Kitchen tickets, authenticated tenant-scoped WebSocket rooms (`/ws/kitchen`), reconnect state recovery, Kitchen UI.
 - [ ] **Task 15: Waiter Dashboard** *(Depends on: Task 14)* — Table status, active/ready order tracking, mark served, Waiter UI.
 - [ ] **Task 16: POS & Billing** *(Depends on: Task 13, Task 15)* — Cashier checkout, invoice generation, tax/discount calculation, cash/card/UPI payment records, refund & webhook verification hooks, Cashier UI.
@@ -44,8 +45,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 12 — Customer Ordering (Public QR) (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 49 build targets, 0 errors).
-  - Unit Tests: `ctest` passed **31 / 31** tests (`0.43 sec`), including `PublicOrderTest.QrSessionServerPricingIdempotencyAndAccessControl` covering active-restaurant public menu lookup, QR session creation, server-side integer-cents calculation (`subtotal`, `taxAmount`, `totalAmount`) ignoring client prices, idempotency replay & `409` conflict, `OUT_OF_STOCK` rejection, and session-token order tracking access control.
-  - Live E2E Tests: Verified public menu (`200`), QR table-session open (`201`), order creation (`201`, `subtotal=800.00`, `tax=40.00`, `total=840.00`), idempotency replay (`201`, `Idempotency-Replayed: true`, `orders_cnt=1`, `idem_cnt=1`), idempotency conflict (`409`), `OUT_OF_STOCK` (`409`), cross-tenant item rejection (`400`), and session-scoped order tracking (`200` / `404`).
-- **Next Task:** Task 13 — Order Management (awaiting user approval)
+- **Last Completed Task:** Task 13 — Order Management (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 54 build targets, 0 errors).
+  - Unit Tests: `ctest` passed **34 / 34** tests (`0.53 sec`), including `OrderStateMachineTest.ValidatesAllowedAndForbiddenTransitions`, `OrderServiceTest.EnforcesLifecycleRbacIdempotencyAndTenantIsolation`, and `OrderControllerTest.EnforcesHttpRbacStatusFilteringAndTransitions`.
+  - Live E2E Tests: Verified staff order creation (`WAITER_POS` & `CASHIER_POS`, `201`), idempotency replay (`201`, `Idempotency-Replayed: true`) & payload conflict (`409`), full lifecycle (`PLACED -> ACCEPTED -> PREPARING -> READY -> SERVED -> COMPLETED`, `200`, 6 history rows), per-transition RBAC (`403` for Waiter accept/cancel, Chef serve, Cashier cancel), skip/late-cancel rejection (`409`), cross-tenant `404` isolation, filtered listing (`?status=PLACED&tableId=...`), `PLACED -> CANCELLED` (`200`), and MySQL `orders`, `order_status_history` (8 rows), and `audit_logs` persistence.
+- **Next Task:** Task 14 — Kitchen Display System (KDS) (awaiting user approval)

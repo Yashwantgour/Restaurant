@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 5 of 11 (Customer Ordering & Orders — Task 13 next; Tasks 1–12 complete)
-Plan: Task 12 verified; ready for Task 13 (Order Management)
-Status: Waiting for approval before Task 13
-Last activity: 2026-12-18 — Completed Task 12 (Public QR menu, table sessions, server-side cents pricing, immutable snapshots, idempotency keys, 31/31 unit tests + live E2E)
+Phase: 5 of 11 (Customer Ordering & Orders — Task 14 next; Tasks 1–13 complete)
+Plan: Task 13 verified; ready for Task 14 (Kitchen Display System)
+Status: Waiting for approval before Task 14
+Last activity: 2026-12-18 — Completed Task 13 (Order Management: staff POS orders, strict server-side state machine, per-transition RBAC, `FOR UPDATE` locking, cancellation, status history, 34/34 unit tests + live E2E)
 
-Progress: [█████░░░░░] 50%
+Progress: [█████░░░░░] 54%
 
 ## Performance Metrics
 
