@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory &amp; Stock Control — Multi-Restaurant SaaS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">INV</span>
+        <div>
+          <h1>Inventory Control</h1>
+          <p id="restaurantBadge">Not signed in</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Inventory sections">
+        <a href="#ingredientsSection" class="nav-item active">Stock &amp; Low Alerts</a>
+        <a href="#recipesSection" class="nav-item">Recipe Mapper</a>
+        <a href="#suppliersSection" class="nav-item">Suppliers &amp; POs</a>
+        <a href="#ledgerSection" class="nav-item">Stock Movements</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="refreshAllBtn" class="btn btn-secondary btn-full" disabled>Refresh Inventory</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>Ingredients, Recipes, Suppliers &amp; Purchase Orders</h2>
+          <p class="subtitle">Transactional stock movements, automated recipe deductions, and supplier restocking</p>
+        </div>
+        <div id="userChip" class="user-chip hidden"></div>
+      </header>
+
+      <section id="loginPanel" class="card login-card">
+        <h3>Inventory Staff Sign In</h3>
+        <p class="muted">Sign in with an Inventory Manager, Owner, or Manager workspace account.</p>
+        <form id="loginForm" class="login-form">
+          <label>
+            Email
+            <input type="email" id="emailInput" required placeholder="inventory@restaurant.com" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="passwordInput" required placeholder="••••••••" />
+          </label>
+          <button type="submit" class="btn btn-primary" id="loginBtn">Sign In</button>
+        </form>
+        <p id="loginError" class="error-banner hidden"></p>
+      </section>
+
+      <div id="workspace" class="workspace hidden">
+        <section class="stats-grid">
+          <article class="stat-card">
+            <span class="stat-label">Active Ingredients</span>
+            <strong id="statTotalIngredients" class="stat-value">0</strong>
+          </article>
+          <article class="stat-card stat-alert">
+            <span class="stat-label">Low-Stock Alerts</span>
+            <strong id="statLowStock" class="stat-value">0</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Open Purchase Orders</span>
+            <strong id="statOpenPos" class="stat-value">0</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Auto-Deduct Stage</span>
+            <div class="policy-row">
+              <select id="deductionStageSelect">
+                <option value="PLACED">PLACED</option>
+                <option value="ACCEPTED">ACCEPTED</option>
+                <option value="PREPARING">PREPARING</option>
+                <option value="READY">READY</option>
+                <option value="SERVED">SERVED</option>
+                <option value="COMPLETED">COMPLETED</option>
+                <option value="DISABLED">DISABLED</option>
+              </select>
+              <button type="button" id="savePolicyBtn" class="btn btn-sm btn-secondary">Save</button>
+            </div>
+          </article>
+        </section>
+
+        <div id="toastBanner" class="toast hidden"></div>
+
+        <section id="ingredientsSection" class="card section-card">
+          <div class="section-header">
+            <h3>Ingredients &amp; Quick Stock Adjustment</h3>
+            <div class="filter-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="lowStockFilterChk" /> Low stock only
+              </label>
+              <input type="search" id="ingredientSearch" placeholder="Search ingredients..." />
+            </div>
+          </div>
+
+          <div class="grid-two">
+            <form id="createIngredientForm" class="sub-card">
+              <h4>Add Ingredient</h4>
+              <div class="form-grid">
+                <input type="text" id="ingNameInput" required placeholder="Name (e.g. Mozzarella)" />
+                <input type="text" id="ingCategoryInput" placeholder="Category (e.g. Dairy)" />
+                <input type="text" id="ingUnitInput" required placeholder="Unit (kg, g, l, pcs)" />
+                <input type="number" id="ingQtyInput" step="0.001" min="0" value="0.000" placeholder="Opening qty" />
+                <input type="number" id="ingThreshInput" step="0.001" min="0" value="1.000" placeholder="Low threshold" />
+                <button type="submit" class="btn btn-primary">Create Ingredient</button>
+              </div>
+            </form>
+
+            <form id="adjustStockForm" class="sub-card">
+              <h4>Adjust Stock / Record Wastage</h4>
+              <div class="form-grid">
+                <select id="adjIngredientSelect" required></select>
+                <select id="adjTypeSelect">
+                  <option value="PURCHASE">PURCHASE (+)</option>
+                  <option value="WASTAGE">WASTAGE (-)</option>
+                  <option value="ADJUSTMENT">ADJUSTMENT (+/-)</option>
+                </select>
+                <input type="text" id="adjDeltaInput" required placeholder="Delta e.g. 5.000 or -0.500" />
+                <input type="text" id="adjNotesInput" placeholder="Notes / reason" />
+                <button type="submit" class="btn btn-secondary">Apply Adjustment</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ingredient</th>
+                  <th>Category</th>
+                  <th>Current Stock</th>
+                  <th>Threshold</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="ingredientsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="recipesSection" class="card section-card">
+          <div class="section-header">
+            <h3>Menu Recipe Mapping</h3>
+            <span class="muted">Map ingredients deducted automatically per menu item sold</span>
+          </div>
+          <div class="recipe-controls">
+            <select id="recipeMenuItemSelect"></select>
+            <select id="recipeIngSelect"></select>
+            <input type="number" id="recipeQtyInput" step="0.001" min="0.001" placeholder="Qty per serving" />
+            <button type="button" id="addRecipeEntryBtn" class="btn btn-primary">Add / Update Recipe Line</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ingredient</th>
+                  <th>Qty Required</th>
+                  <th>Available Stock</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="recipeTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="suppliersSection" class="card section-card">
+          <div class="section-header">
+            <h3>Suppliers &amp; Purchase Orders</h3>
+          </div>
+          <div class="grid-two">
+            <form id="createSupplierForm" class="sub-card">
+              <h4>Add Supplier</h4>
+              <div class="form-grid">
+                <input type="text" id="supNameInput" required placeholder="Supplier name" />
+                <input type="text" id="supPhoneInput" placeholder="Phone (+91...)" />
+                <input type="email" id="supEmailInput" placeholder="Email" />
+                <input type="text" id="supAddrInput" placeholder="Address" />
+                <button type="submit" class="btn btn-primary">Add Supplier</button>
+              </div>
+            </form>
+
+            <form id="createPoForm" class="sub-card">
+              <h4>Create Purchase Order</h4>
+              <div class="form-grid">
+                <select id="poSupplierSelect" required></select>
+                <select id="poIngSelect" required></select>
+                <input type="number" id="poQtyInput" step="0.001" min="0.001" required placeholder="Order Qty" />
+                <input type="number" id="poCostInput" step="0.01" min="0" required placeholder="Unit Cost" />
+                <button type="submit" class="btn btn-secondary">Submit PO</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>PO #</th>
+                  <th>Supplier</th>
+                  <th>Items</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="poTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="ledgerSection" class="card section-card">
+          <div class="section-header">
+            <h3>Stock Movement History</h3>
+            <select id="txTypeFilter">
+              <option value="">All types</option>
+              <option value="PURCHASE">PURCHASE</option>
+              <option value="ORDER_DEDUCTION">ORDER_DEDUCTION</option>
+              <option value="WASTAGE">WASTAGE</option>
+              <option value="ADJUSTMENT">ADJUSTMENT</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>When (UTC)</th>
+                  <th>Ingredient</th>
+                  <th>Type</th>
+                  <th>Delta</th>
+                  <th>Reference</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody id="txTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="app.js" defer></script>
+</body>
+</html>

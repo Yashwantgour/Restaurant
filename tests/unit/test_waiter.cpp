@@ -203,7 +203,7 @@ public:
   CreateStaffOrderRepoResult createStaffOrder(std::uint64_t, std::uint64_t,
                                               const CreateStaffOrderInput &,
                                               const std::string &) override {
-    return {OrderRepoStatus::NotFound, std::nullopt, 404, ""};
+    return {OrderRepoStatus::NotFound, std::nullopt, 404, "", ""};
   }
 
   TransitionOrderRepoResult transitionOrderStatus(

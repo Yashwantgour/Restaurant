@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 17: Inventory Management (Recipes, Suppliers, POs & Order Auto-Deduction)
+
+- Added inventory domain models (`IngredientRecord`, `RecipeIngredientRecord`, `InventoryTransactionRecord`, `SupplierRecord`, `PurchaseOrderRecord`, `InventoryOverviewRecord`) in `include/models/Inventory.h` and JSON serializers in `include/dto/JsonSerializers.h` / `src/dto/JsonSerializers.cpp`.
+- Added 3-decimal milli-unit arithmetic (`decimalToMilli`, `milliToDecimal`) and transactional order-lifecycle deduction/restoration (`syncInventoryForOrderLifecycleLocked`) in `include/repositories/OrderSqlHelper.h` & `src/repositories/OrderSqlHelper.cpp`, hooked across `PublicOrderRepository`, `OrderRepository`, `KitchenRepository`, and `BillingRepository`.
+- Added `IInventoryRepository` / `MySqlInventoryRepository` (`include/repositories/InventoryRepository.h`, `src/repositories/InventoryRepository.cpp`), `InventoryService` (`include/services/InventoryService.h`, `src/services/InventoryService.cpp`), and `InventoryController` (`include/controllers/InventoryController.h`, `src/controllers/InventoryController.cpp`) covering ingredients, low-stock alerts, stock adjustments/wastage, recipes, suppliers, purchase orders (`DRAFT`/`ORDERED -> RECEIVED`/`CANCELLED`), and deduction stage policy (`inventory_deduction_stage`).
+- Added responsive `frontend/inventory/` management UI (`index.html`, `styles.css`, `app.js`), added `tests/unit/test_inventory.cpp`, and verified **39 / 39** `ctest` unit tests (`1.42s`) plus live MySQL 8 and concurrent order race E2E assertions.
+
 ## 2026-12-18 — Task 16: POS & Billing (Cashier Checkout, Invoices, HMAC Webhooks & Refunds)
 
 - Added `Crypto::hmacSha256Hex` in `include/utils/Crypto.h` and `src/utils/Crypto.cpp`, and `AppConfig::paymentWebhookSecret` (`PAYMENT_WEBHOOK_SECRET`) in `include/config/AppConfig.h`, `src/config/AppConfig.cpp`, and `docker-compose.yml`.

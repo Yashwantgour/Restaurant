@@ -181,4 +181,102 @@ Json::Value paymentToJson(const models::PaymentRecord &p) {
   return j;
 }
 
+Json::Value ingredientToJson(const models::IngredientRecord &ing) {
+  Json::Value j;
+  j["ingredientId"] = static_cast<Json::UInt64>(ing.ingredientId);
+  j["restaurantId"] = static_cast<Json::UInt64>(ing.restaurantId);
+  j["name"] = ing.name;
+  j["category"] = ing.category.has_value() ? Json::Value(*ing.category)
+                                           : Json::Value(Json::nullValue);
+  j["unit"] = ing.unit;
+  j["currentQuantity"] = ing.currentQuantity;
+  j["lowStockThreshold"] = ing.lowStockThreshold;
+  j["isLowStock"] = ing.isLowStock;
+  j["isActive"] = ing.isActive;
+  j["createdAt"] = ing.createdAt;
+  j["updatedAt"] = ing.updatedAt;
+  return j;
+}
+
+Json::Value recipeIngredientToJson(const models::RecipeIngredientRecord &r) {
+  Json::Value j;
+  j["recipeId"] = static_cast<Json::UInt64>(r.recipeId);
+  j["menuItemId"] = static_cast<Json::UInt64>(r.menuItemId);
+  j["ingredientId"] = static_cast<Json::UInt64>(r.ingredientId);
+  j["ingredientName"] = r.ingredientName;
+  j["unit"] = r.unit;
+  j["quantityRequired"] = r.quantityRequired;
+  j["currentQuantity"] = r.currentQuantity;
+  j["lowStockThreshold"] = r.lowStockThreshold;
+  j["isActive"] = r.isActive;
+  return j;
+}
+
+Json::Value inventoryTxToJson(const models::InventoryTransactionRecord &t) {
+  Json::Value j;
+  j["transactionId"] = static_cast<Json::UInt64>(t.transactionId);
+  j["restaurantId"] = static_cast<Json::UInt64>(t.restaurantId);
+  j["ingredientId"] = static_cast<Json::UInt64>(t.ingredientId);
+  j["ingredientName"] = t.ingredientName;
+  j["unit"] = t.unit;
+  j["transactionType"] = t.transactionType;
+  j["quantityDelta"] = t.quantityDelta;
+  j["referenceType"] = t.referenceType.has_value()
+                           ? Json::Value(*t.referenceType)
+                           : Json::Value(Json::nullValue);
+  j["referenceId"] = t.referenceId.has_value()
+                         ? Json::Value(static_cast<Json::UInt64>(*t.referenceId))
+                         : Json::Value(Json::nullValue);
+  j["notes"] =
+      t.notes.has_value() ? Json::Value(*t.notes) : Json::Value(Json::nullValue);
+  j["createdByUserId"] =
+      t.createdByUserId.has_value()
+          ? Json::Value(static_cast<Json::UInt64>(*t.createdByUserId))
+          : Json::Value(Json::nullValue);
+  j["createdAt"] = t.createdAt;
+  return j;
+}
+
+Json::Value supplierToJson(const models::SupplierRecord &s) {
+  Json::Value j;
+  j["supplierId"] = static_cast<Json::UInt64>(s.supplierId);
+  j["restaurantId"] = static_cast<Json::UInt64>(s.restaurantId);
+  j["name"] = s.name;
+  j["phone"] =
+      s.phone.has_value() ? Json::Value(*s.phone) : Json::Value(Json::nullValue);
+  j["email"] =
+      s.email.has_value() ? Json::Value(*s.email) : Json::Value(Json::nullValue);
+  j["address"] = s.address.has_value() ? Json::Value(*s.address)
+                                       : Json::Value(Json::nullValue);
+  j["createdAt"] = s.createdAt;
+  return j;
+}
+
+Json::Value purchaseOrderToJson(const models::PurchaseOrderRecord &po) {
+  Json::Value j;
+  j["purchaseOrderId"] = static_cast<Json::UInt64>(po.purchaseOrderId);
+  j["restaurantId"] = static_cast<Json::UInt64>(po.restaurantId);
+  j["supplierId"] = static_cast<Json::UInt64>(po.supplierId);
+  j["supplierName"] = po.supplierName;
+  j["status"] = po.status;
+  j["totalAmount"] = po.totalAmount;
+  j["createdAt"] = po.createdAt;
+  j["receivedAt"] = po.receivedAt.has_value() ? Json::Value(*po.receivedAt)
+                                              : Json::Value(Json::nullValue);
+  Json::Value itemsArr(Json::arrayValue);
+  for (const auto &it : po.items) {
+    Json::Value ij;
+    ij["purchaseOrderItemId"] =
+        static_cast<Json::UInt64>(it.purchaseOrderItemId);
+    ij["ingredientId"] = static_cast<Json::UInt64>(it.ingredientId);
+    ij["ingredientName"] = it.ingredientName;
+    ij["unit"] = it.unit;
+    ij["quantity"] = it.quantity;
+    ij["unitCost"] = it.unitCost;
+    itemsArr.append(std::move(ij));
+  }
+  j["items"] = std::move(itemsArr);
+  return j;
+}
+
 } // namespace restaurant::dto

@@ -268,24 +268,34 @@ void settleOrderAndInvoiceLocked(const drogon::orm::DbClientPtr& tx,
 
     if (currentOrderStatus == "SERVED") {
         const std::string completed = "COMPLETED";
-        tx->execSqlSync(
-            "UPDATE orders SET payment_status = 'PAID', status = 'COMPLETED' "
-            "WHERE restaurant_id = ? AND order_id = ?",
-            restaurantId, orderId);
-        const std::string oldServed = "SERVED";
-        const std::string reason = "Completed upon full payment settlement";
-        if (actorUserId.has_value() && *actorUserId > 0) {
+        const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
+            tx, restaurantId, orderId, completed, actorUserId);
+        if (invRes.ok) {
             tx->execSqlSync(
-                "INSERT INTO order_status_history "
-                "(restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                restaurantId, orderId, oldServed, completed, *actorUserId, reason);
+                "UPDATE orders SET payment_status = 'PAID', status = 'COMPLETED' "
+                "WHERE restaurant_id = ? AND order_id = ?",
+                restaurantId, orderId);
+            const std::string oldServed = "SERVED";
+            const std::string reason = "Completed upon full payment settlement";
+            if (actorUserId.has_value() && *actorUserId > 0) {
+                tx->execSqlSync(
+                    "INSERT INTO order_status_history "
+                    "(restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    restaurantId, orderId, oldServed, completed, *actorUserId, reason);
+            } else {
+                tx->execSqlSync(
+                    "INSERT INTO order_status_history "
+                    "(restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "
+                    "VALUES (?, ?, ?, ?, NULL, ?)",
+                    restaurantId, orderId, oldServed, completed, reason);
+            }
         } else {
             tx->execSqlSync(
-                "INSERT INTO order_status_history "
-                "(restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "
-                "VALUES (?, ?, ?, ?, NULL, ?)",
-                restaurantId, orderId, oldServed, completed, reason);
+                "UPDATE orders SET payment_status = 'PAID' WHERE restaurant_id = ? AND order_id = ?",
+                restaurantId, orderId);
+            writeBillingAudit(tx, restaurantId, actorUserId, "ORDER_COMPLETION_DEFERRED",
+                              "orders", orderId, "reason", invRes.message);
         }
     } else {
         tx->execSqlSync(

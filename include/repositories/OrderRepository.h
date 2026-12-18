@@ -30,6 +30,7 @@ enum class OrderRepoStatus {
     ItemUnavailable,
     InvalidMenuSelection,
     InvalidTransition,
+    InsufficientStock,
     IdempotencyReplay,
     IdempotencyConflict
 };
@@ -39,12 +40,14 @@ struct CreateStaffOrderRepoResult {
     std::optional<models::OrderRecord> order;
     std::uint16_t replayStatus{201};
     std::string replayJson;
+    std::string detailMessage;
 };
 
 struct TransitionOrderRepoResult {
     OrderRepoStatus status{OrderRepoStatus::Ok};
     std::optional<models::OrderRecord> order;
     std::string currentStatus;
+    std::string detailMessage;
 };
 
 class IOrderRepository {

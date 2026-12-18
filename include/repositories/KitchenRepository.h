@@ -14,13 +14,15 @@ namespace restaurant::repositories {
 enum class KitchenRepoStatus {
     Ok,
     NotFound,
-    InvalidTransition
+    InvalidTransition,
+    InsufficientStock
 };
 
 struct TransitionTicketRepoResult {
     KitchenRepoStatus status{KitchenRepoStatus::Ok};
     std::optional<models::KitchenTicketRecord> ticket;
     std::string currentStatus;
+    std::string detailMessage;
 };
 
 bool isAllowedTicketTransition(const std::string& currentStatus,

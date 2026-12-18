@@ -40,6 +40,8 @@ drogon::HttpResponsePtr mapKitchenError(services::KitchenErrorCode code,
             return jsonError(drogon::k404NotFound, "KITCHEN_TICKET_NOT_FOUND", message);
         case KitchenErrorCode::InvalidTransition:
             return jsonError(drogon::k409Conflict, "INVALID_TICKET_TRANSITION", message);
+        case KitchenErrorCode::InsufficientStock:
+            return jsonError(drogon::k409Conflict, "INSUFFICIENT_STOCK", message);
         case KitchenErrorCode::None:
             return jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
                              "Unexpected kitchen error");

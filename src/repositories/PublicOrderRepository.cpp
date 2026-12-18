@@ -736,6 +736,13 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
 
         order_sql::createKitchenTicketForOrder(tx, restaurantId, orderId);
 
+        const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
+            tx, restaurantId, orderId, statusPlaced, std::nullopt);
+        if (!invRes.ok) {
+            tx->rollback();
+            return {PublicOrderRepoStatus::ItemUnavailable, std::nullopt, 409, "", false};
+        }
+
         const std::string reason = "Customer placed QR order";
         tx->execSqlSync(
             "INSERT INTO order_status_history (restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "

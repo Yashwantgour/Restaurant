@@ -16,6 +16,22 @@ void commitTx(const std::shared_ptr<drogon::orm::Transaction>& tx);
 std::int64_t decimalToCents(const std::string& val);
 std::string centsToDecimal(std::int64_t cents);
 
+std::int64_t decimalToMilli(const std::string& val);
+std::string milliToDecimal(std::int64_t milli);
+
+struct InventoryLifecycleSyncResult {
+    bool ok{true};
+    bool insufficientStock{false};
+    std::string message;
+};
+
+InventoryLifecycleSyncResult syncInventoryForOrderLifecycleLocked(
+    const drogon::orm::DbClientPtr& tx,
+    std::uint64_t restaurantId,
+    std::uint64_t orderId,
+    const std::string& newOrderStatus,
+    std::optional<std::uint64_t> actorUserId);
+
 enum class PricingBuildStatus {
     Ok,
     InvalidMenuSelection,

@@ -137,13 +137,25 @@ webhook authenticity server-side; process events idempotently.
 ## Inventory
 
 ``` text
-GET   /inventory/ingredients
-POST  /inventory/ingredients
-PATCH /inventory/ingredients/:ingredientId
-POST  /inventory/transactions
-GET   /inventory/low-stock
-POST  /inventory/recipes
-GET   /inventory/recipes/:menuItemId
+GET    /inventory
+PATCH  /inventory/settings
+GET    /inventory/ingredients
+POST   /inventory/ingredients
+PATCH  /inventory/ingredients/:ingredientId
+GET    /inventory/low-stock
+GET    /inventory/transactions
+POST   /inventory/transactions
+POST   /inventory/recipes
+GET    /inventory/recipes/:menuItemId
+PUT    /inventory/recipes/:menuItemId
+DELETE /inventory/recipes/:menuItemId/:ingredientId
+GET    /inventory/suppliers
+POST   /inventory/suppliers
+PATCH  /inventory/suppliers/:supplierId
+GET    /inventory/purchase-orders
+POST   /inventory/purchase-orders
+POST   /inventory/purchase-orders/:poId/receive
+POST   /inventory/purchase-orders/:poId/cancel
 ```
 
 ## Reports

@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 6 of 11 (POS & Billing — Task 17 next; Tasks 1–16 complete)
-Plan: Task 16 verified; ready for Task 17 (Inventory Management)
-Status: Waiting for approval before Task 17
-Last activity: 2026-12-18 — Completed Task 16 (POS & Billing: invoices, discounts/tax, cash/card/UPI/online payments, HMAC-SHA256 webhooks, refunds, frontend/cashier/ POS UI, 38/38 unit tests + live MySQL 8 E2E)
+Phase: 7 of 11 (Reports & Analytics — Task 18 next; Tasks 1–17 complete)
+Plan: Task 17 verified; ready for Task 18 (Reports & Analytics)
+Status: Waiting for approval before Task 18
+Last activity: 2026-12-18 — Completed Task 17 (Inventory Management: ingredients, recipes, suppliers, purchase orders, order-stage auto-deduction & cancel restore, frontend/inventory/ UI, 39/39 unit tests + live MySQL 8 & concurrency race E2E)
 
-Progress: [███████░░░] 67%
+Progress: [███████░░░] 71%
 
 ## Performance Metrics
 

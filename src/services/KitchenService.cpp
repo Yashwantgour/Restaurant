@@ -197,6 +197,11 @@ KitchenServiceResult<models::KitchenTicketRecord> KitchenService::updateTicketSt
                     "Cannot transition kitchen ticket from " + repoRes.currentStatus + " to " +
                         targetStatus,
                     std::nullopt};
+        case repositories::KitchenRepoStatus::InsufficientStock:
+            return {false, KitchenErrorCode::InsufficientStock,
+                    repoRes.detailMessage.empty() ? "Insufficient inventory stock for kitchen order"
+                                                  : repoRes.detailMessage,
+                    std::nullopt};
     }
     return {false, KitchenErrorCode::ValidationError, "Unable to update kitchen ticket",
             std::nullopt};

@@ -18,7 +18,8 @@ enum class KitchenErrorCode {
     ValidationError,
     Forbidden,
     NotFound,
-    InvalidTransition
+    InvalidTransition,
+    InsufficientStock
 };
 
 template <typename T>

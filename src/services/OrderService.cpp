@@ -363,6 +363,11 @@ OrderServiceResult<StaffOrderCreatePayload> OrderService::createStaffOrder(
             return {false, OrderErrorCode::ItemUnavailable,
                     "One or more selected menu items are unavailable or out of stock",
                     std::nullopt};
+        case repositories::OrderRepoStatus::InsufficientStock:
+            return {false, OrderErrorCode::InsufficientStock,
+                    repoRes.detailMessage.empty() ? "Insufficient inventory stock for order"
+                                                  : repoRes.detailMessage,
+                    std::nullopt};
         case repositories::OrderRepoStatus::NotFound:
         case repositories::OrderRepoStatus::InvalidTransition:
             return {false, OrderErrorCode::ValidationError, "Unable to create order", std::nullopt};
@@ -434,6 +439,11 @@ OrderServiceResult<models::OrderRecord> OrderService::updateOrderStatus(
         case repositories::OrderRepoStatus::InvalidTransition:
             return {false, OrderErrorCode::InvalidTransition,
                     "Cannot transition order from " + repoRes.currentStatus + " to " + targetStatus,
+                    std::nullopt};
+        case repositories::OrderRepoStatus::InsufficientStock:
+            return {false, OrderErrorCode::InsufficientStock,
+                    repoRes.detailMessage.empty() ? "Insufficient inventory stock for order"
+                                                  : repoRes.detailMessage,
                     std::nullopt};
         default:
             return {false, OrderErrorCode::ValidationError, "Failed to update order status",

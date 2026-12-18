@@ -263,6 +263,14 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
 
         order_sql::syncKitchenTicketStatus(tx, restaurantId, orderId, targetStatus);
 
+        const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
+            tx, restaurantId, orderId, targetStatus, actorUserId);
+        if (!invRes.ok) {
+            tx->rollback();
+            return {KitchenRepoStatus::InsufficientStock, std::nullopt, currentTicketStatus,
+                    invRes.message};
+        }
+
         const std::string auditAction =
             (targetStatus == "CANCELLED") ? "KITCHEN_TICKET_CANCELLED" : "KITCHEN_TICKET_UPDATED";
         const std::string entType = "kitchen_tickets";

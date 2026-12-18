@@ -215,6 +215,13 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
         order_sql::insertOrderLinesAndSnapshots(tx, restaurantId, orderId, pricing.lines);
         order_sql::createKitchenTicketForOrder(tx, restaurantId, orderId);
 
+        const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
+            tx, restaurantId, orderId, stPlaced, actorUserId);
+        if (!invRes.ok) {
+            tx->rollback();
+            return {OrderRepoStatus::InsufficientStock, std::nullopt, 409, "", invRes.message};
+        }
+
         const std::string histReason = "Staff created order";
         tx->execSqlSync(
             "INSERT INTO order_status_history (restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "
@@ -280,6 +287,14 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
             "UPDATE orders SET status = ? WHERE restaurant_id = ? AND order_id = ?",
             targetStatus, restaurantId, orderId);
         order_sql::syncKitchenTicketStatus(tx, restaurantId, orderId, targetStatus);
+
+        const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
+            tx, restaurantId, orderId, targetStatus, actorUserId);
+        if (!invRes.ok) {
+            tx->rollback();
+            return {OrderRepoStatus::InsufficientStock, std::nullopt, currentStatus,
+                    invRes.message};
+        }
 
         const std::string reasonVal = reason.value_or("");
         tx->execSqlSync(

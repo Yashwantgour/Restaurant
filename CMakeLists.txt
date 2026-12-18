@@ -33,6 +33,7 @@ add_library(restaurant_core STATIC
     src/services/KitchenService.cpp
     src/services/WaiterService.cpp
     src/services/BillingService.cpp
+    src/services/InventoryService.cpp
     src/dto/JsonSerializers.cpp
     src/repositories/Database.cpp
     src/repositories/AuthRepository.cpp
@@ -47,6 +48,7 @@ add_library(restaurant_core STATIC
     src/repositories/OrderRepository.cpp
     src/repositories/KitchenRepository.cpp
     src/repositories/BillingRepository.cpp
+    src/repositories/InventoryRepository.cpp
     src/controllers/HealthController.cpp
     src/controllers/AuthController.cpp
     src/controllers/RestaurantController.cpp
@@ -61,6 +63,7 @@ add_library(restaurant_core STATIC
     src/controllers/WaiterController.cpp
     src/controllers/WaiterWebSocketController.cpp
     src/controllers/BillingController.cpp
+    src/controllers/InventoryController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -113,6 +116,7 @@ if(BUILD_TESTING)
             tests/unit/test_kitchen.cpp
             tests/unit/test_waiter.cpp
             tests/unit/test_billing.cpp
+            tests/unit/test_inventory.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core

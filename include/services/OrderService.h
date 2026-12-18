@@ -22,6 +22,7 @@ enum class OrderErrorCode {
     NotFound,
     InvalidTransition,
     ItemUnavailable,
+    InsufficientStock,
     IdempotencyConflict
 };
 

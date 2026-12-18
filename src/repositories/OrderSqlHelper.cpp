@@ -51,6 +51,278 @@ std::string centsToDecimal(std::int64_t cents) {
     return oss.str();
 }
 
+std::int64_t decimalToMilli(const std::string& val) {
+    if (val.empty()) {
+        return 0;
+    }
+    bool neg = false;
+    std::size_t idx = 0;
+    if (val[0] == '-') {
+        neg = true;
+        idx = 1;
+    } else if (val[0] == '+') {
+        idx = 1;
+    }
+    const std::size_t dot = val.find('.', idx);
+    const std::string wholeStr =
+        (dot == std::string::npos) ? val.substr(idx) : val.substr(idx, dot - idx);
+    const std::string fracStr =
+        (dot == std::string::npos) ? "" : val.substr(dot + 1);
+
+    const std::int64_t whole = wholeStr.empty() ? 0 : std::stoll(wholeStr);
+    std::int64_t milli = 0;
+    if (fracStr.size() == 1) {
+        milli = std::stoll(fracStr) * 100;
+    } else if (fracStr.size() == 2) {
+        milli = std::stoll(fracStr) * 10;
+    } else if (fracStr.size() >= 3) {
+        milli = std::stoll(fracStr.substr(0, 3));
+    }
+    const std::int64_t total = whole * 1000 + milli;
+    return neg ? -total : total;
+}
+
+std::string milliToDecimal(std::int64_t milli) {
+    const bool neg = milli < 0;
+    const std::int64_t absVal = neg ? -milli : milli;
+    std::ostringstream oss;
+    if (neg) {
+        oss << '-';
+    }
+    oss << (absVal / 1000) << '.' << std::setw(3) << std::setfill('0') << (absVal % 1000);
+    return oss.str();
+}
+
+namespace {
+
+int stageRank(const std::string& stage) noexcept {
+    if (stage == "PLACED") {
+        return 1;
+    }
+    if (stage == "ACCEPTED") {
+        return 2;
+    }
+    if (stage == "PREPARING") {
+        return 3;
+    }
+    if (stage == "READY") {
+        return 4;
+    }
+    if (stage == "SERVED") {
+        return 5;
+    }
+    if (stage == "COMPLETED") {
+        return 6;
+    }
+    return 0;
+}
+
+std::string normalizeUpper(std::string s) {
+    for (char& ch : s) {
+        if (ch >= 'a' && ch <= 'z') {
+            ch = static_cast<char>(ch - 'a' + 'A');
+        }
+    }
+    return s;
+}
+
+void insertOrderInventoryTx(const drogon::orm::DbClientPtr& tx,
+                            std::uint64_t restaurantId,
+                            std::uint64_t ingredientId,
+                            const std::string& txType,
+                            const std::string& deltaDecimal,
+                            const std::string& refType,
+                            std::uint64_t refId,
+                            const std::string& notes,
+                            std::optional<std::uint64_t> actorUserId) {
+    if (actorUserId.has_value() && *actorUserId > 0) {
+        tx->execSqlSync(
+            "INSERT INTO inventory_transactions "
+            "(restaurant_id, ingredient_id, transaction_type, quantity_delta, reference_type, "
+            "reference_id, notes, created_by_user_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            restaurantId, ingredientId, txType, deltaDecimal, refType, refId, notes, *actorUserId);
+    } else {
+        tx->execSqlSync(
+            "INSERT INTO inventory_transactions "
+            "(restaurant_id, ingredient_id, transaction_type, quantity_delta, reference_type, "
+            "reference_id, notes, created_by_user_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
+            restaurantId, ingredientId, txType, deltaDecimal, refType, refId, notes);
+    }
+}
+
+}  // namespace
+
+InventoryLifecycleSyncResult syncInventoryForOrderLifecycleLocked(
+    const drogon::orm::DbClientPtr& tx,
+    std::uint64_t restaurantId,
+    std::uint64_t orderId,
+    const std::string& newOrderStatus,
+    std::optional<std::uint64_t> actorUserId) {
+    if (newOrderStatus == "CANCELLED") {
+        const auto cancelRows = tx->execSqlSync(
+            "SELECT COUNT(*) AS cnt FROM inventory_transactions "
+            "WHERE restaurant_id = ? AND reference_type = 'ORDER_CANCEL' AND reference_id = ?",
+            restaurantId, orderId);
+        if (!cancelRows.empty() && cancelRows[0]["cnt"].as<std::int64_t>() > 0) {
+            return {true, false, ""};
+        }
+
+        const auto deductedRows = tx->execSqlSync(
+            "SELECT ingredient_id, CAST(-SUM(quantity_delta) AS CHAR) AS deducted_qty "
+            "FROM inventory_transactions "
+            "WHERE restaurant_id = ? AND reference_type = 'ORDER' AND reference_id = ? "
+            "AND transaction_type = 'ORDER_DEDUCTION' "
+            "GROUP BY ingredient_id ORDER BY ingredient_id ASC",
+            restaurantId, orderId);
+        if (deductedRows.empty()) {
+            return {true, false, ""};
+        }
+
+        const std::string refCancel = "ORDER_CANCEL";
+        const std::string adjType = "ADJUSTMENT";
+        const std::string restoreNotes = "Stock restored on order cancellation";
+        for (const auto& dr : deductedRows) {
+            const auto ingId = dr["ingredient_id"].as<std::uint64_t>();
+            const auto restoreMilli = decimalToMilli(dr["deducted_qty"].as<std::string>());
+            if (restoreMilli <= 0) {
+                continue;
+            }
+            const auto lockRows = tx->execSqlSync(
+                "SELECT CAST(current_quantity AS CHAR) AS current_quantity "
+                "FROM ingredients WHERE restaurant_id = ? AND ingredient_id = ? FOR UPDATE",
+                restaurantId, ingId);
+            if (lockRows.empty()) {
+                continue;
+            }
+            const auto currMilli = decimalToMilli(lockRows[0]["current_quantity"].as<std::string>());
+            const std::string updatedDec = milliToDecimal(currMilli + restoreMilli);
+            tx->execSqlSync(
+                "UPDATE ingredients SET current_quantity = ? "
+                "WHERE restaurant_id = ? AND ingredient_id = ?",
+                updatedDec, restaurantId, ingId);
+            insertOrderInventoryTx(tx, restaurantId, ingId, adjType,
+                                   milliToDecimal(restoreMilli), refCancel, orderId,
+                                   restoreNotes, actorUserId);
+        }
+        return {true, false, ""};
+    }
+
+    const auto existingDeductions = tx->execSqlSync(
+        "SELECT COUNT(*) AS cnt FROM inventory_transactions "
+        "WHERE restaurant_id = ? AND reference_type = 'ORDER' AND reference_id = ? "
+        "AND transaction_type = 'ORDER_DEDUCTION'",
+        restaurantId, orderId);
+    if (!existingDeductions.empty() && existingDeductions[0]["cnt"].as<std::int64_t>() > 0) {
+        return {true, false, ""};
+    }
+
+    std::string configuredStage = "ACCEPTED";
+    const auto settingRows = tx->execSqlSync(
+        "SELECT setting_value FROM restaurant_settings "
+        "WHERE restaurant_id = ? AND setting_key = 'inventory_deduction_stage' LIMIT 1",
+        restaurantId);
+    if (!settingRows.empty()) {
+        const std::string raw = normalizeUpper(settingRows[0]["setting_value"].as<std::string>());
+        if (raw == "DISABLED" || raw == "OFF" || raw == "MANUAL") {
+            return {true, false, ""};
+        }
+        if (stageRank(raw) > 0) {
+            configuredStage = raw;
+        }
+    }
+
+    if (stageRank(newOrderStatus) < stageRank(configuredStage)) {
+        return {true, false, ""};
+    }
+
+    const auto needRows = tx->execSqlSync(
+        "SELECT r.ingredient_id, CAST(SUM(r.quantity_required * oi.quantity) AS CHAR) AS qty_needed "
+        "FROM order_items oi "
+        "INNER JOIN recipes r ON r.restaurant_id = oi.restaurant_id AND r.menu_item_id = oi.item_id "
+        "INNER JOIN ingredients ing ON ing.restaurant_id = r.restaurant_id AND ing.ingredient_id = r.ingredient_id "
+        "WHERE oi.restaurant_id = ? AND oi.order_id = ? AND ing.is_active = 1 "
+        "GROUP BY r.ingredient_id "
+        "ORDER BY r.ingredient_id ASC",
+        restaurantId, orderId);
+    if (needRows.empty()) {
+        return {true, false, ""};
+    }
+
+    const std::string txType = "ORDER_DEDUCTION";
+    const std::string refType = "ORDER";
+    const std::string notes = "Auto deduction at order stage " + newOrderStatus;
+
+    struct PlannedDeduction {
+        std::uint64_t ingId{0};
+        std::int64_t haveMilli{0};
+        std::int64_t needMilli{0};
+    };
+    std::vector<PlannedDeduction> planned;
+    planned.reserve(needRows.size());
+
+    // Pass 1: Lock and validate every ingredient in ascending ID order BEFORE any mutation
+    for (const auto& nr : needRows) {
+        const auto ingId = nr["ingredient_id"].as<std::uint64_t>();
+        const std::int64_t needMilli = decimalToMilli(nr["qty_needed"].as<std::string>());
+        if (needMilli <= 0) {
+            continue;
+        }
+
+        const auto ingRows = tx->execSqlSync(
+            "SELECT name, unit, CAST(current_quantity AS CHAR) AS current_quantity "
+            "FROM ingredients WHERE restaurant_id = ? AND ingredient_id = ? FOR UPDATE",
+            restaurantId, ingId);
+        if (ingRows.empty()) {
+            continue;
+        }
+        const std::string ingName = ingRows[0]["name"].as<std::string>();
+        const std::string unit = ingRows[0]["unit"].as<std::string>();
+        const std::int64_t haveMilli =
+            decimalToMilli(ingRows[0]["current_quantity"].as<std::string>());
+        if (haveMilli < needMilli) {
+            return {false, true,
+                    "Insufficient stock for '" + ingName + "' (need " +
+                        milliToDecimal(needMilli) + " " + unit + ", available " +
+                        milliToDecimal(haveMilli) + " " + unit + ")"};
+        }
+        planned.push_back({ingId, haveMilli, needMilli});
+    }
+
+    // Pass 2: Apply all validated deductions and ledger rows atomically
+    for (const auto& plan : planned) {
+        const std::string needDec = milliToDecimal(plan.needMilli);
+        const std::string newDec = milliToDecimal(plan.haveMilli - plan.needMilli);
+        tx->execSqlSync(
+            "UPDATE ingredients SET current_quantity = ? "
+            "WHERE restaurant_id = ? AND ingredient_id = ? AND current_quantity >= ?",
+            newDec, restaurantId, plan.ingId, needDec);
+
+        insertOrderInventoryTx(tx, restaurantId, plan.ingId, txType,
+                               milliToDecimal(-plan.needMilli), refType, orderId, notes,
+                               actorUserId);
+    }
+
+    const std::string auditAction = "INVENTORY_ORDER_DEDUCTED";
+    const std::string entType = "orders";
+    const std::string entId = std::to_string(orderId);
+    if (actorUserId.has_value() && *actorUserId > 0) {
+        tx->execSqlSync(
+            "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
+            "VALUES (?, ?, ?, ?, ?, JSON_OBJECT('stage', ?, 'ingredientCount', ?))",
+            restaurantId, *actorUserId, auditAction, entType, entId, newOrderStatus,
+            static_cast<std::uint64_t>(needRows.size()));
+    } else {
+        tx->execSqlSync(
+            "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
+            "VALUES (?, NULL, ?, ?, ?, JSON_OBJECT('stage', ?, 'ingredientCount', ?))",
+            restaurantId, auditAction, entType, entId, newOrderStatus,
+            static_cast<std::uint64_t>(needRows.size()));
+    }
+    return {true, false, ""};
+}
+
 ComputedOrderTotals priceOrderItemsLocked(
     const drogon::orm::DbClientPtr& tx,
     std::uint64_t restaurantId,

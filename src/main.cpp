@@ -3,6 +3,7 @@
 #include "controllers/BillingController.h"
 #include "controllers/EmployeeController.h"
 #include "controllers/HealthController.h"
+#include "controllers/InventoryController.h"
 #include "controllers/KitchenController.h"
 #include "controllers/KitchenWebSocketController.h"
 #include "controllers/MenuController.h"
@@ -20,6 +21,7 @@
 #include "repositories/BillingRepository.h"
 #include "repositories/Database.h"
 #include "repositories/EmployeeRepository.h"
+#include "repositories/InventoryRepository.h"
 #include "repositories/KitchenRepository.h"
 #include "repositories/MenuRepository.h"
 #include "repositories/OrderRepository.h"
@@ -32,6 +34,7 @@
 #include "services/BillingService.h"
 #include "services/EmailSender.h"
 #include "services/EmployeeService.h"
+#include "services/InventoryService.h"
 #include "services/KitchenEventHub.h"
 #include "services/KitchenService.h"
 #include "services/MenuService.h"
@@ -189,13 +192,20 @@ int main() {
   restaurant::controllers::WaiterWebSocketController::setDependencies(
       tenantMiddleware, waiterService, kitchenEventHub);
 
-    auto billingRepo =
-        std::make_shared<restaurant::repositories::MySqlBillingRepository>(database);
-    auto billingService =
-        std::make_shared<restaurant::services::BillingService>(
-            billingRepo, orderRepo, cfg.paymentWebhookSecret);
-    restaurant::controllers::BillingController::setDependencies(
-        tenantMiddleware, billingService, rateLimiter);
+  auto billingRepo =
+      std::make_shared<restaurant::repositories::MySqlBillingRepository>(
+          database);
+  auto billingService = std::make_shared<restaurant::services::BillingService>(
+      billingRepo, orderRepo, cfg.paymentWebhookSecret);
+  restaurant::controllers::BillingController::setDependencies(
+      tenantMiddleware, billingService, rateLimiter);
+
+    auto inventoryRepo =
+        std::make_shared<restaurant::repositories::MySqlInventoryRepository>(database);
+    auto inventoryService =
+        std::make_shared<restaurant::services::InventoryService>(inventoryRepo);
+    restaurant::controllers::InventoryController::setDependencies(
+        tenantMiddleware, inventoryService, rateLimiter);
 
   auto platformRepo =
       std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(

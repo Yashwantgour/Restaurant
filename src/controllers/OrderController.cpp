@@ -41,6 +41,8 @@ drogon::HttpResponsePtr mapOrderError(services::OrderErrorCode code,
             return jsonError(drogon::k409Conflict, "INVALID_ORDER_TRANSITION", message);
         case OrderErrorCode::ItemUnavailable:
             return jsonError(drogon::k409Conflict, "ITEM_UNAVAILABLE", message);
+        case OrderErrorCode::InsufficientStock:
+            return jsonError(drogon::k409Conflict, "INSUFFICIENT_STOCK", message);
         case OrderErrorCode::IdempotencyConflict:
             return jsonError(drogon::k409Conflict, "IDEMPOTENCY_CONFLICT", message);
         case OrderErrorCode::None:
