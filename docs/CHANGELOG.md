@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 11: Tables, QR Codes & Dining Sessions
+
+- Added `DiningTableRecord`, `DiningSessionRecord`, `TableQrInfo`, and `PublicQrLookupRecord` models in `include/models/Table.h`.
+- Added `ITableRepository` / `MySqlTableRepository` with `SELECT ... FOR UPDATE` subscription `max_tables` enforcement (`FREE` = `10`), synchronous `COMMIT` before returning for immediate read-after-write visibility across pooled connections, `SHA-256` hashed QR and session tokens (`qr_token_hash`, `session_token_hash`), active-session deletion guards (`409 TABLE_IN_USE`), and `audit_logs` (`TABLE_*`, `DINING_SESSION_*`).
+- Added `TableService` and `TableController` exposing `/api/v1/tables*`, `/api/v1/tables/{tableId}/qr-code*`, `/api/v1/tables/{tableId}/sessions`, `/api/v1/sessions/{sessionId}/close` protected by `RbacGuard` (`tables.read` / `tables.manage`), plus rate-limited public `GET /api/v1/public/qr/validate`.
+- Added `tests/unit/test_tables.cpp` and verified **30 / 30** `ctest` tests (`0.43s`) plus live MySQL 8 E2E checks (RBAC enforcement, FREE 10-table limit, QR generation/rotation/revocation & immediate public invalidation, dining session open/close table state transitions, cross-tenant `404`, and MySQL `audit_logs`).
+
 ## 2026-12-18 — Task 10: Menu Management (Categories, Items, Variants & Add-ons)
 
 - Added `Menu` domain structs (`MenuCategoryRecord`, `MenuItemRecord`, `ItemVariantRecord`, `AddOnRecord`, and create/update inputs) in `include/models/Menu.h`.

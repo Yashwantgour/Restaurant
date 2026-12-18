@@ -26,6 +26,7 @@ add_library(restaurant_core STATIC
     src/services/MenuService.cpp
     src/services/RestaurantService.cpp
     src/services/EmployeeService.cpp
+    src/services/TableService.cpp
     src/repositories/Database.cpp
     src/repositories/AuthRepository.cpp
     src/repositories/TenantRepository.cpp
@@ -33,12 +34,14 @@ add_library(restaurant_core STATIC
     src/repositories/RestaurantRepository.cpp
     src/repositories/EmployeeRepository.cpp
     src/repositories/MenuRepository.cpp
+    src/repositories/TableRepository.cpp
     src/controllers/HealthController.cpp
     src/controllers/AuthController.cpp
     src/controllers/RestaurantController.cpp
     src/controllers/RbacController.cpp
     src/controllers/EmployeeController.cpp
     src/controllers/MenuController.cpp
+    src/controllers/TableController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -85,6 +88,7 @@ if(BUILD_TESTING)
             tests/unit/test_restaurant.cpp
             tests/unit/test_employee.cpp
             tests/unit/test_menu.cpp
+            tests/unit/test_tables.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core

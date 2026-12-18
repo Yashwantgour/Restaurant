@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 4 of 11 (Menu & Tables — Task 11 next; Tasks 1–10 complete)
-Plan: Task 10 verified; ready for Task 11 (Tables & QR Codes)
-Status: Waiting for approval before Task 11
-Last activity: 2026-12-18 — Completed Task 10 (Menu categories, items, variants, add-ons, availability toggles, FREE plan limits, audit logs, 29/29 unit tests + live E2E)
+Phase: 5 of 11 (Customer Ordering & Orders — Task 12 next; Phase 3 complete, Tasks 1–11 complete)
+Plan: Task 11 verified; ready for Task 12 (Customer Ordering Public QR)
+Status: Waiting for approval before Task 12
+Last activity: 2026-12-18 — Completed Task 11 (Dining tables, opaque hashed QR codes + rotation/revocation, dining sessions, FREE plan 10-table limit, 30/30 unit tests + live E2E)
 
-Progress: [████░░░░░░] 42%
+Progress: [█████░░░░░] 46%
 
 ## Performance Metrics
 
