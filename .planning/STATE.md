@@ -5,16 +5,16 @@
 See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 **Core value:** Strict multi-tenant isolation, atomic owner onboarding with Free-plan provisioning, and reliable end-to-end restaurant operations in C++20 + Drogon + MySQL 8.
-**Current focus:** Phase 3 — Tenant Security & RBAC (Phase 2 Automatic Tenant Provisioning complete)
+**Current focus:** Phase 4 — Restaurant & Employees (Phase 3 Tenant Security & RBAC complete)
 
 ## Current Position
 
-Phase: 3 of 11 (Tenant Security & RBAC — Task 7 next; Tasks 1–6 complete)
-Plan: Task 6 verified; ready for Task 7 (Roles & Permissions RBAC)
-Status: Waiting for approval before Task 7
-Last activity: 2026-12-18 — Completed Task 6 (TenantContext, TenantMiddleware, cross-tenant tampering blocks, 22/22 unit tests + live E2E)
+Phase: 4 of 11 (Restaurant & Employees — Task 8 next; Tasks 1–7 complete)
+Plan: Task 7 verified; ready for Task 8 (Restaurant Settings & Profile)
+Status: Waiting for approval before Task 8
+Last activity: 2026-12-18 — Completed Task 7 (RBAC permission guards, Platform Super Admin isolation, 24/24 unit tests + live E2E)
 
-Progress: [███░░░░░░░] 25%
+Progress: [███░░░░░░░] 29%
 
 ## Performance Metrics
 

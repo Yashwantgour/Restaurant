@@ -57,6 +57,12 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 7: RBAC Guards & Platform Super Admin Separation
+- Decision: Added `RbacGuard` (`requirePermission`, `requireAnyPermission`, `requireRole`) backed by `TenantContext.permissions`, plus isolated `PlatformAuthMiddleware` and `IPlatformRoleRepository` checking `platform_roles` (`SUPER_ADMIN`) separately from restaurant roles.
+- Reason: Ensures least-privilege enforcement across all restaurant staff roles while preventing normal Restaurant Owners from accessing `/api/v1/platform/*` APIs.
+- Affected files: `include/middleware/Rbac.h`, `src/middleware/Rbac.cpp`, `include/middleware/PlatformAuthMiddleware.h`, `src/middleware/PlatformAuthMiddleware.cpp`, `include/repositories/PlatformRoleRepository.h`, `src/repositories/PlatformRoleRepository.cpp`, `include/controllers/RbacController.h`, `src/controllers/RbacController.cpp`, `src/main.cpp`, `CMakeLists.txt`, `tests/unit/test_rbac.cpp`.
+- Migration / compatibility notes: Uses existing `roles`, `permissions`, `role_permissions`, and `platform_roles` tables seeded in `005_seed_baseline.sql`.
+
 ## 2026-12-18 — Task 6: Tenant Isolation Middleware & Trusted TenantContext
 - Decision: Added `TenantContext`, `ITenantRepository`/`MySqlTenantRepository`, `TenantMiddleware`, and `RestaurantController` (`/api/v1/restaurants/current` and `/api/v1/restaurants/{restaurantId}`) so every tenant-scoped query requires a server-resolved `TenantContext` and rejects URL/header/body `restaurantId` tampering.
 - Reason: Prevents horizontal cross-tenant privilege escalation and enforces active user, membership, and restaurant checks before controller/repository execution.

@@ -16,15 +16,19 @@ add_library(restaurant_core STATIC
     src/utils/JwtService.cpp
     src/middleware/RateLimiter.cpp
     src/middleware/TenantMiddleware.cpp
+    src/middleware/Rbac.cpp
+    src/middleware/PlatformAuthMiddleware.cpp
     src/validators/AuthValidator.cpp
     src/services/EmailSender.cpp
     src/services/AuthService.cpp
     src/repositories/Database.cpp
     src/repositories/AuthRepository.cpp
     src/repositories/TenantRepository.cpp
+    src/repositories/PlatformRoleRepository.cpp
     src/controllers/HealthController.cpp
     src/controllers/AuthController.cpp
     src/controllers/RestaurantController.cpp
+    src/controllers/RbacController.cpp
 )
 
 target_include_directories(restaurant_core PUBLIC
@@ -67,6 +71,7 @@ if(BUILD_TESTING)
             tests/unit/test_foundation.cpp
             tests/unit/test_auth.cpp
             tests/unit/test_tenant_isolation.cpp
+            tests/unit/test_rbac.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core

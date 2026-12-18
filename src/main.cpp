@@ -1,11 +1,14 @@
 #include "config/AppConfig.h"
 #include "controllers/AuthController.h"
 #include "controllers/HealthController.h"
+#include "controllers/RbacController.h"
 #include "controllers/RestaurantController.h"
+#include "middleware/PlatformAuthMiddleware.h"
 #include "middleware/RateLimiter.h"
 #include "middleware/TenantMiddleware.h"
 #include "repositories/AuthRepository.h"
 #include "repositories/Database.h"
+#include "repositories/PlatformRoleRepository.h"
 #include "repositories/TenantRepository.h"
 #include "services/AuthService.h"
 #include "services/EmailSender.h"
@@ -85,6 +88,14 @@ int main() {
         std::make_shared<restaurant::middleware::TenantMiddleware>(jwtService, tenantRepo);
     restaurant::controllers::RestaurantController::setDependencies(
         tenantMiddleware, tenantRepo);
+
+    auto platformRepo =
+        std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(database);
+    auto platformAuth =
+        std::make_shared<restaurant::middleware::PlatformAuthMiddleware>(
+            jwtService, platformRepo);
+    restaurant::controllers::RbacController::setDependencies(
+        jwtService, tenantMiddleware, platformAuth, platformRepo);
 
     logger.info("Main",
                 "Configured MySQL client pool for " + cfg.dbHost + ":" +

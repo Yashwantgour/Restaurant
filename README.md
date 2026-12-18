@@ -11,6 +11,7 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 4 — Authentication & User Management (Argon2id, HS256 JWT, rotating refresh tokens with replay protection, email verification, password reset, rate limiting)
   - Task 5 — Automatic Tenant Provisioning (atomic single-transaction user + restaurant + `OWNER` membership + `FREE` subscription + `GET /api/v1/restaurants`)
   - Task 6 — Tenant Isolation Middleware (`TenantContext`, `TenantMiddleware`, `TenantRepository`, `GET /api/v1/restaurants/current`, `GET /api/v1/restaurants/{id}`, cross-tenant tampering protection)
+  - Task 7 — Roles & Permissions (RBAC) (`RbacGuard`, `PlatformAuthMiddleware` separating `SUPER_ADMIN`, `RbacController`, `/api/v1/rbac/*` & `/api/v1/platform/metrics`)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -27,10 +28,10 @@ Restaurant/
 ├── docs/                  # Architecture, DB schema, API spec, security & roadmap
 ├── include/
 │   ├── config/            # AppConfig
-│   ├── controllers/       # HealthController, AuthController, RestaurantController
-│   ├── middleware/        # RateLimiter, TenantContext, TenantMiddleware
+│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController
+│   ├── middleware/        # RateLimiter, TenantContext, TenantMiddleware, RbacGuard, PlatformAuthMiddleware
 │   ├── models/            # Domain models (User, RestaurantSummary, ProvisionedMembership)
-│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository
+│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository
 │   ├── services/          # AuthService, EmailSender
 │   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
 │   └── validators/        # AuthValidator
