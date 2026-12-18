@@ -10,6 +10,8 @@
 #include "controllers/RbacController.h"
 #include "controllers/RestaurantController.h"
 #include "controllers/TableController.h"
+#include "controllers/WaiterController.h"
+#include "controllers/WaiterWebSocketController.h"
 #include "middleware/PlatformAuthMiddleware.h"
 #include "middleware/RateLimiter.h"
 #include "middleware/TenantMiddleware.h"
@@ -34,6 +36,7 @@
 #include "services/PublicOrderService.h"
 #include "services/RestaurantService.h"
 #include "services/TableService.h"
+#include "services/WaiterService.h"
 #include "utils/JwtService.h"
 #include "utils/Logger.h"
 #include "utils/PasswordHasher.h"
@@ -42,166 +45,192 @@
 
 #include <chrono>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
 
 namespace {
 
-drogon::HttpResponsePtr buildJsonErrorResponse(drogon::HttpStatusCode statusCode,
-                                               const std::string& code,
-                                               const std::string& message) {
-    Json::Value payload;
-    payload["error"]["code"] = code;
-    payload["error"]["message"] = message;
-    auto resp = drogon::HttpResponse::newHttpJsonResponse(payload);
-    resp->setStatusCode(statusCode);
-    return resp;
+drogon::HttpResponsePtr
+buildJsonErrorResponse(drogon::HttpStatusCode statusCode,
+                       const std::string &code, const std::string &message) {
+  Json::Value payload;
+  payload["error"]["code"] = code;
+  payload["error"]["message"] = message;
+  auto resp = drogon::HttpResponse::newHttpJsonResponse(payload);
+  resp->setStatusCode(statusCode);
+  return resp;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
-    using restaurant::config::AppConfig;
-    using restaurant::controllers::HealthController;
-    using restaurant::utils::Logger;
+  using restaurant::config::AppConfig;
+  using restaurant::controllers::HealthController;
+  using restaurant::utils::Logger;
 
-    AppConfig cfg;
-    try {
-        cfg = AppConfig::loadFromEnv();
-    } catch (const std::exception& ex) {
-        std::cerr << "Configuration error: " << ex.what() << '\n';
-        return 1;
+  AppConfig cfg;
+  try {
+    cfg = AppConfig::loadFromEnv();
+  } catch (const std::exception &ex) {
+    std::cerr << "Configuration error: " << ex.what() << '\n';
+    return 1;
+  }
+
+  auto &logger = Logger::instance();
+  logger.setLevelFromString(cfg.logLevel);
+  logger.info("Main", "Starting restaurant-saas in '" + cfg.appEnv +
+                          "' mode on " + cfg.appHost + ":" +
+                          std::to_string(cfg.appPort));
+
+  HealthController::setEnvironment(cfg.appEnv);
+  auto database =
+      std::make_shared<restaurant::repositories::DrogonDatabase>("default");
+  HealthController::setDatabaseProbe(database);
+
+  auto &app = drogon::app();
+  app.addListener(cfg.appHost, cfg.appPort);
+  app.setThreadNum(cfg.appThreads);
+  app.setServerHeaderField("restaurant-saas");
+  app.addDbClient(
+      restaurant::repositories::DrogonDatabase::buildMysqlConfig(cfg));
+
+  auto authRepo =
+      std::make_shared<restaurant::repositories::MySqlAuthRepository>(database);
+  auto passwordHasher =
+      std::make_shared<restaurant::utils::Argon2idPasswordHasher>();
+  auto jwtService = std::make_shared<restaurant::utils::JwtService>(
+      cfg.jwtAccessSecret, cfg.accessTokenTtlMinutes);
+  auto emailSender =
+      std::make_shared<restaurant::services::LoggingEmailSender>();
+  auto authService = std::make_shared<restaurant::services::AuthService>(
+      authRepo, passwordHasher, jwtService, emailSender, cfg.frontendBaseUrl,
+      cfg.refreshTokenTtlDays);
+  auto rateLimiter = std::make_shared<restaurant::middleware::RateLimiter>(
+      cfg.authRateLimitPerMinute, std::chrono::seconds(60));
+  restaurant::controllers::AuthController::setDependencies(
+      authService, jwtService, rateLimiter);
+
+  auto tenantRepo =
+      std::make_shared<restaurant::repositories::MySqlTenantRepository>(
+          database);
+  auto tenantMiddleware =
+      std::make_shared<restaurant::middleware::TenantMiddleware>(jwtService,
+                                                                 tenantRepo);
+  auto restaurantRepo =
+      std::make_shared<restaurant::repositories::MySqlRestaurantRepository>(
+          database);
+  auto restaurantService =
+      std::make_shared<restaurant::services::RestaurantService>(restaurantRepo);
+  restaurant::controllers::RestaurantController::setDependencies(
+      tenantMiddleware, restaurantService);
+
+  auto employeeRepo =
+      std::make_shared<restaurant::repositories::MySqlEmployeeRepository>(
+          database);
+  auto employeeService =
+      std::make_shared<restaurant::services::EmployeeService>(
+          employeeRepo, passwordHasher, emailSender, cfg.frontendBaseUrl);
+  restaurant::controllers::EmployeeController::setDependencies(tenantMiddleware,
+                                                               employeeService);
+
+  auto menuRepo =
+      std::make_shared<restaurant::repositories::MySqlMenuRepository>(database);
+  auto menuService =
+      std::make_shared<restaurant::services::MenuService>(menuRepo);
+  restaurant::controllers::MenuController::setDependencies(tenantMiddleware,
+                                                           menuService);
+
+  auto tableRepo =
+      std::make_shared<restaurant::repositories::MySqlTableRepository>(
+          database);
+  auto tableService = std::make_shared<restaurant::services::TableService>(
+      tableRepo, cfg.frontendBaseUrl);
+  restaurant::controllers::TableController::setDependencies(
+      tenantMiddleware, tableService, rateLimiter);
+
+  auto kitchenEventHub =
+      std::make_shared<restaurant::services::KitchenEventHub>();
+  auto kitchenRepo =
+      std::make_shared<restaurant::repositories::MySqlKitchenRepository>(
+          database);
+  auto kitchenService = std::make_shared<restaurant::services::KitchenService>(
+      kitchenRepo, kitchenEventHub);
+  restaurant::controllers::KitchenController::setDependencies(
+      tenantMiddleware, kitchenService, rateLimiter);
+  restaurant::controllers::KitchenWebSocketController::setDependencies(
+      tenantMiddleware, kitchenService, kitchenEventHub);
+
+  auto publicOrderRepo =
+      std::make_shared<restaurant::repositories::MySqlPublicOrderRepository>(
+          database);
+  auto publicOrderService =
+      std::make_shared<restaurant::services::PublicOrderService>(
+          publicOrderRepo, kitchenEventHub, kitchenRepo);
+  restaurant::controllers::PublicOrderController::setDependencies(
+      publicOrderService, rateLimiter);
+
+  auto orderRepo =
+      std::make_shared<restaurant::repositories::MySqlOrderRepository>(
+          database);
+  auto orderService = std::make_shared<restaurant::services::OrderService>(
+      orderRepo, kitchenEventHub, kitchenRepo);
+  restaurant::controllers::OrderController::setDependencies(
+      tenantMiddleware, orderService, rateLimiter);
+
+    auto waiterService =
+        std::make_shared<restaurant::services::WaiterService>(tableService, orderService);
+    restaurant::controllers::WaiterController::setDependencies(
+        tenantMiddleware, waiterService, rateLimiter);
+    restaurant::controllers::WaiterWebSocketController::setDependencies(
+        tenantMiddleware, waiterService, kitchenEventHub);
+
+  auto platformRepo =
+      std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(
+          database);
+  auto platformAuth =
+      std::make_shared<restaurant::middleware::PlatformAuthMiddleware>(
+          jwtService, platformRepo);
+  restaurant::controllers::RbacController::setDependencies(
+      jwtService, tenantMiddleware, platformAuth, platformRepo);
+
+  logger.info("Main", "Configured MySQL client pool for " + cfg.dbHost + ":" +
+                          std::to_string(cfg.dbPort) + "/" + cfg.dbName +
+                          " (pool_size=" + std::to_string(cfg.dbPoolSize) +
+                          ")");
+
+  if (cfg.logLevel == "debug") {
+    app.setLogLevel(trantor::Logger::kDebug);
+  } else if (cfg.logLevel == "warn") {
+    app.setLogLevel(trantor::Logger::kWarn);
+  } else if (cfg.logLevel == "error") {
+    app.setLogLevel(trantor::Logger::kError);
+  } else {
+    app.setLogLevel(trantor::Logger::kInfo);
+  }
+
+    if (std::filesystem::exists("./frontend")) {
+        app.setDocumentRoot("./frontend");
     }
 
-    auto& logger = Logger::instance();
-    logger.setLevelFromString(cfg.logLevel);
-    logger.info("Main",
-                "Starting restaurant-saas in '" + cfg.appEnv + "' mode on " +
-                    cfg.appHost + ":" + std::to_string(cfg.appPort));
+  app.setCustom404Page(
+      buildJsonErrorResponse(drogon::k404NotFound, "NOT_FOUND",
+                             "The requested resource was not found"));
 
-    HealthController::setEnvironment(cfg.appEnv);
-    auto database = std::make_shared<restaurant::repositories::DrogonDatabase>("default");
-    HealthController::setDatabaseProbe(database);
-
-    auto& app = drogon::app();
-    app.addListener(cfg.appHost, cfg.appPort);
-    app.setThreadNum(cfg.appThreads);
-    app.setServerHeaderField("restaurant-saas");
-    app.addDbClient(restaurant::repositories::DrogonDatabase::buildMysqlConfig(cfg));
-
-    auto authRepo =
-        std::make_shared<restaurant::repositories::MySqlAuthRepository>(database);
-    auto passwordHasher = std::make_shared<restaurant::utils::Argon2idPasswordHasher>();
-    auto jwtService = std::make_shared<restaurant::utils::JwtService>(
-        cfg.jwtAccessSecret, cfg.accessTokenTtlMinutes);
-    auto emailSender = std::make_shared<restaurant::services::LoggingEmailSender>();
-    auto authService = std::make_shared<restaurant::services::AuthService>(
-        authRepo, passwordHasher, jwtService, emailSender, cfg.frontendBaseUrl,
-        cfg.refreshTokenTtlDays);
-    auto rateLimiter = std::make_shared<restaurant::middleware::RateLimiter>(
-        cfg.authRateLimitPerMinute, std::chrono::seconds(60));
-    restaurant::controllers::AuthController::setDependencies(
-        authService, jwtService, rateLimiter);
-
-    auto tenantRepo =
-        std::make_shared<restaurant::repositories::MySqlTenantRepository>(database);
-    auto tenantMiddleware =
-        std::make_shared<restaurant::middleware::TenantMiddleware>(jwtService, tenantRepo);
-    auto restaurantRepo =
-        std::make_shared<restaurant::repositories::MySqlRestaurantRepository>(database);
-    auto restaurantService =
-        std::make_shared<restaurant::services::RestaurantService>(restaurantRepo);
-    restaurant::controllers::RestaurantController::setDependencies(
-        tenantMiddleware, restaurantService);
-
-    auto employeeRepo =
-        std::make_shared<restaurant::repositories::MySqlEmployeeRepository>(database);
-    auto employeeService =
-        std::make_shared<restaurant::services::EmployeeService>(
-            employeeRepo, passwordHasher, emailSender, cfg.frontendBaseUrl);
-    restaurant::controllers::EmployeeController::setDependencies(
-        tenantMiddleware, employeeService);
-
-    auto menuRepo =
-        std::make_shared<restaurant::repositories::MySqlMenuRepository>(database);
-    auto menuService = std::make_shared<restaurant::services::MenuService>(menuRepo);
-    restaurant::controllers::MenuController::setDependencies(
-        tenantMiddleware, menuService);
-
-    auto tableRepo =
-        std::make_shared<restaurant::repositories::MySqlTableRepository>(database);
-    auto tableService = std::make_shared<restaurant::services::TableService>(
-        tableRepo, cfg.frontendBaseUrl);
-    restaurant::controllers::TableController::setDependencies(
-        tenantMiddleware, tableService, rateLimiter);
-
-    auto kitchenEventHub = std::make_shared<restaurant::services::KitchenEventHub>();
-    auto kitchenRepo =
-        std::make_shared<restaurant::repositories::MySqlKitchenRepository>(database);
-    auto kitchenService =
-        std::make_shared<restaurant::services::KitchenService>(kitchenRepo, kitchenEventHub);
-    restaurant::controllers::KitchenController::setDependencies(
-        tenantMiddleware, kitchenService, rateLimiter);
-    restaurant::controllers::KitchenWebSocketController::setDependencies(
-        tenantMiddleware, kitchenService, kitchenEventHub);
-
-    auto publicOrderRepo =
-        std::make_shared<restaurant::repositories::MySqlPublicOrderRepository>(database);
-    auto publicOrderService =
-        std::make_shared<restaurant::services::PublicOrderService>(
-            publicOrderRepo, kitchenEventHub, kitchenRepo);
-    restaurant::controllers::PublicOrderController::setDependencies(
-        publicOrderService, rateLimiter);
-
-    auto orderRepo =
-        std::make_shared<restaurant::repositories::MySqlOrderRepository>(database);
-    auto orderService =
-        std::make_shared<restaurant::services::OrderService>(
-            orderRepo, kitchenEventHub, kitchenRepo);
-    restaurant::controllers::OrderController::setDependencies(
-        tenantMiddleware, orderService, rateLimiter);
-
-    auto platformRepo =
-        std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(database);
-    auto platformAuth =
-        std::make_shared<restaurant::middleware::PlatformAuthMiddleware>(
-            jwtService, platformRepo);
-    restaurant::controllers::RbacController::setDependencies(
-        jwtService, tenantMiddleware, platformAuth, platformRepo);
-
-    logger.info("Main",
-                "Configured MySQL client pool for " + cfg.dbHost + ":" +
-                    std::to_string(cfg.dbPort) + "/" + cfg.dbName +
-                    " (pool_size=" + std::to_string(cfg.dbPoolSize) + ")");
-
-    if (cfg.logLevel == "debug") {
-        app.setLogLevel(trantor::Logger::kDebug);
-    } else if (cfg.logLevel == "warn") {
-        app.setLogLevel(trantor::Logger::kWarn);
-    } else if (cfg.logLevel == "error") {
-        app.setLogLevel(trantor::Logger::kError);
-    } else {
-        app.setLogLevel(trantor::Logger::kInfo);
-    }
-
-    app.setCustom404Page(buildJsonErrorResponse(
-        drogon::k404NotFound, "NOT_FOUND", "The requested resource was not found"));
-
-    app.setExceptionHandler([](const std::exception& ex,
-                               const drogon::HttpRequestPtr& req,
-                               std::function<void(const drogon::HttpResponsePtr&)>&& callback) {
-        Logger::instance().error(
-            "ExceptionHandler",
-            "Unhandled exception on " + req->path() + ": " + ex.what());
+  app.setExceptionHandler(
+      [](const std::exception &ex, const drogon::HttpRequestPtr &req,
+         std::function<void(const drogon::HttpResponsePtr &)> &&callback) {
+        Logger::instance().error("ExceptionHandler", "Unhandled exception on " +
+                                                         req->path() + ": " +
+                                                         ex.what());
         callback(buildJsonErrorResponse(
-            drogon::k500InternalServerError,
-            "INTERNAL_ERROR",
+            drogon::k500InternalServerError, "INTERNAL_ERROR",
             "An unexpected internal error occurred"));
-    });
+      });
 
-    logger.info("Main", "HTTP server initialized; entering event loop");
-    app.run();
-    logger.info("Main", "Server shut down gracefully");
-    return 0;
+  logger.info("Main", "HTTP server initialized; entering event loop");
+  app.run();
+  logger.info("Main", "Server shut down gracefully");
+  return 0;
 }

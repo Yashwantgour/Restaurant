@@ -57,6 +57,14 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 15: Waiter Dashboard (Service APIs, WebSocket Ready Alerts & Floor UI)
+
+- Added shared `dto::tableToJson` and `dto::orderToJson` helpers in `include/dto/JsonSerializers.h` and `src/dto/JsonSerializers.cpp`.
+- Added `WaiterService` (`include/services/WaiterService.h`, `src/services/WaiterService.cpp`) composing `TableService` and `OrderService` with per-table `activeOrderCount` / `readyOrderCount` summaries, ready-order filtering, `READY -> SERVED` transition delegation (`ORDER_SERVED`), and table status updates (`AVAILABLE` / `OCCUPIED` / `RESERVED` / `INACTIVE`).
+- Added `WaiterController` (`/api/v1/waiter/dashboard`, `/tables`, `/tables/{tableId}/status`, `/orders`, `/orders/ready`, `/orders/{orderId}/serve`) and `WaiterWebSocketController` (`/ws/waiter`, `/api/v1/ws/waiter`) gated by `orders.read` & `tables.read` with real-time `ORDER_READY` / `ORDER_SERVED` broadcasts and `CONNECTED` / `SYNC_SNAPSHOT` state recovery.
+- Added responsive `frontend/waiter/` dashboard UI (`index.html`, `styles.css`, `app.js`) hosted directly by Drogon document root (`./frontend`) with real API login, WebSocket auto-reconnect, live ready-order toast notifications, 1-click mark served, and table status switching.
+- Added `tests/unit/test_waiter.cpp` and verified **37 / 37** `ctest` tests (`0.80s`) plus live MySQL 8 + WebSocket E2E tests (`exit code 0`).
+
 ## 2026-12-18 — Task 14: Kitchen Display System (KDS & Authenticated WebSockets)
 
 - Added `KitchenTicketRecord`, `KitchenTicketItemRecord`, and `RealtimeOrderEvent` domain models in `include/models/Kitchen.h`.

@@ -29,6 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY --from=builder /app/build/restaurant_saas /app/restaurant_saas
+COPY frontend ./frontend
 COPY .env.example /app/.env.example
 
 RUN chown -R appuser:appuser /app

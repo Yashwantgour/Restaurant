@@ -104,6 +104,19 @@ WS    /ws/kitchen
 WS    /api/v1/ws/kitchen
 ```
 
+## Waiter
+
+``` text
+GET   /waiter/dashboard
+GET   /waiter/tables
+PATCH /waiter/tables/:tableId/status
+GET   /waiter/orders
+GET   /waiter/orders/ready
+POST  /waiter/orders/:orderId/serve
+WS    /ws/waiter
+WS    /api/v1/ws/waiter
+```
+
 ## Billing and payments
 
 ``` text

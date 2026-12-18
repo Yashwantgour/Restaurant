@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 6 of 11 (Kitchen Display System & Operations — Task 15 next; Tasks 1–14 complete)
-Plan: Task 14 verified; ready for Task 15 (Waiter Dashboard)
-Status: Waiting for approval before Task 15
-Last activity: 2026-12-18 — Completed Task 14 (Kitchen Display System: KDS tickets, authenticated tenant-scoped WebSocket rooms /ws/kitchen, reconnect SYNC recovery, synchronous COMMIT fix in MenuRepository, 36/36 unit tests + live WebSocket E2E)
+Phase: 6 of 11 (Waiter Dashboard & Floor Operations — Task 16 next; Tasks 1–15 complete)
+Plan: Task 15 verified; ready for Task 16 (POS & Billing)
+Status: Waiting for approval before Task 16
+Last activity: 2026-12-18 — Completed Task 15 (Waiter Dashboard: REST APIs, /ws/waiter ready alerts + reconnect SYNC recovery, frontend/waiter/ SaaS UI, 37/37 unit tests + live WebSocket E2E)
 
-Progress: [██████░░░░] 58%
+Progress: [██████░░░░] 62%
 
 ## Performance Metrics
 
