@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 19: Subscription Management (Plans, Quotas, Upgrades, Renewals & Expiry)
+
+- Added subscription models (`SubscriptionPlanRecord`, `SubscriptionUsageRecord`, `SubscriptionRecord`, `SubscriptionHistoryItem`, `SubscriptionOverviewRecord`) in `include/models/Subscription.h`.
+- Added `ISubscriptionRepository` / `MySqlSubscriptionRepository` (`include/repositories/SubscriptionRepository.h`, `src/repositories/SubscriptionRepository.cpp`) supporting plan listing, live quota counting (`employeesUsed`, `tablesUsed`, `menuItemsUsed`), atomic upgrades, downgrade usage-protection, renewals, lazy expiration (`EXPIRED` status transition + `FREE` fallback), cancellations, and `audit_logs`.
+- Updated `EmployeeRepository`, `MenuRepository`, `TableRepository`, `TenantRepository`, and `RestaurantRepository` to enforce `(s.end_date IS NULL OR s.end_date > UTC_TIMESTAMP(3))` in real time so expired paid subscriptions immediately revert to Free plan limits (`5 / 10 / 50`).
+- Added `SubscriptionService` and `SubscriptionController` (`/api/v1/subscription-plans`, `/api/v1/subscriptions/plans`, `/current`, `/usage`, `/upgrade`, `/renew`, `/cancel`), responsive `frontend/subscriptions/` SPA, and `tests/unit/test_subscriptions.cpp`; verified **41 / 41** `ctest` tests (`0.66s`) and live MySQL 8 E2E assertions.
+
 ## 2026-12-18 — Task 18: Reports & Analytics (Sales, Items, Categories, Payments & Inventory BI)
 
 - Added analytics domain models (`SalesReport`, `TopSellingItemRow`, `CategorySalesRow`, `PaymentReport`, `OrdersReport`, `InventoryReport`, `ReportsOverview`) in `include/models/Report.h`.

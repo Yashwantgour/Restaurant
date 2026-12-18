@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subscription &amp; Plans — Multi-Restaurant SaaS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">SUB</span>
+        <div>
+          <h1>Plans &amp; Quotas</h1>
+          <p id="restaurantBadge">Not signed in</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Subscription sections">
+        <a href="#currentSection" class="nav-item active">Current Plan &amp; Usage</a>
+        <a href="#plansSection" class="nav-item">Available Plans</a>
+        <a href="#historySection" class="nav-item">Billing Cycles</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="refreshBtn" class="btn btn-secondary btn-full" disabled>Refresh Plan</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>Workspace Subscription, Entitlements &amp; Resource Quotas</h2>
+          <p class="subtitle">Monitor live employee, dining table, and menu item usage across plans and manage upgrades or renewals</p>
+        </div>
+        <div id="userChip" class="user-chip hidden"></div>
+      </header>
+
+      <section id="loginPanel" class="card login-card">
+        <h3>Restaurant Owner Sign In</h3>
+        <p class="muted">Requires workspace owner permission (<code>restaurant.settings.manage</code>).</p>
+        <form id="loginForm" class="login-form">
+          <label>
+            Email
+            <input type="email" id="emailInput" required placeholder="owner@restaurant.com" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="passwordInput" required placeholder="••••••••" />
+          </label>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </form>
+        <p id="loginError" class="error-banner hidden"></p>
+      </section>
+
+      <div id="toastBanner" class="toast hidden"></div>
+
+      <div id="workspace" class="workspace hidden">
+        <section id="currentSection" class="card section-card">
+          <div class="plan-hero">
+            <div>
+              <span class="badge" id="subStatusBadge">ACTIVE</span>
+              <h3 id="currentPlanTitle">Free Plan</h3>
+              <p id="currentPlanMeta" class="muted"></p>
+            </div>
+            <div class="hero-actions">
+              <button id="renewBtn" class="btn btn-primary hidden">Renew Paid Plan</button>
+              <button id="cancelBtn" class="btn btn-danger hidden">Cancel to Free</button>
+            </div>
+          </div>
+
+          <div class="usage-grid" id="usageGrid"></div>
+          <div class="features-row" id="featuresRow"></div>
+        </section>
+
+        <section id="plansSection" class="card section-card">
+          <div class="section-header">
+            <h3>Available SaaS Plans</h3>
+          </div>
+          <div id="plansGrid" class="plans-grid"></div>
+        </section>
+
+        <section id="historySection" class="card section-card">
+          <div class="section-header">
+            <h3>Subscription History</h3>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Plan</th>
+                  <th>Cycle</th>
+                  <th>Price</th>
+                  <th>Status</th>
+                  <th>Start (UTC)</th>
+                  <th>End (UTC)</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="app.js" defer></script>
+</body>
+</html>

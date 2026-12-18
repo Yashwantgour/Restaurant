@@ -53,6 +53,7 @@ std::uint32_t loadPlanMaxEmployees(const drogon::orm::DbClientPtr& tx,
         "FROM subscriptions s "
         "INNER JOIN plans p ON p.plan_id = s.plan_id "
         "WHERE s.restaurant_id = ? AND s.is_current = 1 "
+        "AND (s.end_date IS NULL OR s.end_date > UTC_TIMESTAMP(3)) "
         "LIMIT 1",
         restaurantId);
     if (rows.empty()) {

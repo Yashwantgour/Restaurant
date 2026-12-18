@@ -174,6 +174,18 @@ GET /reports/orders
 GET /reports/inventory
 ```
 
+## Subscriptions
+
+``` text
+GET  /subscription-plans
+GET  /subscriptions/plans
+GET  /subscriptions/current
+GET  /subscriptions/usage
+POST /subscriptions/upgrade
+POST /subscriptions/renew
+POST /subscriptions/cancel
+```
+
 ## Platform admin
 
 ``` text

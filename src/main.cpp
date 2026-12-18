@@ -12,6 +12,7 @@
 #include "controllers/RbacController.h"
 #include "controllers/ReportsController.h"
 #include "controllers/RestaurantController.h"
+#include "controllers/SubscriptionController.h"
 #include "controllers/TableController.h"
 #include "controllers/WaiterController.h"
 #include "controllers/WaiterWebSocketController.h"
@@ -30,6 +31,7 @@
 #include "repositories/PublicOrderRepository.h"
 #include "repositories/ReportRepository.h"
 #include "repositories/RestaurantRepository.h"
+#include "repositories/SubscriptionRepository.h"
 #include "repositories/TableRepository.h"
 #include "repositories/TenantRepository.h"
 #include "services/AuthService.h"
@@ -44,6 +46,7 @@
 #include "services/PublicOrderService.h"
 #include "services/ReportService.h"
 #include "services/RestaurantService.h"
+#include "services/SubscriptionService.h"
 #include "services/TableService.h"
 #include "services/WaiterService.h"
 #include "utils/JwtService.h"
@@ -211,12 +214,20 @@ int main() {
   restaurant::controllers::InventoryController::setDependencies(
       tenantMiddleware, inventoryService, rateLimiter);
 
-    auto reportRepo =
-        std::make_shared<restaurant::repositories::MySqlReportRepository>(database);
-    auto reportService =
-        std::make_shared<restaurant::services::ReportService>(reportRepo);
-    restaurant::controllers::ReportsController::setDependencies(
-        tenantMiddleware, reportService, rateLimiter);
+  auto reportRepo =
+      std::make_shared<restaurant::repositories::MySqlReportRepository>(
+          database);
+  auto reportService =
+      std::make_shared<restaurant::services::ReportService>(reportRepo);
+  restaurant::controllers::ReportsController::setDependencies(
+      tenantMiddleware, reportService, rateLimiter);
+
+    auto subscriptionRepo =
+        std::make_shared<restaurant::repositories::MySqlSubscriptionRepository>(database);
+    auto subscriptionService =
+        std::make_shared<restaurant::services::SubscriptionService>(subscriptionRepo);
+    restaurant::controllers::SubscriptionController::setDependencies(
+        tenantMiddleware, subscriptionService, rateLimiter);
 
   auto platformRepo =
       std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(

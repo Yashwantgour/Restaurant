@@ -121,6 +121,7 @@ std::optional<models::RestaurantSummary> MySqlTenantRepository::findRestaurantBy
         "FROM restaurants r "
         "INNER JOIN restaurant_members rm ON rm.restaurant_id = r.restaurant_id "
         "LEFT JOIN subscriptions s ON s.restaurant_id = r.restaurant_id AND s.is_current = 1 "
+        "AND (s.end_date IS NULL OR s.end_date > UTC_TIMESTAMP(3)) "
         "LEFT JOIN plans p ON p.plan_id = s.plan_id "
         "WHERE r.restaurant_id = ? AND rm.user_id = ? AND rm.status = 'ACTIVE' "
         "LIMIT 1",
