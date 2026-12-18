@@ -26,6 +26,22 @@ drogon::HttpResponsePtr jsonError(drogon::HttpStatusCode statusCode,
     return resp;
 }
 
+bool readOptionalStringField(const Json::Value& obj,
+                             const char* key,
+                             std::string& out,
+                             std::string& errMessage) {
+    if (!obj.isMember(key) || obj[key].isNull()) {
+        out.clear();
+        return true;
+    }
+    if (!obj[key].isString()) {
+        errMessage = std::string("Field '") + key + "' must be a string";
+        return false;
+    }
+    out = obj[key].asString();
+    return true;
+}
+
 drogon::HttpResponsePtr mapAuthError(const services::AuthResult& result) {
     using services::AuthErrorCode;
     switch (result.errorCode) {
@@ -162,9 +178,13 @@ void AuthController::registerUser(
     }
 
     services::RegisterOwnerRequest regReq;
-    regReq.name = (*json).get("name", "").asString();
-    regReq.email = (*json).get("email", "").asString();
-    regReq.password = (*json).get("password", "").asString();
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "name", regReq.name, fieldErr) ||
+        !readOptionalStringField(*json, "email", regReq.email, fieldErr) ||
+        !readOptionalStringField(*json, "password", regReq.password, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     if (json->isMember("phone") && (*json)["phone"].isString()) {
         regReq.phone = (*json)["phone"].asString();
     }
@@ -237,7 +257,12 @@ void AuthController::verifyEmail(
         return;
     }
 
-    const std::string token = (*json).get("token", "").asString();
+    std::string token;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "token", token, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = authService_->verifyEmail(token);
         if (!res.ok) {
@@ -275,8 +300,14 @@ void AuthController::login(
         return;
     }
 
-    const std::string email = (*json).get("email", "").asString();
-    const std::string password = (*json).get("password", "").asString();
+    std::string email;
+    std::string password;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "email", email, fieldErr) ||
+        !readOptionalStringField(*json, "password", password, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = authService_->login(email, password);
         if (!res.ok) {
@@ -320,7 +351,12 @@ void AuthController::refresh(
         return;
     }
 
-    const std::string refreshToken = (*json).get("refreshToken", "").asString();
+    std::string refreshToken;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "refreshToken", refreshToken, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = authService_->refreshSession(refreshToken);
         if (!res.ok) {
@@ -362,7 +398,12 @@ void AuthController::logout(
         return;
     }
 
-    const std::string refreshToken = (*json).get("refreshToken", "").asString();
+    std::string refreshToken;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "refreshToken", refreshToken, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = authService_->logout(refreshToken);
         if (!res.ok) {
@@ -400,7 +441,12 @@ void AuthController::forgotPassword(
         return;
     }
 
-    const std::string email = (*json).get("email", "").asString();
+    std::string email;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "email", email, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = authService_->forgotPassword(email);
         if (!res.ok) {
@@ -438,8 +484,14 @@ void AuthController::resetPassword(
         return;
     }
 
-    const std::string token = (*json).get("token", "").asString();
-    const std::string newPassword = (*json).get("newPassword", "").asString();
+    std::string token;
+    std::string newPassword;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "token", token, fieldErr) ||
+        !readOptionalStringField(*json, "newPassword", newPassword, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = authService_->resetPassword(token, newPassword);
         if (!res.ok) {

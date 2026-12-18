@@ -26,6 +26,22 @@ drogon::HttpResponsePtr jsonError(drogon::HttpStatusCode statusCode,
     return resp;
 }
 
+bool readOptionalStringField(const Json::Value& obj,
+                             const char* key,
+                             std::string& out,
+                             std::string& errMessage) {
+    if (!obj.isMember(key) || obj[key].isNull()) {
+        out.clear();
+        return true;
+    }
+    if (!obj[key].isString()) {
+        errMessage = std::string("Field '") + key + "' must be a string";
+        return false;
+    }
+    out = obj[key].asString();
+    return true;
+}
+
 drogon::HttpResponsePtr mapEmpError(services::EmployeeErrorCode code,
                                     const std::string& message) {
     using services::EmployeeErrorCode;
@@ -99,9 +115,13 @@ void EmployeeController::invite(
     }
 
     services::InviteEmployeeRequest empReq;
-    empReq.name = (*json).get("name", "").asString();
-    empReq.email = (*json).get("email", "").asString();
-    empReq.role = (*json).get("role", "").asString();
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "name", empReq.name, fieldErr) ||
+        !readOptionalStringField(*json, "email", empReq.email, fieldErr) ||
+        !readOptionalStringField(*json, "role", empReq.role, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     if (json->isMember("phone") && (*json)["phone"].isString()) {
         empReq.phone = (*json)["phone"].asString();
     }
@@ -150,8 +170,14 @@ void EmployeeController::acceptInvite(
         return;
     }
 
-    const std::string token = (*json).get("token", "").asString();
-    const std::string password = (*json).get("password", "").asString();
+    std::string token;
+    std::string password;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "token", token, fieldErr) ||
+        !readOptionalStringField(*json, "password", password, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     std::optional<std::string> name;
     if (json->isMember("name") && (*json)["name"].isString()) {
         name = (*json)["name"].asString();
@@ -285,7 +311,12 @@ void EmployeeController::updateRole(
         return;
     }
 
-    const std::string role = (*json).get("role", "").asString();
+    std::string role;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "role", role, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = employeeService_->updateRole(*auth.context, *parsedId, role);
         if (!res.ok || !res.employee.has_value()) {
@@ -336,7 +367,12 @@ void EmployeeController::updateStatus(
         return;
     }
 
-    const std::string status = (*json).get("status", "").asString();
+    std::string status;
+    std::string fieldErr;
+    if (!readOptionalStringField(*json, "status", status, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
     try {
         const auto res = employeeService_->updateStatus(*auth.context, *parsedId, status);
         if (!res.ok || !res.employee.has_value()) {
@@ -393,6 +429,14 @@ void EmployeeController::updateMember(
         callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
                            "At least one of role or status is required"));
         return;
+    }
+    if (hasStatus) {
+        const std::string st = (*json)["status"].asString();
+        if (st != "ACTIVE" && st != "SUSPENDED") {
+            callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                               "Status must be ACTIVE or SUSPENDED"));
+            return;
+        }
     }
 
     try {

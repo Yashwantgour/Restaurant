@@ -105,11 +105,13 @@ bool Crypto::base64UrlDecode(std::string_view encoded, std::string& output) {
 
     std::string b64(encoded);
     for (char& ch : b64) {
+        const auto uch = static_cast<unsigned char>(ch);
         if (ch == '-') {
             ch = '+';
         } else if (ch == '_') {
             ch = '/';
-        } else if (ch == '+' || ch == '/' || ch == '=') {
+        } else if (!((uch >= 'A' && uch <= 'Z') || (uch >= 'a' && uch <= 'z') ||
+                     (uch >= '0' && uch <= '9'))) {
             return false;
         }
     }

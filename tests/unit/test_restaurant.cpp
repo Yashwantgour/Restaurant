@@ -189,8 +189,18 @@ TEST(RestaurantValidatorTest, ValidatesTaxRatesLogoUrlsAndSettingKeys) {
 
     EXPECT_TRUE(restaurant::validators::RestaurantValidator::isValidLogoUrl(
         "https://cdn.example.com/logo.png", err));
+    EXPECT_TRUE(restaurant::validators::RestaurantValidator::isValidLogoUrl(
+        "/assets/logo.png", err));
+    EXPECT_FALSE(restaurant::validators::RestaurantValidator::isValidLogoUrl(
+        "//evil.example.com/logo.png", err));
+    EXPECT_FALSE(restaurant::validators::RestaurantValidator::isValidLogoUrl(
+        "/assets\\logo.png", err));
     EXPECT_FALSE(restaurant::validators::RestaurantValidator::isValidLogoUrl(
         "javascript:alert(1)", err));
+    EXPECT_FALSE(restaurant::validators::RestaurantValidator::isValidRestaurantType(
+        "Fine\nDining", err));
+    EXPECT_FALSE(restaurant::validators::RestaurantValidator::isValidSettingValue(
+        std::string("bad\0val", 7), err));
 
     EXPECT_TRUE(restaurant::validators::RestaurantValidator::isValidSettingKey(
         "pos.auto_print_receipt", err));

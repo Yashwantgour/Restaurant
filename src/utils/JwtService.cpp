@@ -140,7 +140,8 @@ std::optional<AccessTokenClaims> JwtService::verifyAccessToken(
     if (payload["type"].asString() != "access") {
         return std::nullopt;
     }
-    if (!payload["sub"].isString() || !payload["exp"].isInt64() || !payload["iat"].isInt64()) {
+    if (!payload["sub"].isString() || !payload["email"].isString() ||
+        !payload["exp"].isInt64() || !payload["iat"].isInt64()) {
         return std::nullopt;
     }
 

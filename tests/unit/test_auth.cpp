@@ -312,6 +312,12 @@ TEST(CryptoTest, GeneratesUniqueTokensAndSha256Hashes) {
               "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     EXPECT_TRUE(restaurant::utils::Crypto::constantTimeEquals("secret", "secret"));
     EXPECT_FALSE(restaurant::utils::Crypto::constantTimeEquals("secret", "secreX"));
+    std::string decoded;
+    EXPECT_TRUE(restaurant::utils::Crypto::base64UrlDecode(
+        restaurant::utils::Crypto::base64UrlEncode("hello-world"), decoded));
+    EXPECT_EQ(decoded, "hello-world");
+    EXPECT_FALSE(restaurant::utils::Crypto::base64UrlDecode("aGVs bG8", decoded));
+    EXPECT_FALSE(restaurant::utils::Crypto::base64UrlDecode("aGVs=bG8", decoded));
 }
 
 TEST(PasswordHasherTest, Argon2idHashesAndVerifiesWithoutPlaintext) {
