@@ -9,6 +9,7 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 2 — Database Design & Migrations (`MySQL 8.0 InnoDB`, `migrations/001–005`, 39 tables, composite tenant FKs, `FREE`/`PRO` & RBAC seeds)
   - Task 3 — Database Connection & Health Readiness (Drogon MySQL client pool, `DrogonDatabase` helper, async DB health check in `GET /api/v1/health`)
   - Task 4 — Authentication & User Management (Argon2id, HS256 JWT, rotating refresh tokens with replay protection, email verification, password reset, rate limiting)
+  - Task 5 — Automatic Tenant Provisioning (atomic single-transaction user + restaurant + `OWNER` membership + `FREE` subscription + `GET /api/v1/restaurants`)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -27,7 +28,7 @@ Restaurant/
 │   ├── config/            # AppConfig
 │   ├── controllers/       # HealthController, AuthController
 │   ├── middleware/        # Sliding-window RateLimiter
-│   ├── models/            # Domain models (User, UserMembershipSummary)
+│   ├── models/            # Domain models (User, RestaurantSummary, ProvisionedMembership)
 │   ├── repositories/      # DrogonDatabase, AuthRepository
 │   ├── services/          # AuthService, EmailSender
 │   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService

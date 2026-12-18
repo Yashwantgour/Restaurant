@@ -25,6 +25,7 @@ public:
     ADD_METHOD_TO(AuthController::forgotPassword, "/api/v1/auth/forgot-password", drogon::Post);
     ADD_METHOD_TO(AuthController::resetPassword, "/api/v1/auth/reset-password", drogon::Post);
     ADD_METHOD_TO(AuthController::me, "/api/v1/auth/me", drogon::Get);
+    ADD_METHOD_TO(AuthController::listRestaurants, "/api/v1/restaurants", drogon::Get);
     METHOD_LIST_END
 
     void registerUser(const drogon::HttpRequestPtr& req,
@@ -43,6 +44,8 @@ public:
                        std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
     void me(const drogon::HttpRequestPtr& req,
             std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
+    void listRestaurants(const drogon::HttpRequestPtr& req,
+                         std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
 
     static void setDependencies(std::shared_ptr<services::AuthService> authService,
                                 std::shared_ptr<utils::JwtService> jwtService,

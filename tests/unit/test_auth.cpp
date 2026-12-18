@@ -76,6 +76,79 @@ public:
         return {restaurant::repositories::CreateUserResultStatus::Created, id};
     }
 
+    restaurant::repositories::ProvisionOwnerResult provisionOwnerTenant(
+        const restaurant::repositories::ProvisionOwnerInput& input) override {
+        if (simulateProvisionFailure_) {
+            // Simulate DB transaction rollback: zero state mutated
+            throw std::runtime_error("Simulated DB failure mid-transaction");
+        }
+        if (emailIndex_.count(input.normalizedEmail) > 0) {
+            restaurant::repositories::ProvisionOwnerResult out;
+            out.status = restaurant::repositories::ProvisionOwnerStatus::DuplicateEmail;
+            return out;
+        }
+        std::string finalSlug = input.restaurantSlug;
+        if (slugIndex_.count(finalSlug) > 0) {
+            if (input.explicitSlug) {
+                restaurant::repositories::ProvisionOwnerResult out;
+                out.status = restaurant::repositories::ProvisionOwnerStatus::DuplicateSlug;
+                return out;
+            }
+            finalSlug += "-x1";
+        }
+
+        const std::uint64_t userId = ++nextUserId_;
+        const std::uint64_t restId = ++nextRestaurantId_;
+        const std::uint64_t memberId = ++nextMemberId_;
+
+        restaurant::models::User user;
+        user.userId = userId;
+        user.name = input.ownerName;
+        user.email = input.normalizedEmail;
+        user.phone = input.phone;
+        user.passwordHash = input.passwordHash;
+        user.status = restaurant::models::UserStatus::PendingVerification;
+        users_[userId] = user;
+        emailIndex_[input.normalizedEmail] = userId;
+
+        restaurant::models::RestaurantSummary rest;
+        rest.restaurantId = restId;
+        rest.restaurantName = input.restaurantName;
+        rest.slug = finalSlug;
+        rest.restaurantType = input.restaurantType;
+        rest.timezone = input.timezone;
+        rest.currency = input.currency;
+        rest.status = "ACTIVE";
+        rest.role = "OWNER";
+        rest.membershipStatus = "ACTIVE";
+        rest.planCode = "FREE";
+        rest.planName = "Free";
+        rest.subscriptionStatus = "ACTIVE";
+        rest.maxEmployees = 5;
+        rest.maxTables = 10;
+        rest.maxMenuItems = 50;
+        restaurants_[restId] = rest;
+        slugIndex_[finalSlug] = restId;
+
+        restaurant::models::UserMembershipSummary ms;
+        ms.memberId = memberId;
+        ms.restaurantId = restId;
+        ms.restaurantName = input.restaurantName;
+        ms.restaurantSlug = finalSlug;
+        ms.role = "OWNER";
+        ms.status = "ACTIVE";
+        memberships_[userId].push_back(ms);
+
+        verificationTokens_[input.verificationTokenHash] = {userId, false, false};
+
+        restaurant::repositories::ProvisionOwnerResult out;
+        out.status = restaurant::repositories::ProvisionOwnerStatus::Provisioned;
+        out.userId = userId;
+        out.restaurant = rest;
+        out.membership = {memberId, restId, userId, "OWNER", "ACTIVE"};
+        return out;
+    }
+
     restaurant::repositories::VerifyEmailStatus verifyEmailWithToken(
         const std::string& tokenHash) override {
         const auto it = verificationTokens_.find(tokenHash);
@@ -110,8 +183,27 @@ public:
     }
 
     std::vector<restaurant::models::UserMembershipSummary> listUserMemberships(
-        std::uint64_t /*userId*/) override {
-        return {};
+        std::uint64_t userId) override {
+        const auto it = memberships_.find(userId);
+        if (it == memberships_.end()) {
+            return {};
+        }
+        return it->second;
+    }
+
+    std::vector<restaurant::models::RestaurantSummary> listUserRestaurants(
+        std::uint64_t userId) override {
+        std::vector<restaurant::models::RestaurantSummary> out;
+        const auto it = memberships_.find(userId);
+        if (it == memberships_.end()) {
+            return out;
+        }
+        for (const auto& m : it->second) {
+            if (restaurants_.count(m.restaurantId) > 0) {
+                out.push_back(restaurants_.at(m.restaurantId));
+            }
+        }
+        return out;
     }
 
     void storeRefreshToken(std::uint64_t userId,
@@ -189,10 +281,16 @@ public:
 
     std::unordered_map<std::uint64_t, restaurant::models::User> users_;
     std::unordered_map<std::string, std::uint64_t> emailIndex_;
+    std::unordered_map<std::uint64_t, restaurant::models::RestaurantSummary> restaurants_;
+    std::unordered_map<std::string, std::uint64_t> slugIndex_;
+    std::unordered_map<std::uint64_t, std::vector<restaurant::models::UserMembershipSummary>> memberships_;
     std::unordered_map<std::string, TokenEntry> verificationTokens_;
     std::unordered_map<std::string, TokenEntry> refreshTokens_;
     std::unordered_map<std::string, TokenEntry> resetTokens_;
     std::uint64_t nextUserId_{0};
+    std::uint64_t nextRestaurantId_{0};
+    std::uint64_t nextMemberId_{0};
+    bool simulateProvisionFailure_{false};
 };
 
 TEST(CryptoTest, GeneratesUniqueTokensAndSha256Hashes) {
@@ -346,6 +444,113 @@ TEST(AuthServiceTest, RejectsExpiredVerificationToken) {
     const auto res = auth.verifyEmail(rawToken);
     EXPECT_FALSE(res.ok);
     EXPECT_EQ(res.errorCode, restaurant::services::AuthErrorCode::InvalidOrExpiredToken);
+}
+
+TEST(AuthValidatorTest, SlugifiesAndValidatesRestaurantFields) {
+    std::string err;
+    EXPECT_EQ(restaurant::validators::AuthValidator::slugify("  Sharma's Royal Kitchen! "),
+              "sharma-s-royal-kitchen");
+    EXPECT_TRUE(restaurant::validators::AuthValidator::isValidSlug("sharma-restaurant", err));
+    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidSlug("-bad-slug", err));
+    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidSlug("Bad_Slug", err));
+    EXPECT_TRUE(restaurant::validators::AuthValidator::isValidCurrency("INR", err));
+    EXPECT_FALSE(restaurant::validators::AuthValidator::isValidCurrency("inr", err));
+}
+
+TEST(TenantProvisioningTest, OwnerRegistrationProvisionsWorkspaceRoleAndFreePlanAtomically) {
+    auto repo = std::make_shared<FakeAuthRepository>();
+    auto hasher = std::make_shared<restaurant::utils::Argon2idPasswordHasher>(1, 8192, 1);
+    auto jwt = std::make_shared<restaurant::utils::JwtService>(
+        "test_jwt_access_secret_minimum_32_characters", 15);
+    auto emailSender = std::make_shared<InMemoryEmailSender>();
+
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+
+    restaurant::services::RegisterOwnerRequest req;
+    req.name = "Aarav Sharma";
+    req.email = "aarav@sharma.in";
+    req.password = "SecurePass123";
+    req.restaurantName = "Sharma Restaurant";
+    req.currency = "INR";
+
+    const auto res = auth.registerOwner(req);
+    ASSERT_TRUE(res.ok);
+    ASSERT_TRUE(res.user.has_value());
+    ASSERT_TRUE(res.restaurant.has_value());
+    ASSERT_TRUE(res.membership.has_value());
+    EXPECT_EQ(res.restaurant->restaurantName, "Sharma Restaurant");
+    EXPECT_EQ(res.restaurant->slug, "sharma-restaurant");
+    EXPECT_EQ(res.restaurant->planCode, "FREE");
+    EXPECT_EQ(res.restaurant->maxEmployees, 5U);
+    EXPECT_EQ(res.restaurant->maxTables, 10U);
+    EXPECT_EQ(res.membership->role, "OWNER");
+    EXPECT_EQ(res.membership->status, "ACTIVE");
+
+    ASSERT_TRUE(auth.verifyEmail(emailSender->verifications.front().rawToken).ok);
+    const auto listRes = auth.listMyRestaurants(res.user->userId);
+    ASSERT_TRUE(listRes.ok);
+    ASSERT_EQ(listRes.restaurants.size(), 1U);
+    EXPECT_EQ(listRes.restaurants.front().slug, "sharma-restaurant");
+}
+
+TEST(TenantProvisioningTest, RollsBackAllWritesWhenProvisioningFails) {
+    auto repo = std::make_shared<FakeAuthRepository>();
+    repo->simulateProvisionFailure_ = true;
+    auto hasher = std::make_shared<restaurant::utils::Argon2idPasswordHasher>(1, 8192, 1);
+    auto jwt = std::make_shared<restaurant::utils::JwtService>(
+        "test_jwt_access_secret_minimum_32_characters", 15);
+    auto emailSender = std::make_shared<InMemoryEmailSender>();
+
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+
+    restaurant::services::RegisterOwnerRequest req;
+    req.name = "Fail Owner";
+    req.email = "fail@example.com";
+    req.password = "SecurePass123";
+    req.restaurantName = "Fail Kitchen";
+
+    EXPECT_THROW((void)auth.registerOwner(req), std::runtime_error);
+    EXPECT_TRUE(repo->users_.empty());
+    EXPECT_TRUE(repo->restaurants_.empty());
+    EXPECT_TRUE(repo->memberships_.empty());
+    EXPECT_TRUE(emailSender->verifications.empty());
+}
+
+TEST(TenantProvisioningTest, RetryAndDuplicateSlugDoNotCreateDuplicateTenant) {
+    auto repo = std::make_shared<FakeAuthRepository>();
+    auto hasher = std::make_shared<restaurant::utils::Argon2idPasswordHasher>(1, 8192, 1);
+    auto jwt = std::make_shared<restaurant::utils::JwtService>(
+        "test_jwt_access_secret_minimum_32_characters", 15);
+    auto emailSender = std::make_shared<InMemoryEmailSender>();
+
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+
+    restaurant::services::RegisterOwnerRequest req1;
+    req1.name = "Owner One";
+    req1.email = "owner1@example.com";
+    req1.password = "SecurePass123";
+    req1.restaurantName = "Royal Kitchen";
+    req1.restaurantSlug = "royal-kitchen";
+    ASSERT_TRUE(auth.registerOwner(req1).ok);
+
+    // Retry with same email -> rejected, zero extra restaurants
+    const auto retry = auth.registerOwner(req1);
+    EXPECT_FALSE(retry.ok);
+    EXPECT_EQ(retry.errorCode, restaurant::services::AuthErrorCode::DuplicateEmail);
+    EXPECT_EQ(repo->restaurants_.size(), 1U);
+
+    // Different email, explicit duplicate slug -> rejected and user rolled back
+    restaurant::services::RegisterOwnerRequest req2;
+    req2.name = "Owner Two";
+    req2.email = "owner2@example.com";
+    req2.password = "SecurePass123";
+    req2.restaurantName = "Royal Kitchen Two";
+    req2.restaurantSlug = "royal-kitchen";
+    const auto dupSlug = auth.registerOwner(req2);
+    EXPECT_FALSE(dupSlug.ok);
+    EXPECT_EQ(dupSlug.errorCode, restaurant::services::AuthErrorCode::DuplicateSlug);
+    EXPECT_EQ(repo->users_.size(), 1U);
+    EXPECT_EQ(repo->restaurants_.size(), 1U);
 }
 
 }  // namespace

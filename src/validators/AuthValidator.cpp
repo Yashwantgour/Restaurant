@@ -27,6 +27,28 @@ std::string AuthValidator::normalizeEmail(std::string_view email) {
     return cleaned;
 }
 
+std::string AuthValidator::slugify(std::string_view input) {
+    std::string out;
+    out.reserve(input.size());
+    bool lastWasHyphen = true;
+    for (unsigned char ch : input) {
+        if (std::isalnum(ch) != 0) {
+            out.push_back(static_cast<char>(std::tolower(ch)));
+            lastWasHyphen = false;
+        } else if (!lastWasHyphen) {
+            out.push_back('-');
+            lastWasHyphen = true;
+        }
+        if (out.size() >= 100) {
+            break;
+        }
+    }
+    while (!out.empty() && out.back() == '-') {
+        out.pop_back();
+    }
+    return out;
+}
+
 bool AuthValidator::isValidName(std::string_view name, std::string& errorMessage) {
     const std::string cleaned = trim(name);
     if (cleaned.size() < 2 || cleaned.size() > 150) {
@@ -47,10 +69,18 @@ bool AuthValidator::isValidEmail(std::string_view normalizedEmail, std::string& 
             return false;
         }
     }
-    const auto atPos = normalizedEmail.find('@');
+    std::size_t atPos = std::string_view::npos;
+    for (std::size_t i = 0; i < normalizedEmail.size(); ++i) {
+        if (normalizedEmail[i] == '@') {
+            if (atPos != std::string_view::npos) {
+                errorMessage = "Email format is invalid";
+                return false;
+            }
+            atPos = i;
+        }
+    }
     if (atPos == std::string_view::npos || atPos == 0 ||
-        atPos + 1 >= normalizedEmail.size() ||
-        normalizedEmail.find('@', atPos + 1) != std::string_view::npos) {
+        atPos + 1 >= normalizedEmail.size()) {
         errorMessage = "Email format is invalid";
         return false;
     }
@@ -113,6 +143,55 @@ bool AuthValidator::isValidToken(std::string_view token, std::string& errorMessa
     for (unsigned char ch : token) {
         if (std::isalnum(ch) == 0 && ch != '-' && ch != '_') {
             errorMessage = "Token format is invalid";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool AuthValidator::isValidRestaurantName(std::string_view name, std::string& errorMessage) {
+    const std::string cleaned = trim(name);
+    if (cleaned.size() < 2 || cleaned.size() > 180) {
+        errorMessage = "Restaurant name must be between 2 and 180 characters";
+        return false;
+    }
+    return true;
+}
+
+bool AuthValidator::isValidSlug(std::string_view slug, std::string& errorMessage) {
+    if (slug.size() < 2 || slug.size() > 120) {
+        errorMessage = "Restaurant slug must be between 2 and 120 characters";
+        return false;
+    }
+    if (slug.front() == '-' || slug.back() == '-') {
+        errorMessage = "Restaurant slug must not start or end with a hyphen";
+        return false;
+    }
+    bool prevHyphen = false;
+    for (unsigned char ch : slug) {
+        const bool isLowerAlnum =
+            (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+        if (isLowerAlnum) {
+            prevHyphen = false;
+        } else if (ch == '-' && !prevHyphen) {
+            prevHyphen = true;
+        } else {
+            errorMessage =
+                "Restaurant slug may contain only lowercase letters, digits, and single hyphens";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool AuthValidator::isValidCurrency(std::string_view currency, std::string& errorMessage) {
+    if (currency.size() != 3) {
+        errorMessage = "Currency must be a 3-letter ISO code";
+        return false;
+    }
+    for (unsigned char ch : currency) {
+        if (ch < 'A' || ch > 'Z') {
+            errorMessage = "Currency must be an uppercase 3-letter ISO code";
             return false;
         }
     }

@@ -12,6 +12,14 @@ namespace restaurant::services {
 namespace {
 constexpr std::uint32_t kVerificationTtlMinutes = 24 * 60;
 constexpr std::uint32_t kPasswordResetTtlMinutes = 60;
+
+AuthResult makeError(AuthErrorCode code, std::string message) {
+    AuthResult r;
+    r.ok = false;
+    r.errorCode = code;
+    r.message = std::move(message);
+    return r;
+}
 }  // namespace
 
 AuthService::AuthService(std::shared_ptr<repositories::IAuthRepository> repo,
@@ -32,53 +40,138 @@ AuthService::AuthService(std::shared_ptr<repositories::IAuthRepository> repo,
     dummyPasswordHash_ = hasher_->hash("DummyPassword#12345");
 }
 
-AuthResult AuthService::registerUser(const std::string& name,
-                                     const std::string& email,
-                                     const std::string& password,
-                                     const std::optional<std::string>& phone) {
+AuthResult AuthService::registerOwner(const RegisterOwnerRequest& request) {
     using validators::AuthValidator;
 
     std::string err;
-    const std::string cleanedName = AuthValidator::trim(name);
+    const std::string cleanedName = AuthValidator::trim(request.name);
     if (!AuthValidator::isValidName(cleanedName, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+        AuthResult r;
+        r.errorCode = AuthErrorCode::ValidationError;
+        r.message = err;
+        return r;
     }
 
-    const std::string normalizedEmail = AuthValidator::normalizeEmail(email);
+    const std::string normalizedEmail = AuthValidator::normalizeEmail(request.email);
     if (!AuthValidator::isValidEmail(normalizedEmail, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+        AuthResult r;
+        r.errorCode = AuthErrorCode::ValidationError;
+        r.message = err;
+        return r;
     }
 
-    if (!AuthValidator::isValidPassword(password, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+    if (!AuthValidator::isValidPassword(request.password, err)) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::ValidationError;
+        r.message = err;
+        return r;
     }
 
     std::optional<std::string> cleanedPhone;
-    if (phone.has_value() && !AuthValidator::trim(*phone).empty()) {
-        cleanedPhone = AuthValidator::trim(*phone);
+    if (request.phone.has_value() && !AuthValidator::trim(*request.phone).empty()) {
+        cleanedPhone = AuthValidator::trim(*request.phone);
         if (!AuthValidator::isValidPhone(cleanedPhone, err)) {
-            return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+            AuthResult r;
+            r.errorCode = AuthErrorCode::ValidationError;
+            r.message = err;
+            return r;
         }
     }
 
-    const std::string passwordHash = hasher_->hash(password);
+    std::string restaurantName;
+    if (request.restaurantName.has_value() &&
+        !AuthValidator::trim(*request.restaurantName).empty()) {
+        restaurantName = AuthValidator::trim(*request.restaurantName);
+    } else {
+        restaurantName = cleanedName + "'s Restaurant";
+        if (restaurantName.size() > 180) {
+            restaurantName.resize(180);
+        }
+    }
+    if (!AuthValidator::isValidRestaurantName(restaurantName, err)) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::ValidationError;
+        r.message = err;
+        return r;
+    }
+
+    bool explicitSlug = false;
+    std::string slug;
+    if (request.restaurantSlug.has_value() &&
+        !AuthValidator::trim(*request.restaurantSlug).empty()) {
+        explicitSlug = true;
+        slug = AuthValidator::trim(*request.restaurantSlug);
+    } else {
+        slug = AuthValidator::slugify(restaurantName);
+        if (slug.size() < 2) {
+            slug = "restaurant-" + utils::Crypto::generateRandomTokenHex(4);
+        }
+    }
+    if (!AuthValidator::isValidSlug(slug, err)) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::ValidationError;
+        r.message = err;
+        return r;
+    }
+
+    const std::string currency =
+        request.currency.empty() ? "INR" : AuthValidator::trim(request.currency);
+    if (!AuthValidator::isValidCurrency(currency, err)) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::ValidationError;
+        r.message = err;
+        return r;
+    }
+
+    const std::string restaurantType = request.restaurantType.empty()
+                                           ? "GENERAL"
+                                           : AuthValidator::trim(request.restaurantType);
+    const std::string timezone =
+        request.timezone.empty() ? "UTC" : AuthValidator::trim(request.timezone);
+
+    const std::string passwordHash = hasher_->hash(request.password);
     const std::string rawToken = utils::Crypto::generateRandomTokenHex(32);
     const std::string tokenHash = utils::Crypto::sha256Hex(rawToken);
 
-    const auto createRes = repo_->createUserWithVerificationToken(
-        cleanedName, normalizedEmail, cleanedPhone, passwordHash, tokenHash,
-        kVerificationTtlMinutes);
+    repositories::ProvisionOwnerInput input;
+    input.ownerName = cleanedName;
+    input.normalizedEmail = normalizedEmail;
+    input.phone = cleanedPhone;
+    input.passwordHash = passwordHash;
+    input.verificationTokenHash = tokenHash;
+    input.verificationTtlMinutes = kVerificationTtlMinutes;
+    input.restaurantName = restaurantName;
+    input.restaurantSlug = slug;
+    input.explicitSlug = explicitSlug;
+    input.restaurantType = restaurantType;
+    input.timezone = timezone;
+    input.currency = currency;
 
-    if (createRes.status == repositories::CreateUserResultStatus::DuplicateEmail) {
-        return {false, AuthErrorCode::DuplicateEmail, "An account with this email already exists",
-                std::nullopt, {}, "", "", 0};
+    const auto prov = repo_->provisionOwnerTenant(input);
+    if (prov.status == repositories::ProvisionOwnerStatus::DuplicateEmail) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::DuplicateEmail;
+        r.message = "An account with this email already exists";
+        return r;
+    }
+    if (prov.status == repositories::ProvisionOwnerStatus::DuplicateSlug) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::DuplicateSlug;
+        r.message = "A restaurant with this slug already exists";
+        return r;
+    }
+    if (prov.status == repositories::ProvisionOwnerStatus::PlanUnavailable) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::InternalError;
+        r.message = "Default Free subscription plan is not configured";
+        return r;
     }
 
     const std::string verifyUrl = frontendBaseUrl_ + "/verify-email?token=" + rawToken;
     emailSender_->sendVerificationEmail(normalizedEmail, cleanedName, verifyUrl, rawToken);
 
     models::User createdUser;
-    createdUser.userId = createRes.userId;
+    createdUser.userId = prov.userId;
     createdUser.name = cleanedName;
     createdUser.email = normalizedEmail;
     createdUser.phone = cleanedPhone;
@@ -86,15 +179,30 @@ AuthResult AuthService::registerUser(const std::string& name,
 
     AuthResult result;
     result.ok = true;
-    result.message = "Registration successful. Please verify your email.";
+    result.message =
+        "Registration successful. Restaurant workspace provisioned on Free plan. Please verify your email.";
     result.user = std::move(createdUser);
+    result.restaurant = prov.restaurant;
+    result.membership = prov.membership;
     return result;
+}
+
+AuthResult AuthService::registerUser(const std::string& name,
+                                     const std::string& email,
+                                     const std::string& password,
+                                     const std::optional<std::string>& phone) {
+    RegisterOwnerRequest req;
+    req.name = name;
+    req.email = email;
+    req.password = password;
+    req.phone = phone;
+    return registerOwner(req);
 }
 
 AuthResult AuthService::verifyEmail(const std::string& rawToken) {
     std::string err;
     if (!validators::AuthValidator::isValidToken(rawToken, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::ValidationError, err);
     }
 
     const std::string tokenHash = utils::Crypto::sha256Hex(rawToken);
@@ -107,46 +215,39 @@ AuthResult AuthService::verifyEmail(const std::string& rawToken) {
             return res;
         }
         case repositories::VerifyEmailStatus::Expired:
-            return {false, AuthErrorCode::InvalidOrExpiredToken,
-                    "Verification token has expired", std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::InvalidOrExpiredToken,
+                             "Verification token has expired");
         case repositories::VerifyEmailStatus::InvalidOrUsed:
-            return {false, AuthErrorCode::InvalidOrExpiredToken,
-                    "Verification token is invalid or has already been used",
-                    std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::InvalidOrExpiredToken,
+                             "Verification token is invalid or has already been used");
     }
-    return {false, AuthErrorCode::InternalError, "Verification failed",
-            std::nullopt, {}, "", "", 0};
+    return makeError(AuthErrorCode::InternalError, "Verification failed");
 }
 
 AuthResult AuthService::login(const std::string& email, const std::string& password) {
     std::string err;
     const std::string normalizedEmail = validators::AuthValidator::normalizeEmail(email);
     if (!validators::AuthValidator::isValidEmail(normalizedEmail, err) || password.empty()) {
-        return {false, AuthErrorCode::InvalidCredentials, "Invalid email or password",
-                std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::InvalidCredentials, "Invalid email or password");
     }
 
     const auto userOpt = repo_->findUserByEmail(normalizedEmail);
     if (!userOpt.has_value()) {
         (void)hasher_->verify(password, dummyPasswordHash_);
-        return {false, AuthErrorCode::InvalidCredentials, "Invalid email or password",
-                std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::InvalidCredentials, "Invalid email or password");
     }
 
     const auto& user = *userOpt;
     if (!hasher_->verify(password, user.passwordHash)) {
-        return {false, AuthErrorCode::InvalidCredentials, "Invalid email or password",
-                std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::InvalidCredentials, "Invalid email or password");
     }
 
     if (user.status == models::UserStatus::PendingVerification) {
-        return {false, AuthErrorCode::EmailNotVerified,
-                "Please verify your email address before logging in",
-                std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::EmailNotVerified,
+                         "Please verify your email address before logging in");
     }
     if (user.status == models::UserStatus::Suspended) {
-        return {false, AuthErrorCode::AccountSuspended,
-                "This account has been suspended", std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::AccountSuspended, "This account has been suspended");
     }
 
     const std::string accessToken = jwtService_->generateAccessToken(user.userId, user.email);
@@ -168,8 +269,7 @@ AuthResult AuthService::login(const std::string& email, const std::string& passw
 AuthResult AuthService::refreshSession(const std::string& rawRefreshToken) {
     std::string err;
     if (!validators::AuthValidator::isValidToken(rawRefreshToken, err)) {
-        return {false, AuthErrorCode::Unauthorized, "Invalid refresh token",
-                std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::Unauthorized, "Invalid refresh token");
     }
 
     const std::string oldHash = utils::Crypto::sha256Hex(rawRefreshToken);
@@ -194,28 +294,23 @@ AuthResult AuthService::refreshSession(const std::string& rawRefreshToken) {
         case repositories::RefreshRotationStatus::Reused:
             utils::Logger::instance().warn(
                 "AuthService", "Refresh token reuse detected; active sessions revoked");
-            return {false, AuthErrorCode::TokenReused,
-                    "Refresh token has already been used; please log in again",
-                    std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::TokenReused,
+                             "Refresh token has already been used; please log in again");
         case repositories::RefreshRotationStatus::Expired:
-            return {false, AuthErrorCode::Unauthorized, "Refresh token has expired",
-                    std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::Unauthorized, "Refresh token has expired");
         case repositories::RefreshRotationStatus::UserInactive:
-            return {false, AuthErrorCode::AccountSuspended, "Account is not active",
-                    std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::AccountSuspended, "Account is not active");
         case repositories::RefreshRotationStatus::Invalid:
-            return {false, AuthErrorCode::Unauthorized, "Invalid refresh token",
-                    std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::Unauthorized, "Invalid refresh token");
     }
 
-    return {false, AuthErrorCode::InternalError, "Unable to refresh session",
-            std::nullopt, {}, "", "", 0};
+    return makeError(AuthErrorCode::InternalError, "Unable to refresh session");
 }
 
 AuthResult AuthService::logout(const std::string& rawRefreshToken) {
     std::string err;
     if (!validators::AuthValidator::isValidToken(rawRefreshToken, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::ValidationError, err);
     }
 
     const std::string tokenHash = utils::Crypto::sha256Hex(rawRefreshToken);
@@ -231,7 +326,7 @@ AuthResult AuthService::forgotPassword(const std::string& email) {
     std::string err;
     const std::string normalizedEmail = validators::AuthValidator::normalizeEmail(email);
     if (!validators::AuthValidator::isValidEmail(normalizedEmail, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::ValidationError, err);
     }
 
     const auto userOpt = repo_->findUserByEmail(normalizedEmail);
@@ -254,10 +349,10 @@ AuthResult AuthService::resetPassword(const std::string& rawToken,
                                       const std::string& newPassword) {
     std::string err;
     if (!validators::AuthValidator::isValidToken(rawToken, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::ValidationError, err);
     }
     if (!validators::AuthValidator::isValidPassword(newPassword, err)) {
-        return {false, AuthErrorCode::ValidationError, err, std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::ValidationError, err);
     }
 
     const std::string tokenHash = utils::Crypto::sha256Hex(rawToken);
@@ -272,32 +367,49 @@ AuthResult AuthService::resetPassword(const std::string& rawToken,
             return res;
         }
         case repositories::PasswordResetStatus::Expired:
-            return {false, AuthErrorCode::InvalidOrExpiredToken,
-                    "Password reset token has expired", std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::InvalidOrExpiredToken,
+                             "Password reset token has expired");
         case repositories::PasswordResetStatus::InvalidOrUsed:
-            return {false, AuthErrorCode::InvalidOrExpiredToken,
-                    "Password reset token is invalid or has already been used",
-                    std::nullopt, {}, "", "", 0};
+            return makeError(AuthErrorCode::InvalidOrExpiredToken,
+                             "Password reset token is invalid or has already been used");
     }
-    return {false, AuthErrorCode::InternalError, "Password reset failed",
-            std::nullopt, {}, "", "", 0};
+    return makeError(AuthErrorCode::InternalError, "Password reset failed");
 }
 
 AuthResult AuthService::getCurrentUser(std::uint64_t userId) {
     const auto userOpt = repo_->findUserById(userId);
     if (!userOpt.has_value()) {
-        return {false, AuthErrorCode::Unauthorized, "User not found",
-                std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::Unauthorized, "User not found");
     }
     if (userOpt->status == models::UserStatus::Suspended) {
-        return {false, AuthErrorCode::AccountSuspended, "This account has been suspended",
-                std::nullopt, {}, "", "", 0};
+        return makeError(AuthErrorCode::AccountSuspended, "This account has been suspended");
     }
 
     AuthResult result;
     result.ok = true;
     result.user = *userOpt;
     result.memberships = repo_->listUserMemberships(userId);
+    return result;
+}
+
+AuthResult AuthService::listMyRestaurants(std::uint64_t userId) {
+    const auto userOpt = repo_->findUserById(userId);
+    if (!userOpt.has_value()) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::Unauthorized;
+        r.message = "User not found";
+        return r;
+    }
+    if (userOpt->status == models::UserStatus::Suspended) {
+        AuthResult r;
+        r.errorCode = AuthErrorCode::AccountSuspended;
+        r.message = "This account has been suspended";
+        return r;
+    }
+
+    AuthResult result;
+    result.ok = true;
+    result.restaurants = repo_->listUserRestaurants(userId);
     return result;
 }
 

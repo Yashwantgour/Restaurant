@@ -1,5 +1,6 @@
 #pragma once
 
+#include "models/Restaurant.h"
 #include "models/User.h"
 #include "repositories/Database.h"
 
@@ -19,6 +20,35 @@ enum class CreateUserResultStatus {
 struct CreateUserResult {
     CreateUserResultStatus status{CreateUserResultStatus::Created};
     std::uint64_t userId{0};
+};
+
+enum class ProvisionOwnerStatus {
+    Provisioned,
+    DuplicateEmail,
+    DuplicateSlug,
+    PlanUnavailable
+};
+
+struct ProvisionOwnerInput {
+    std::string ownerName;
+    std::string normalizedEmail;
+    std::optional<std::string> phone;
+    std::string passwordHash;
+    std::string verificationTokenHash;
+    std::uint32_t verificationTtlMinutes{24 * 60};
+    std::string restaurantName;
+    std::string restaurantSlug;
+    bool explicitSlug{false};
+    std::string restaurantType{"GENERAL"};
+    std::string timezone{"UTC"};
+    std::string currency{"INR"};
+};
+
+struct ProvisionOwnerResult {
+    ProvisionOwnerStatus status{ProvisionOwnerStatus::Provisioned};
+    std::uint64_t userId{0};
+    models::RestaurantSummary restaurant;
+    models::ProvisionedMembership membership;
 };
 
 enum class VerifyEmailStatus {
@@ -61,11 +91,14 @@ public:
         const std::string& verificationTokenHash,
         std::uint32_t verificationTtlMinutes) = 0;
 
+    virtual ProvisionOwnerResult provisionOwnerTenant(const ProvisionOwnerInput& input) = 0;
+
     virtual VerifyEmailStatus verifyEmailWithToken(const std::string& tokenHash) = 0;
 
     virtual std::optional<models::User> findUserByEmail(const std::string& normalizedEmail) = 0;
     virtual std::optional<models::User> findUserById(std::uint64_t userId) = 0;
     virtual std::vector<models::UserMembershipSummary> listUserMemberships(std::uint64_t userId) = 0;
+    virtual std::vector<models::RestaurantSummary> listUserRestaurants(std::uint64_t userId) = 0;
 
     virtual void storeRefreshToken(std::uint64_t userId,
                                    const std::string& tokenHash,
@@ -100,11 +133,14 @@ public:
         const std::string& verificationTokenHash,
         std::uint32_t verificationTtlMinutes) override;
 
+    ProvisionOwnerResult provisionOwnerTenant(const ProvisionOwnerInput& input) override;
+
     VerifyEmailStatus verifyEmailWithToken(const std::string& tokenHash) override;
 
     std::optional<models::User> findUserByEmail(const std::string& normalizedEmail) override;
     std::optional<models::User> findUserById(std::uint64_t userId) override;
     std::vector<models::UserMembershipSummary> listUserMemberships(std::uint64_t userId) override;
+    std::vector<models::RestaurantSummary> listUserRestaurants(std::uint64_t userId) override;
 
     void storeRefreshToken(std::uint64_t userId,
                            const std::string& tokenHash,

@@ -57,6 +57,12 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 5: Atomic Owner & Free-Plan Tenant Provisioning
+- Decision: Upgraded `POST /api/v1/auth/register` to provision `users`, `restaurants`, `restaurant_members` (`OWNER`), `subscriptions` (`FREE`), `email_verification_tokens`, and `audit_logs` inside one ACID MySQL transaction, and exposed `GET /api/v1/restaurants` for workspace lookup.
+- Reason: Guarantees zero partial tenant records on any failure while automatically disambiguating default restaurant slugs and rejecting explicit duplicate slugs/emails safely.
+- Affected files: `include/models/Restaurant.h`, `include/validators/AuthValidator.h`, `src/validators/AuthValidator.cpp`, `include/repositories/AuthRepository.h`, `src/repositories/AuthRepository.cpp`, `include/services/AuthService.h`, `src/services/AuthService.cpp`, `include/controllers/AuthController.h`, `src/controllers/AuthController.cpp`, `tests/unit/test_auth.cpp`.
+- Migration / compatibility notes: Requires `FREE` plan seeded in `plans` (provided by migration `005_seed_baseline.sql`).
+
 ## 2026-12-18 — Task 4: Authentication, Argon2id, JWT & Refresh Token Rotation
 - Decision: Implemented Argon2id password hashing (`libargon2`), OpenSSL HS256 JWT access tokens (`JwtService`), SHA-256 hashed verification/reset/refresh tokens, atomic refresh-token rotation with replay-reuse revocation, and thread-safe sliding-window rate limiting on `/api/v1/auth/*`.
 - Reason: Meets security requirements (`docs/SECURITY.md`) without exposing plaintext tokens/passwords in DB or logs, while keeping dependencies minimal (OpenSSL + libargon2).

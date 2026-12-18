@@ -11,8 +11,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ### Phase 2 — Authentication & Tenant Security
 - [x] **Task 4: Registration, Email Verification & Login** *(COMPLETED 2026-12-18)* — Argon2id (`libargon2`) password hashing, OpenSSL CSPRNG + SHA-256 hashed verification/reset/refresh tokens, HS256 JWT access tokens, refresh token rotation with replay revocation, per-IP sliding-window rate limiter, `/api/v1/auth/*` endpoints, 15/15 unit tests, and live MySQL 8 E2E suite.
-- [ ] **Task 5: Automatic Tenant Provisioning** *(NEXT — Depends on: Task 4)* — Atomic single-transaction owner signup creating user, restaurant, Owner membership, Free subscription, and verification token.
-- [ ] **Task 6: Tenant Isolation Middleware** *(Depends on: Task 5)* — Trusted `TenantContext` resolution from JWT + active membership, repository tenant-scoping, cross-tenant isolation tests.
+- [x] **Task 5: Automatic Tenant Provisioning** *(COMPLETED 2026-12-18)* — Atomic single-transaction owner signup creating `users`, `restaurants` (with unique slug auto-disambiguation), `restaurant_members` (`OWNER`), `subscriptions` (`FREE`), `email_verification_tokens`, and `audit_logs`; workspace lookup via `GET /api/v1/restaurants`; rollback-on-failure unit & live MySQL E2E verified (19/19 unit tests).
+- [ ] **Task 6: Tenant Isolation Middleware** *(NEXT — Depends on: Task 5)* — Trusted `TenantContext` resolution from JWT + active membership, repository tenant-scoping, cross-tenant isolation tests.
 - [ ] **Task 7: Roles & Permissions (RBAC)** *(Depends on: Task 6)* — Role/permission middleware for Super Admin, Owner, Manager, Waiter, Chef, Cashier, Inventory Manager, and Customer scopes.
 
 ### Phase 3 — Restaurant Management
@@ -44,8 +44,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 4 — Registration, Email Verification & Login (2026-12-18)
-  - Build: Warning-free C++20 Docker build with `libargon2-dev` and `OpenSSL::Crypto`.
-  - Unit Tests: `ctest` passed **15 / 15** tests (8 foundation + 7 auth crypto/Argon2id/JWT/rate-limiter/validator/service tests).
-  - Live E2E Tests: Verified `register` (`201`, `$argon2id$` stored), duplicate `register` (`409`), unverified `login` (`403`), `verify-email` (`200`), `login` (`200`), `/auth/me` (`200`/`401`), `refresh` rotation + replay revocation (`401`), `forgot-password` + `reset-password` (`200`), and `logout` (`200`) against MySQL 8.
-- **Next Task:** Task 5 — Automatic Tenant Provisioning (awaiting user approval)
+- **Last Completed Task:** Task 5 — Automatic Tenant Provisioning (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`).
+  - Unit Tests: `ctest` passed **19 / 19** tests (`0.39 sec`), including atomic provisioning, simulated mid-transaction rollback, duplicate email retry, and explicit duplicate slug rollback.
+  - Live E2E Tests: Verified `POST /api/v1/auth/register` (`201`, provisions user + restaurant + `OWNER` + `FREE` subscription + audit log), duplicate retry (`409`), explicit duplicate slug (`409` with `users` row rolled back to `0` in MySQL), auto-disambiguated duplicate restaurant name (`201`), `/api/v1/auth/me` (`200`), and `GET /api/v1/restaurants` (`200`/`401`).
+- **Next Task:** Task 6 — Tenant Isolation Middleware (awaiting user approval)

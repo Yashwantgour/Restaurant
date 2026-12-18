@@ -1,5 +1,7 @@
 #include "repositories/AuthRepository.h"
 
+#include "utils/Crypto.h"
+
 #include <drogon/orm/Exception.h>
 
 #include <algorithm>
@@ -96,6 +98,135 @@ CreateUserResult MySqlAuthRepository::createUserWithVerificationToken(
         if (isDuplicateKeyException(ex)) {
             CreateUserResult out;
             out.status = CreateUserResultStatus::DuplicateEmail;
+            return out;
+        }
+        throw;
+    } catch (...) {
+        tx->rollback();
+        throw;
+    }
+}
+
+ProvisionOwnerResult MySqlAuthRepository::provisionOwnerTenant(
+    const ProvisionOwnerInput& input) {
+    auto tx = db()->newTransaction();
+    try {
+        const auto planRows = tx->execSqlSync(
+            "SELECT plan_id, plan_code, plan_name, max_employees, max_tables, max_menu_items "
+            "FROM plans WHERE plan_code = 'FREE' AND is_active = 1 LIMIT 1");
+        if (planRows.empty()) {
+            tx->rollback();
+            ProvisionOwnerResult out;
+            out.status = ProvisionOwnerStatus::PlanUnavailable;
+            return out;
+        }
+
+        const auto& planRow = planRows[0];
+        const auto freePlanId = planRow["plan_id"].as<std::uint64_t>();
+        const auto planCode = planRow["plan_code"].as<std::string>();
+        const auto planName = planRow["plan_name"].as<std::string>();
+        const auto maxEmployees = planRow["max_employees"].as<std::uint32_t>();
+        const auto maxTables = planRow["max_tables"].as<std::uint32_t>();
+        const auto maxMenuItems = planRow["max_menu_items"].as<std::uint32_t>();
+
+        // 1. Insert owner user
+        drogon::orm::Result userRes(nullptr);
+        if (input.phone.has_value() && !input.phone->empty()) {
+            userRes = tx->execSqlSync(
+                "INSERT INTO users (name, email, phone, password_hash, status) "
+                "VALUES (?, ?, ?, ?, 'PENDING_VERIFICATION')",
+                input.ownerName, input.normalizedEmail, *input.phone, input.passwordHash);
+        } else {
+            userRes = tx->execSqlSync(
+                "INSERT INTO users (name, email, phone, password_hash, status) "
+                "VALUES (?, ?, NULL, ?, 'PENDING_VERIFICATION')",
+                input.ownerName, input.normalizedEmail, input.passwordHash);
+        }
+        const std::uint64_t userId = userRes.insertId();
+
+        // 2. Resolve unique slug (auto-disambiguate when caller did not specify explicit slug)
+        std::string finalSlug = input.restaurantSlug;
+        if (!input.explicitSlug) {
+            const auto existingSlug = tx->execSqlSync(
+                "SELECT 1 FROM restaurants WHERE slug = ? LIMIT 1", finalSlug);
+            if (!existingSlug.empty()) {
+                const std::string suffix = "-" + utils::Crypto::generateRandomTokenHex(3);
+                if (finalSlug.size() + suffix.size() > 120) {
+                    finalSlug.resize(120 - suffix.size());
+                }
+                finalSlug += suffix;
+            }
+        }
+
+        // 3. Insert restaurant workspace
+        const auto restRes = tx->execSqlSync(
+            "INSERT INTO restaurants (restaurant_name, slug, restaurant_type, email, timezone, currency, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')",
+            input.restaurantName, finalSlug, input.restaurantType, input.normalizedEmail,
+            input.timezone, input.currency);
+        const std::uint64_t restaurantId = restRes.insertId();
+
+        // 4. Assign OWNER membership
+        const auto memberRes = tx->execSqlSync(
+            "INSERT INTO restaurant_members (restaurant_id, user_id, role, status) "
+            "VALUES (?, ?, 'OWNER', 'ACTIVE')",
+            restaurantId, userId);
+        const std::uint64_t memberId = memberRes.insertId();
+
+        // 5. Assign FREE subscription plan
+        tx->execSqlSync(
+            "INSERT INTO subscriptions (restaurant_id, plan_id, status, start_date) "
+            "VALUES (?, ?, 'ACTIVE', UTC_TIMESTAMP(3))",
+            restaurantId, freePlanId);
+
+        // 6. Store hashed email verification token
+        tx->execSqlSync(
+            "INSERT INTO email_verification_tokens (user_id, token_hash, expires_at) "
+            "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? MINUTE))",
+            userId, input.verificationTokenHash,
+            static_cast<std::int64_t>(input.verificationTtlMinutes));
+
+        // 7. Record provisioning audit log
+        tx->execSqlSync(
+            "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
+            "VALUES (?, ?, 'TENANT_PROVISIONED', 'restaurant', ?, JSON_OBJECT('planCode', ?))",
+            restaurantId, userId, std::to_string(restaurantId), planCode);
+
+        ProvisionOwnerResult out;
+        out.status = ProvisionOwnerStatus::Provisioned;
+        out.userId = userId;
+        out.restaurant.restaurantId = restaurantId;
+        out.restaurant.restaurantName = input.restaurantName;
+        out.restaurant.slug = finalSlug;
+        out.restaurant.restaurantType = input.restaurantType;
+        out.restaurant.timezone = input.timezone;
+        out.restaurant.currency = input.currency;
+        out.restaurant.status = "ACTIVE";
+        out.restaurant.role = "OWNER";
+        out.restaurant.membershipStatus = "ACTIVE";
+        out.restaurant.planCode = planCode;
+        out.restaurant.planName = planName;
+        out.restaurant.subscriptionStatus = "ACTIVE";
+        out.restaurant.maxEmployees = maxEmployees;
+        out.restaurant.maxTables = maxTables;
+        out.restaurant.maxMenuItems = maxMenuItems;
+
+        out.membership.memberId = memberId;
+        out.membership.restaurantId = restaurantId;
+        out.membership.userId = userId;
+        out.membership.role = "OWNER";
+        out.membership.status = "ACTIVE";
+        return out;
+    } catch (const drogon::orm::DrogonDbException& ex) {
+        tx->rollback();
+        if (isDuplicateKeyException(ex)) {
+            const std::string msg = ex.base().what();
+            ProvisionOwnerResult out;
+            if (msg.find("uq_restaurants_slug") != std::string::npos) {
+                out.status = ProvisionOwnerStatus::DuplicateSlug;
+            } else {
+                out.status = ProvisionOwnerStatus::DuplicateEmail;
+            }
             return out;
         }
         throw;
@@ -204,6 +335,49 @@ std::vector<models::UserMembershipSummary> MySqlAuthRepository::listUserMembersh
         item.restaurantSlug = row["slug"].as<std::string>();
         item.role = row["role"].as<std::string>();
         item.status = row["status"].as<std::string>();
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
+std::vector<models::RestaurantSummary> MySqlAuthRepository::listUserRestaurants(
+    std::uint64_t userId) {
+    const auto rows = db()->execSqlSync(
+        "SELECT r.restaurant_id, r.restaurant_name, r.slug, r.restaurant_type, r.timezone, "
+        "r.currency, r.status, rm.role, rm.status AS membership_status, "
+        "COALESCE(p.plan_code, 'FREE') AS plan_code, "
+        "COALESCE(p.plan_name, 'Free') AS plan_name, "
+        "COALESCE(s.status, 'ACTIVE') AS subscription_status, "
+        "COALESCE(p.max_employees, 5) AS max_employees, "
+        "COALESCE(p.max_tables, 10) AS max_tables, "
+        "COALESCE(p.max_menu_items, 50) AS max_menu_items "
+        "FROM restaurant_members rm "
+        "INNER JOIN restaurants r ON r.restaurant_id = rm.restaurant_id "
+        "LEFT JOIN subscriptions s ON s.restaurant_id = r.restaurant_id AND s.is_current = 1 "
+        "LEFT JOIN plans p ON p.plan_id = s.plan_id "
+        "WHERE rm.user_id = ? AND rm.status = 'ACTIVE' "
+        "ORDER BY rm.created_at ASC",
+        userId);
+
+    std::vector<models::RestaurantSummary> out;
+    out.reserve(rows.size());
+    for (const auto& row : rows) {
+        models::RestaurantSummary item;
+        item.restaurantId = row["restaurant_id"].as<std::uint64_t>();
+        item.restaurantName = row["restaurant_name"].as<std::string>();
+        item.slug = row["slug"].as<std::string>();
+        item.restaurantType = row["restaurant_type"].as<std::string>();
+        item.timezone = row["timezone"].as<std::string>();
+        item.currency = row["currency"].as<std::string>();
+        item.status = row["status"].as<std::string>();
+        item.role = row["role"].as<std::string>();
+        item.membershipStatus = row["membership_status"].as<std::string>();
+        item.planCode = row["plan_code"].as<std::string>();
+        item.planName = row["plan_name"].as<std::string>();
+        item.subscriptionStatus = row["subscription_status"].as<std::string>();
+        item.maxEmployees = row["max_employees"].as<std::uint32_t>();
+        item.maxTables = row["max_tables"].as<std::uint32_t>();
+        item.maxMenuItems = row["max_menu_items"].as<std::uint32_t>();
         out.push_back(std::move(item));
     }
     return out;

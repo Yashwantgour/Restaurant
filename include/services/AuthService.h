@@ -1,5 +1,6 @@
 #pragma once
 
+#include "models/Restaurant.h"
 #include "models/User.h"
 #include "repositories/AuthRepository.h"
 #include "services/EmailSender.h"
@@ -18,6 +19,7 @@ enum class AuthErrorCode {
     None,
     ValidationError,
     DuplicateEmail,
+    DuplicateSlug,
     InvalidCredentials,
     EmailNotVerified,
     AccountSuspended,
@@ -27,13 +29,28 @@ enum class AuthErrorCode {
     InternalError
 };
 
+struct RegisterOwnerRequest {
+    std::string name;
+    std::string email;
+    std::string password;
+    std::optional<std::string> phone;
+    std::optional<std::string> restaurantName;
+    std::optional<std::string> restaurantSlug;
+    std::string restaurantType{"GENERAL"};
+    std::string timezone{"UTC"};
+    std::string currency{"INR"};
+};
+
 struct AuthResult {
     bool ok{false};
     AuthErrorCode errorCode{AuthErrorCode::None};
     std::string message;
 
     std::optional<models::User> user;
+    std::optional<models::RestaurantSummary> restaurant;
+    std::optional<models::ProvisionedMembership> membership;
     std::vector<models::UserMembershipSummary> memberships;
+    std::vector<models::RestaurantSummary> restaurants;
     std::string accessToken;
     std::string refreshToken;
     std::uint32_t expiresInSeconds{0};
@@ -51,6 +68,8 @@ public:
                 std::shared_ptr<IEmailSender> emailSender,
                 std::string frontendBaseUrl,
                 std::uint32_t refreshTokenTtlDays = 30);
+
+    AuthResult registerOwner(const RegisterOwnerRequest& request);
 
     AuthResult registerUser(const std::string& name,
                             const std::string& email,
@@ -70,6 +89,8 @@ public:
     AuthResult resetPassword(const std::string& rawToken, const std::string& newPassword);
 
     AuthResult getCurrentUser(std::uint64_t userId);
+
+    AuthResult listMyRestaurants(std::uint64_t userId);
 
 private:
     std::shared_ptr<repositories::IAuthRepository> repo_;

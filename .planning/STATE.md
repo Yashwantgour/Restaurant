@@ -5,16 +5,16 @@
 See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 **Core value:** Strict multi-tenant isolation, atomic owner onboarding with Free-plan provisioning, and reliable end-to-end restaurant operations in C++20 + Drogon + MySQL 8.
-**Current focus:** Phase 2 — Automatic Tenant Provisioning (Phase 1 Authentication complete)
+**Current focus:** Phase 3 — Tenant Security & RBAC (Phase 2 Automatic Tenant Provisioning complete)
 
 ## Current Position
 
-Phase: 2 of 11 (Automatic Tenant Provisioning — Task 5 next; Tasks 1–4 complete)
-Plan: Task 4 verified; ready for Task 5 (Automatic Tenant Provisioning)
-Status: Waiting for approval before Task 5
-Last activity: 2026-12-18 — Completed Task 4 (Argon2id, HS256 JWT, refresh rotation + reuse detection, rate limiter, 15/15 unit tests + live E2E)
+Phase: 3 of 11 (Tenant Security & RBAC — Task 6 next; Tasks 1–5 complete)
+Plan: Task 5 verified; ready for Task 6 (Tenant Isolation Middleware)
+Status: Waiting for approval before Task 6
+Last activity: 2026-12-18 — Completed Task 5 (Atomic owner + restaurant + OWNER + FREE plan provisioning, rollback E2E, 19/19 unit tests)
 
-Progress: [██░░░░░░░░] 17%
+Progress: [███░░░░░░░] 21%
 
 ## Performance Metrics
 

@@ -33,6 +33,8 @@ drogon::HttpResponsePtr mapAuthError(const services::AuthResult& result) {
             return jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", result.message);
         case AuthErrorCode::DuplicateEmail:
             return jsonError(drogon::k409Conflict, "EMAIL_EXISTS", result.message);
+        case AuthErrorCode::DuplicateSlug:
+            return jsonError(drogon::k409Conflict, "SLUG_EXISTS", result.message);
         case AuthErrorCode::InvalidCredentials:
             return jsonError(drogon::k401Unauthorized, "INVALID_CREDENTIALS", result.message);
         case AuthErrorCode::EmailNotVerified:
@@ -82,6 +84,26 @@ Json::Value membershipsToJson(const std::vector<models::UserMembershipSummary>& 
         arr.append(std::move(item));
     }
     return arr;
+}
+
+Json::Value restaurantToJson(const models::RestaurantSummary& r) {
+    Json::Value j;
+    j["restaurantId"] = static_cast<Json::UInt64>(r.restaurantId);
+    j["restaurantName"] = r.restaurantName;
+    j["slug"] = r.slug;
+    j["restaurantType"] = r.restaurantType;
+    j["timezone"] = r.timezone;
+    j["currency"] = r.currency;
+    j["status"] = r.status;
+    j["role"] = r.role;
+    j["membershipStatus"] = r.membershipStatus;
+    j["plan"]["code"] = r.planCode;
+    j["plan"]["name"] = r.planName;
+    j["plan"]["subscriptionStatus"] = r.subscriptionStatus;
+    j["plan"]["maxEmployees"] = static_cast<Json::UInt>(r.maxEmployees);
+    j["plan"]["maxTables"] = static_cast<Json::UInt>(r.maxTables);
+    j["plan"]["maxMenuItems"] = static_cast<Json::UInt>(r.maxMenuItems);
+    return j;
 }
 
 bool checkRateLimit(const drogon::HttpRequestPtr& req,
@@ -139,16 +161,35 @@ void AuthController::registerUser(
         return;
     }
 
-    const std::string name = (*json).get("name", "").asString();
-    const std::string email = (*json).get("email", "").asString();
-    const std::string password = (*json).get("password", "").asString();
-    std::optional<std::string> phone;
+    services::RegisterOwnerRequest regReq;
+    regReq.name = (*json).get("name", "").asString();
+    regReq.email = (*json).get("email", "").asString();
+    regReq.password = (*json).get("password", "").asString();
     if (json->isMember("phone") && (*json)["phone"].isString()) {
-        phone = (*json)["phone"].asString();
+        regReq.phone = (*json)["phone"].asString();
+    }
+    if (json->isMember("restaurantName") && (*json)["restaurantName"].isString()) {
+        regReq.restaurantName = (*json)["restaurantName"].asString();
+    } else if (json->isMember("restaurant_name") && (*json)["restaurant_name"].isString()) {
+        regReq.restaurantName = (*json)["restaurant_name"].asString();
+    }
+    if (json->isMember("restaurantSlug") && (*json)["restaurantSlug"].isString()) {
+        regReq.restaurantSlug = (*json)["restaurantSlug"].asString();
+    } else if (json->isMember("restaurant_slug") && (*json)["restaurant_slug"].isString()) {
+        regReq.restaurantSlug = (*json)["restaurant_slug"].asString();
+    }
+    if (json->isMember("restaurantType") && (*json)["restaurantType"].isString()) {
+        regReq.restaurantType = (*json)["restaurantType"].asString();
+    }
+    if (json->isMember("timezone") && (*json)["timezone"].isString()) {
+        regReq.timezone = (*json)["timezone"].asString();
+    }
+    if (json->isMember("currency") && (*json)["currency"].isString()) {
+        regReq.currency = (*json)["currency"].asString();
     }
 
     try {
-        const auto res = authService_->registerUser(name, email, password, phone);
+        const auto res = authService_->registerOwner(regReq);
         if (!res.ok) {
             callback(mapAuthError(res));
             return;
@@ -156,6 +197,17 @@ void AuthController::registerUser(
         Json::Value body;
         body["message"] = res.message;
         body["user"] = userToJson(*res.user);
+        if (res.restaurant.has_value()) {
+            body["restaurant"] = restaurantToJson(*res.restaurant);
+        }
+        if (res.membership.has_value()) {
+            Json::Value m;
+            m["memberId"] = static_cast<Json::UInt64>(res.membership->memberId);
+            m["restaurantId"] = static_cast<Json::UInt64>(res.membership->restaurantId);
+            m["role"] = res.membership->role;
+            m["status"] = res.membership->status;
+            body["membership"] = std::move(m);
+        }
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k201Created);
         callback(resp);
@@ -447,6 +499,52 @@ void AuthController::me(
                                         std::string("me error: ") + ex.what());
         callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
                            "Failed to fetch user profile"));
+    }
+}
+
+void AuthController::listRestaurants(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!authService_ || !jwtService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVICE_UNAVAILABLE",
+                           "Auth service is not configured"));
+        return;
+    }
+
+    const auto bearer = extractBearerToken(req);
+    if (!bearer.has_value()) {
+        callback(jsonError(drogon::k401Unauthorized, "UNAUTHORIZED",
+                           "Missing or malformed Authorization Bearer token"));
+        return;
+    }
+
+    const auto claims = jwtService_->verifyAccessToken(*bearer);
+    if (!claims.has_value()) {
+        callback(jsonError(drogon::k401Unauthorized, "INVALID_TOKEN",
+                           "Access token is invalid or expired"));
+        return;
+    }
+
+    try {
+        const auto res = authService_->listMyRestaurants(claims->userId);
+        if (!res.ok) {
+            callback(mapAuthError(res));
+            return;
+        }
+        Json::Value arr(Json::arrayValue);
+        for (const auto& r : res.restaurants) {
+            arr.append(restaurantToJson(r));
+        }
+        Json::Value body;
+        body["restaurants"] = std::move(arr);
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
+        resp->setStatusCode(drogon::k200OK);
+        callback(resp);
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("AuthController",
+                                        std::string("listRestaurants error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Failed to fetch restaurants"));
     }
 }
 
