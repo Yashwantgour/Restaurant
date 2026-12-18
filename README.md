@@ -4,7 +4,9 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
 
 ## Current Status
 
-- **Completed / In Progress:** Task 1 — Project Foundation (`C++20`, `CMake`, `Drogon`, `AppConfig`, `Logger`, `GET /api/v1/health`, `GoogleTest`, `Docker`)
+- **Completed:**
+  - Task 1 — Project Foundation (`C++20`, `CMake`, `Drogon`, `AppConfig`, `Logger`, `GET /api/v1/health`, `GoogleTest`, `Docker`)
+  - Task 2 — Database Design & Migrations (`MySQL 8.0 InnoDB`, `migrations/001–005`, 39 tables, composite tenant FKs, `FREE`/`PRO` & RBAC seeds)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -23,6 +25,9 @@ Restaurant/
 │   ├── config/            # AppConfig
 │   ├── controllers/       # HealthController
 │   └── utils/             # Thread-safe Logger
+├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)
+├── scripts/
+│   └── migrate.sh         # Idempotent SQL migration runner
 ├── src/
 │   ├── config/
 │   ├── controllers/

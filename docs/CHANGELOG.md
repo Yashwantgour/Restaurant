@@ -57,6 +57,12 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 2: MySQL 8 InnoDB Schema Migrations & Baseline Seed
+- Decision: Organized schema into 5 idempotent versioned migrations (`001`–`005`) enforcing composite `(restaurant_id, entity_id)` foreign keys, `DECIMAL` monetary/stock precision, `CHECK (current_quantity >= 0)`, UTC timestamps, and `mysql:8.0` Compose service on host port `3307` (`3306` internal).
+- Reason: Database-level composite FKs prevent cross-tenant references even under application bugs, and host port `3307` avoids conflicts with local MySQL services on `3306`.
+- Affected files: `migrations/001_identity_tenants_plans.sql` through `005_seed_baseline.sql`, `scripts/migrate.sh`, `docker-compose.yml`, `.env.example`, `README.md`, `TASK_STATUS.md`.
+- Migration / compatibility notes: Fresh containers auto-apply `migrations/` via `/docker-entrypoint-initdb.d`; existing DBs can run `scripts/migrate.sh`.
+
 ## 2026-12-18 — Task 1: Project Foundation & Dockerized C++20/Drogon Runtime
 - Decision: Implemented the C++20/Drogon/CMake backend foundation (`AppConfig`, thread-safe `Logger`, `HealthController`, centralized 404/exception handling) with a multi-stage Docker build on `drogonframework/drogon:latest` and GoogleTest unit testing.
 - Reason: Native Windows hosts lack CMake/Drogon/MySQL dev headers; Docker provides a reproducible Linux C++20 + Drogon + MySQL 8 development and verification runtime.

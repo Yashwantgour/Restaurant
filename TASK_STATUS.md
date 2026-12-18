@@ -6,8 +6,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ### Phase 1 — Foundation
 - [x] **Task 1: Project Foundation** *(COMPLETED 2026-12-18)* — C++20, CMake, Drogon integration, initial folder structure, configuration handling, `.env.example`, `GET /api/v1/health`, logging, Docker build & run guide.
-- [ ] **Task 2: Database Design & Migrations** *(NEXT — Depends on: Task 1)* — MySQL 8 InnoDB schema migrations covering auth, tenants, RBAC, subscriptions, menu, tables, orders, kitchen, billing, inventory, and audit logs.
-- [ ] **Task 3: Database Connection & Health Readiness** *(Depends on: Task 2)* — Drogon MySQL client integration, connection pool config, transaction/repository base helpers, DB readiness check in `/api/v1/health`.
+- [x] **Task 2: Database Design & Migrations** *(COMPLETED 2026-12-18)* — MySQL 8 InnoDB schema migrations (`001`–`005`, 39 tables) with composite `(restaurant_id, id)` tenant foreign keys, `DECIMAL` monetary/stock types, UTC timestamps, `FREE`/`PRO` plan + RBAC permission seeds, and MySQL 8 Docker Compose service.
+- [ ] **Task 3: Database Connection & Health Readiness** *(NEXT — Depends on: Task 2)* — Drogon MySQL client integration, connection pool config, transaction/repository base helpers, DB readiness check in `/api/v1/health`.
 
 ### Phase 2 — Authentication & Tenant Security
 - [ ] **Task 4: Registration, Email Verification & Login** *(Depends on: Task 3)* — Argon2id hashing, validation, rate limiting, email verification tokens, JWT access + rotating refresh tokens, logout, password reset.
@@ -44,8 +44,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 1 — Project Foundation (2026-12-18)
-  - Build: Docker multi-stage build (`drogonframework/drogon:latest`, `g++ 11.4.0`, `-std=c++20`, CMake + Ninja) succeeded with 0 warnings/errors.
-  - Tests: `ctest --test-dir build --output-on-failure` passed 5/5 GoogleTest unit tests.
-  - Runtime: `GET http://127.0.0.1:8080/api/v1/health` returned `200 OK` JSON `{"environment":"development","service":"restaurant-saas","status":"ok","version":"0.1.0"}`.
-- **Next Task:** Task 2 — Database Design & Migrations (awaiting user approval)
+- **Last Completed Task:** Task 2 — Database Design & Migrations (2026-12-18)
+  - Migrations: `001`–`005` created and verified on live `mysql:8.0` container (39 tables, `schema_migrations` tracked, idempotent re-run passed).
+  - Constraints verified: Composite cross-tenant FK rejection (`ERROR 1452`) and negative stock check constraint (`ERROR 3819`).
+  - Baseline seed verified: `FREE` & `PRO` plans and RBAC permissions for all 7 roles.
+- **Next Task:** Task 3 — Database Connection & Health Readiness (awaiting user approval)

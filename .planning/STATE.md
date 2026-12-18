@@ -9,10 +9,10 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 0 of 11 (Foundation — Task 1 complete; Tasks 2–3 remaining)
-Plan: Task 1 verified; ready for Task 2 (Database Design & Migrations)
-Status: Waiting for approval before Task 2
-Last activity: 2026-12-18 — Completed Task 1 (Project Foundation) with 5/5 GoogleTest unit tests and live /api/v1/health verification
+Phase: 0 of 11 (Foundation — Tasks 1 & 2 complete; Task 3 remaining)
+Plan: Task 2 verified; ready for Task 3 (Database Connection & Health Readiness)
+Status: Waiting for approval before Task 3
+Last activity: 2026-12-18 — Completed Task 2 (MySQL 8 InnoDB migrations 001–005, 39 tables, composite tenant FKs & seeds verified)
 
 Progress: [░░░░░░░░░░] 0%
 
