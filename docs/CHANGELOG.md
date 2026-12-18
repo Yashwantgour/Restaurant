@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 9: Employee Management & Staff Invitations
+
+- Added `EmployeeRecord` and `InviteEmployeeInput` models in `include/models/Employee.h`.
+- Added `IEmployeeRepository` / `MySqlEmployeeRepository` with row-level `SELECT ... FOR UPDATE` subscription `max_employees` enforcement, active member counting, invite token issuance/acceptance (`sha256` hashed tokens), role assignment/status updates, refresh-token revocation on suspension, last-active-`OWNER` and Manager-vs-Owner protection, soft removal (`REMOVED`), and structured `audit_logs` records (`EMPLOYEE_INVITED`, `EMPLOYEE_INVITE_ACCEPTED`, `EMPLOYEE_ROLE_UPDATED`, `EMPLOYEE_STATUS_UPDATED`, `EMPLOYEE_REMOVED`).
+- Added `EmployeeService`, `EmailSender::sendEmployeeInviteEmail`, and `EmployeeController` exposing `/api/v1/employees/invite`, `/api/v1/employees`, `/api/v1/employees/accept-invite`, `/api/v1/employees/{memberId}`, `/api/v1/employees/{memberId}/role`, and `/api/v1/employees/{memberId}/status` protected by `RbacGuard`.
+- Added `tests/unit/test_employee.cpp` and verified **27 / 27** `ctest` tests (`0.44s`) plus live MySQL 8 E2E checks (4 additions, FREE plan 6th-employee `403`, waiter denial `403`, cross-tenant isolation `404`, role promotion, suspension revoking access, soft delete, and MySQL `audit_logs`).
+
 ## 2026-12-18 — Task 8: Restaurant Profile & Settings Management
 - Decision: Added `RestaurantValidator`, `IRestaurantRepository`/`MySqlRestaurantRepository`, `RestaurantService`, and `PATCH /api/v1/restaurants/{current|id}` + `GET/PUT/PATCH /api/v1/restaurants/{current|id}/settings` guarded by `restaurant.settings.manage`.
 - Reason: Enables Restaurant Owners to configure business profile, tax rate (`DECIMAL(5,2)` string validation), currency, business hours JSON, and operational key-value settings safely with full audit logs.

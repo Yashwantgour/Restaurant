@@ -13,6 +13,7 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 6 — Tenant Isolation Middleware (`TenantContext`, `TenantMiddleware`, `TenantRepository`, `GET /api/v1/restaurants/current`, `GET /api/v1/restaurants/{id}`, cross-tenant tampering protection)
   - Task 7 — Roles & Permissions (RBAC) (`RbacGuard`, `PlatformAuthMiddleware` separating `SUPER_ADMIN`, `RbacController`, `/api/v1/rbac/*` & `/api/v1/platform/metrics`)
   - Task 8 — Restaurant Settings & Profile (`RestaurantValidator`, `RestaurantRepository`, `RestaurantService`, `PATCH /restaurants/{current|id}` & `GET/PUT/PATCH /settings`, audit logging)
+  - Task 9 — Employee Management (`EmployeeRepository`, `EmployeeService`, `EmployeeController`, staff invitations, role/status lifecycle, FREE plan employee limits, audit logging)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -31,9 +32,9 @@ Restaurant/
 │   ├── config/            # AppConfig
 │   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController
 │   ├── middleware/        # RateLimiter, TenantContext, TenantMiddleware, RbacGuard, PlatformAuthMiddleware
-│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem)
-│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository
-│   ├── services/          # AuthService, EmailSender, RestaurantService
+│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord)
+│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository
+│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService
 │   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
 │   └── validators/        # AuthValidator, RestaurantValidator
 ├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)

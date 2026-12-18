@@ -40,8 +40,17 @@ public:
         resets.push_back({recipientEmail, recipientName, resetUrl, rawToken});
     }
 
+    void sendEmployeeInviteEmail(const std::string& recipientEmail,
+                                 const std::string& recipientName,
+                                 const std::string& /*role*/,
+                                 const std::string& inviteUrl,
+                                 const std::string& rawToken) override {
+        invites.push_back({recipientEmail, recipientName, inviteUrl, rawToken});
+    }
+
     std::vector<SentEmail> verifications;
     std::vector<SentEmail> resets;
+    std::vector<SentEmail> invites;
 };
 
 class FakeAuthRepository final : public restaurant::repositories::IAuthRepository {

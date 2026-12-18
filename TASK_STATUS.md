@@ -17,8 +17,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ### Phase 3 — Restaurant Management
 - [x] **Task 8: Restaurant Settings & Profile** *(COMPLETED 2026-12-18)* — `RestaurantValidator`, tenant-scoped `IRestaurantRepository` / `MySqlRestaurantRepository`, `RestaurantService`, `PATCH /api/v1/restaurants/{current|id}` (name, slug, type, address, phone, email, logoUrl, timezone, currency, decimal taxRatePercent, businessHours JSON), `GET/PUT/PATCH /api/v1/restaurants/{current|id}/settings`, audit logging, 26/26 unit tests, and live MySQL 8 E2E checks.
-- [ ] **Task 9: Employee Management** *(NEXT — Depends on: Task 8)* — Staff invitations, registration, role assignment, activation/deactivation, removal, plan employee limits, audit logs.
-- [ ] **Task 10: Menu Management** *(Depends on: Task 8)* — Categories, items, dietary classification, availability, variants, and add-on groups.
+- [x] **Task 9: Employee Management** *(COMPLETED 2026-12-18)* — `EmployeeRecord` / `InviteEmployeeInput`, `IEmployeeRepository` / `MySqlEmployeeRepository` (transactional `FOR UPDATE` plan `max_employees` check, role escalation & last-active-OWNER protection, refresh-token revocation on suspension, soft removal, and `audit_logs`), `EmployeeService`, `EmailSender::sendEmployeeInviteEmail`, `EmployeeController` (`/api/v1/employees/invite`, `/employees`, `/employees/accept-invite`, `/employees/{memberId}`, `/role`, `/status`), 27/27 unit tests, and live MySQL 8 E2E checks.
+- [ ] **Task 10: Menu Management** *(NEXT — Depends on: Task 8)* — Categories, items, dietary classification, availability, variants, and add-on groups.
 - [ ] **Task 11: Tables & QR Codes** *(Depends on: Task 8)* — Dining tables, unguessable hashed QR tokens, rotation/revocation, dining sessions, plan table limits.
 
 ### Phase 4 — Operations
@@ -44,8 +44,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 8 — Restaurant Settings & Profile (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 32 build targets).
-  - Unit Tests: `ctest` passed **26 / 26** tests (`0.48 sec`), covering tax-rate decimal normalization, XSS logo URL blocking, slug uniqueness (`409`), RBAC denials (`403`), cross-tenant PATCH rejection (`403`), and `PATCH` merge vs `PUT` replace settings.
-  - Live E2E Tests: Verified `PATCH /restaurants/current` (`200`), duplicate slug (`409`), Manager blocked (`403`), cross-tenant `/restaurants/2` blocked (`403`), `PATCH`/`GET`/`PUT /settings` (`200`), and `audit_logs` rows in MySQL 8.
-- **Next Task:** Task 9 — Employee Management (awaiting user approval)
+- **Last Completed Task:** Task 9 — Employee Management (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 36 build targets, zero warnings in Task 9 files).
+  - Unit Tests: `ctest` passed **27 / 27** tests (`0.44 sec`), including `EmployeeTest.InviteManagePlanLimitsRoleProtectionAndTenantIsolation` covering staff creation/invite acceptance, FREE plan `max_employees` (`5`) enforcement, role escalation guards, suspension + refresh-token revocation, last-OWNER protection, soft removal, and cross-tenant isolation.
+  - Live E2E Tests: Verified adding 4 employees (`201`), FREE plan 6th-member rejection (`403`), waiter blocked from `GET /employees` (`403`), owner listing (`200`, `count=5`), cross-tenant `GET /employees/2` isolation (`404`), role update to `MANAGER` (`200`), suspension revoking access (`200` -> `403`), soft delete (`200`), and `audit_logs` counts in MySQL 8.
+- **Next Task:** Task 10 — Menu Management (awaiting user approval)

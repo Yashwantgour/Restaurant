@@ -1,5 +1,6 @@
 #include "config/AppConfig.h"
 #include "controllers/AuthController.h"
+#include "controllers/EmployeeController.h"
 #include "controllers/HealthController.h"
 #include "controllers/RbacController.h"
 #include "controllers/RestaurantController.h"
@@ -8,11 +9,13 @@
 #include "middleware/TenantMiddleware.h"
 #include "repositories/AuthRepository.h"
 #include "repositories/Database.h"
+#include "repositories/EmployeeRepository.h"
 #include "repositories/PlatformRoleRepository.h"
 #include "repositories/RestaurantRepository.h"
 #include "repositories/TenantRepository.h"
 #include "services/AuthService.h"
 #include "services/EmailSender.h"
+#include "services/EmployeeService.h"
 #include "services/RestaurantService.h"
 #include "utils/JwtService.h"
 #include "utils/Logger.h"
@@ -94,6 +97,14 @@ int main() {
         std::make_shared<restaurant::services::RestaurantService>(restaurantRepo);
     restaurant::controllers::RestaurantController::setDependencies(
         tenantMiddleware, restaurantService);
+
+    auto employeeRepo =
+        std::make_shared<restaurant::repositories::MySqlEmployeeRepository>(database);
+    auto employeeService =
+        std::make_shared<restaurant::services::EmployeeService>(
+            employeeRepo, passwordHasher, emailSender, cfg.frontendBaseUrl);
+    restaurant::controllers::EmployeeController::setDependencies(
+        tenantMiddleware, employeeService);
 
     auto platformRepo =
         std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(database);

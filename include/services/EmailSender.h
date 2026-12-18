@@ -21,6 +21,12 @@ public:
                                         const std::string& recipientName,
                                         const std::string& resetUrl,
                                         const std::string& rawToken) = 0;
+
+    virtual void sendEmployeeInviteEmail(const std::string& recipientEmail,
+                                         const std::string& recipientName,
+                                         const std::string& role,
+                                         const std::string& inviteUrl,
+                                         const std::string& rawToken) = 0;
 };
 
 /**
@@ -37,6 +43,12 @@ public:
                                 const std::string& recipientName,
                                 const std::string& resetUrl,
                                 const std::string& rawToken) override;
+
+    void sendEmployeeInviteEmail(const std::string& recipientEmail,
+                                 const std::string& recipientName,
+                                 const std::string& role,
+                                 const std::string& inviteUrl,
+                                 const std::string& rawToken) override;
 };
 
 }  // namespace restaurant::services

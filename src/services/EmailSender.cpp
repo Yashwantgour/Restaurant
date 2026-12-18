@@ -22,4 +22,14 @@ void LoggingEmailSender::sendPasswordResetEmail(const std::string& recipientEmai
         "Queued password reset message for recipient: " + recipientEmail);
 }
 
+void LoggingEmailSender::sendEmployeeInviteEmail(const std::string& recipientEmail,
+                                                   const std::string& /*recipientName*/,
+                                                   const std::string& role,
+                                                   const std::string& /*inviteUrl*/,
+                                                   const std::string& /*rawToken*/) {
+    utils::Logger::instance().info(
+        "EmailSender",
+        "Queued employee invitation (" + role + ") for recipient: " + recipientEmail);
+}
+
 }  // namespace restaurant::services
