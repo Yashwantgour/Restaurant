@@ -21,6 +21,8 @@ struct AppConfig {
     std::string dbName{"restaurant_saas"};
     std::string dbUser{"restaurant_app"};
     std::string dbPassword;
+    std::size_t dbPoolSize{10};
+    std::size_t dbTimeoutSeconds{5};
 
     std::string corsAllowedOrigins{"http://localhost:5173"};
 

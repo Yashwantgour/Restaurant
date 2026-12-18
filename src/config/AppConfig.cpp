@@ -126,6 +126,9 @@ AppConfig AppConfig::loadFromEnv(const std::string& envFilePath) {
     cfg.dbName = getEnvOrFile("DB_NAME", fileValues, cfg.dbName);
     cfg.dbUser = getEnvOrFile("DB_USER", fileValues, cfg.dbUser);
     cfg.dbPassword = getEnvOrFile("DB_PASSWORD", fileValues, "");
+    cfg.dbPoolSize = parsePositiveSize(getEnvOrFile("DB_POOL_SIZE", fileValues, "10"), "DB_POOL_SIZE");
+    cfg.dbTimeoutSeconds = parsePositiveSize(
+        getEnvOrFile("DB_TIMEOUT_SECONDS", fileValues, "5"), "DB_TIMEOUT_SECONDS");
     cfg.corsAllowedOrigins = getEnvOrFile("CORS_ALLOWED_ORIGINS", fileValues, cfg.corsAllowedOrigins);
 
     cfg.validate();
@@ -141,6 +144,21 @@ void AppConfig::validate() const {
     }
     if (appThreads == 0) {
         throw std::invalid_argument("APP_THREADS must be greater than 0");
+    }
+    if (dbHost.empty()) {
+        throw std::invalid_argument("DB_HOST must not be empty");
+    }
+    if (dbName.empty()) {
+        throw std::invalid_argument("DB_NAME must not be empty");
+    }
+    if (dbUser.empty()) {
+        throw std::invalid_argument("DB_USER must not be empty");
+    }
+    if (dbPoolSize == 0) {
+        throw std::invalid_argument("DB_POOL_SIZE must be greater than 0");
+    }
+    if (dbTimeoutSeconds == 0) {
+        throw std::invalid_argument("DB_TIMEOUT_SECONDS must be greater than 0");
     }
     if (logLevel != "debug" && logLevel != "info" && logLevel != "warn" && logLevel != "error") {
         throw std::invalid_argument("LOG_LEVEL must be one of: debug, info, warn, error");

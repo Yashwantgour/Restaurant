@@ -57,6 +57,12 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 3: Drogon MySQL Client Pool & Health Readiness
+- Decision: Configured Drogon's MySQL client pool via `drogon::orm::MysqlConfig` (`app.addDbClient`) and introduced `IDatabaseHealthProbe` / `DrogonDatabase` for non-blocking `SELECT 1` readiness checks and transactional repository entry points.
+- Reason: Decouples `HealthController` from live DB sockets in unit tests while making `GET /api/v1/health` reflect real MySQL pool availability (`200` vs `503`) without leaking internal DB errors.
+- Affected files: `include/repositories/Database.h`, `src/repositories/Database.cpp`, `include/controllers/HealthController.h`, `src/controllers/HealthController.cpp`, `include/config/AppConfig.h`, `src/config/AppConfig.cpp`, `src/main.cpp`, `CMakeLists.txt`, `.env.example`, `docker-compose.yml`, `tests/unit/test_foundation.cpp`.
+- Migration / compatibility notes: Requires `DB_POOL_SIZE` (default `10`) and `DB_TIMEOUT_SECONDS` (default `5`).
+
 ## 2026-12-18 — Task 2: MySQL 8 InnoDB Schema Migrations & Baseline Seed
 - Decision: Organized schema into 5 idempotent versioned migrations (`001`–`005`) enforcing composite `(restaurant_id, entity_id)` foreign keys, `DECIMAL` monetary/stock precision, `CHECK (current_quantity >= 0)`, UTC timestamps, and `mysql:8.0` Compose service on host port `3307` (`3306` internal).
 - Reason: Database-level composite FKs prevent cross-tenant references even under application bugs, and host port `3307` avoids conflicts with local MySQL services on `3306`.

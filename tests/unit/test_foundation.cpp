@@ -1,5 +1,6 @@
 #include "config/AppConfig.h"
 #include "controllers/HealthController.h"
+#include "repositories/Database.h"
 #include "utils/Logger.h"
 
 #include <gtest/gtest.h>
@@ -39,6 +40,8 @@ TEST(AppConfigTest, LoadsDefaultsWhenNoEnvOrFilePresent) {
     EXPECT_EQ(cfg.appHost, "0.0.0.0");
     EXPECT_EQ(cfg.appPort, 8080);
     EXPECT_EQ(cfg.appThreads, 4U);
+    EXPECT_EQ(cfg.dbPoolSize, 10U);
+    EXPECT_EQ(cfg.dbTimeoutSeconds, 5U);
     EXPECT_EQ(cfg.logLevel, "info");
 }
 
@@ -92,11 +95,76 @@ TEST(AppConfigTest, RejectsMalformedNumericEnvValues) {
 }
 
 TEST(HealthControllerTest, BuildsExpectedJsonPayload) {
-    const auto payload = restaurant::controllers::HealthController::buildHealthPayload("testing");
-    EXPECT_EQ(payload["status"].asString(), "ok");
-    EXPECT_EQ(payload["service"].asString(), "restaurant-saas");
-    EXPECT_EQ(payload["version"].asString(), "0.1.0");
-    EXPECT_EQ(payload["environment"].asString(), "testing");
+    const auto okPayload =
+        restaurant::controllers::HealthController::buildHealthPayload("testing", true);
+    EXPECT_EQ(okPayload["status"].asString(), "ok");
+    EXPECT_EQ(okPayload["service"].asString(), "restaurant-saas");
+    EXPECT_EQ(okPayload["version"].asString(), "0.1.0");
+    EXPECT_EQ(okPayload["environment"].asString(), "testing");
+    EXPECT_EQ(okPayload["database"].asString(), "connected");
+
+    const auto degradedPayload =
+        restaurant::controllers::HealthController::buildHealthPayload("testing", false);
+    EXPECT_EQ(degradedPayload["status"].asString(), "degraded");
+    EXPECT_EQ(degradedPayload["database"].asString(), "disconnected");
+}
+
+class FakeDatabaseProbe final : public restaurant::repositories::IDatabaseHealthProbe {
+public:
+    explicit FakeDatabaseProbe(bool result) : result_(result) {}
+    void pingAsync(std::function<void(bool)> callback) const override {
+        callback(result_);
+    }
+
+private:
+    bool result_;
+};
+
+TEST(HealthControllerTest, Responds200WhenDbConnectedAnd503WhenDisconnected) {
+    restaurant::controllers::HealthController controller;
+    restaurant::controllers::HealthController::setEnvironment("testing");
+
+    restaurant::controllers::HealthController::setDatabaseProbe(
+        std::make_shared<FakeDatabaseProbe>(true));
+    drogon::HttpResponsePtr okResp;
+    controller.health(drogon::HttpRequest::newHttpRequest(),
+                      [&okResp](const drogon::HttpResponsePtr& resp) { okResp = resp; });
+    ASSERT_NE(okResp, nullptr);
+    EXPECT_EQ(okResp->statusCode(), drogon::k200OK);
+    ASSERT_NE(okResp->jsonObject(), nullptr);
+    EXPECT_EQ((*okResp->jsonObject())["database"].asString(), "connected");
+
+    restaurant::controllers::HealthController::setDatabaseProbe(
+        std::make_shared<FakeDatabaseProbe>(false));
+    drogon::HttpResponsePtr failResp;
+    controller.health(drogon::HttpRequest::newHttpRequest(),
+                      [&failResp](const drogon::HttpResponsePtr& resp) { failResp = resp; });
+    ASSERT_NE(failResp, nullptr);
+    EXPECT_EQ(failResp->statusCode(), drogon::k503ServiceUnavailable);
+    ASSERT_NE(failResp->jsonObject(), nullptr);
+    EXPECT_EQ((*failResp->jsonObject())["status"].asString(), "degraded");
+    EXPECT_EQ((*failResp->jsonObject())["database"].asString(), "disconnected");
+}
+
+TEST(DatabaseTest, BuildsMysqlConfigFromAppConfig) {
+    restaurant::config::AppConfig cfg;
+    cfg.dbHost = "mysql";
+    cfg.dbPort = 3306;
+    cfg.dbName = "restaurant_saas";
+    cfg.dbUser = "restaurant_app";
+    cfg.dbPassword = "secret";
+    cfg.dbPoolSize = 16;
+    cfg.dbTimeoutSeconds = 7;
+
+    const auto mysqlCfg = restaurant::repositories::DrogonDatabase::buildMysqlConfig(cfg);
+    EXPECT_EQ(mysqlCfg.host, "mysql");
+    EXPECT_EQ(mysqlCfg.port, 3306);
+    EXPECT_EQ(mysqlCfg.databaseName, "restaurant_saas");
+    EXPECT_EQ(mysqlCfg.username, "restaurant_app");
+    EXPECT_EQ(mysqlCfg.password, "secret");
+    EXPECT_EQ(mysqlCfg.connectionNumber, 16U);
+    EXPECT_EQ(mysqlCfg.characterSet, "utf8mb4");
+    EXPECT_DOUBLE_EQ(mysqlCfg.timeout, 7.0);
 }
 
 TEST(LoggerTest, ParsesLogLevelsSafely) {

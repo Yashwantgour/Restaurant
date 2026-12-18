@@ -1,5 +1,6 @@
 #include "config/AppConfig.h"
 #include "controllers/HealthController.h"
+#include "repositories/Database.h"
 #include "utils/Logger.h"
 
 #include <drogon/drogon.h>
@@ -43,11 +44,19 @@ int main() {
                     cfg.appHost + ":" + std::to_string(cfg.appPort));
 
     HealthController::setEnvironment(cfg.appEnv);
+    HealthController::setDatabaseProbe(
+        std::make_shared<restaurant::repositories::DrogonDatabase>("default"));
 
     auto& app = drogon::app();
     app.addListener(cfg.appHost, cfg.appPort);
     app.setThreadNum(cfg.appThreads);
     app.setServerHeaderField("restaurant-saas");
+    app.addDbClient(restaurant::repositories::DrogonDatabase::buildMysqlConfig(cfg));
+
+    logger.info("Main",
+                "Configured MySQL client pool for " + cfg.dbHost + ":" +
+                    std::to_string(cfg.dbPort) + "/" + cfg.dbName +
+                    " (pool_size=" + std::to_string(cfg.dbPoolSize) + ")");
 
     if (cfg.logLevel == "debug") {
         app.setLogLevel(trantor::Logger::kDebug);

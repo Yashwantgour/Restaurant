@@ -42,6 +42,8 @@ services:
       DB_NAME: ${DB_NAME:-restaurant_saas}
       DB_USER: ${DB_USER:-restaurant_app}
       DB_PASSWORD: ${DB_PASSWORD:-change_me_local_dev}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_TIMEOUT_SECONDS: ${DB_TIMEOUT_SECONDS:-5}
     restart: unless-stopped
 
 volumes:

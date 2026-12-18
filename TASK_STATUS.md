@@ -7,10 +7,10 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 ### Phase 1 — Foundation
 - [x] **Task 1: Project Foundation** *(COMPLETED 2026-12-18)* — C++20, CMake, Drogon integration, initial folder structure, configuration handling, `.env.example`, `GET /api/v1/health`, logging, Docker build & run guide.
 - [x] **Task 2: Database Design & Migrations** *(COMPLETED 2026-12-18)* — MySQL 8 InnoDB schema migrations (`001`–`005`, 39 tables) with composite `(restaurant_id, id)` tenant foreign keys, `DECIMAL` monetary/stock types, UTC timestamps, `FREE`/`PRO` plan + RBAC permission seeds, and MySQL 8 Docker Compose service.
-- [ ] **Task 3: Database Connection & Health Readiness** *(NEXT — Depends on: Task 2)* — Drogon MySQL client integration, connection pool config, transaction/repository base helpers, DB readiness check in `/api/v1/health`.
+- [x] **Task 3: Database Connection & Health Readiness** *(COMPLETED 2026-12-18)* — Drogon `MysqlConfig` client pool (`addDbClient`), `IDatabaseHealthProbe` / `DrogonDatabase` repository abstraction, async `SELECT 1` DB readiness in `GET /api/v1/health` (`200 OK` vs `503 Service Unavailable`), and 8/8 GoogleTest unit tests.
 
 ### Phase 2 — Authentication & Tenant Security
-- [ ] **Task 4: Registration, Email Verification & Login** *(Depends on: Task 3)* — Argon2id hashing, validation, rate limiting, email verification tokens, JWT access + rotating refresh tokens, logout, password reset.
+- [ ] **Task 4: Registration, Email Verification & Login** *(NEXT — Depends on: Task 3)* — Argon2id hashing, validation, rate limiting, email verification tokens, JWT access + rotating refresh tokens, logout, password reset.
 - [ ] **Task 5: Automatic Tenant Provisioning** *(Depends on: Task 4)* — Atomic single-transaction owner signup creating user, restaurant, Owner membership, Free subscription, and verification token.
 - [ ] **Task 6: Tenant Isolation Middleware** *(Depends on: Task 5)* — Trusted `TenantContext` resolution from JWT + active membership, repository tenant-scoping, cross-tenant isolation tests.
 - [ ] **Task 7: Roles & Permissions (RBAC)** *(Depends on: Task 6)* — Role/permission middleware for Super Admin, Owner, Manager, Waiter, Chef, Cashier, Inventory Manager, and Customer scopes.
@@ -44,8 +44,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 2 — Database Design & Migrations (2026-12-18)
-  - Migrations: `001`–`005` created and verified on live `mysql:8.0` container (39 tables, `schema_migrations` tracked, idempotent re-run passed).
-  - Constraints verified: Composite cross-tenant FK rejection (`ERROR 1452`) and negative stock check constraint (`ERROR 3819`).
-  - Baseline seed verified: `FREE` & `PRO` plans and RBAC permissions for all 7 roles.
-- **Next Task:** Task 3 — Database Connection & Health Readiness (awaiting user approval)
+- **Last Completed Task:** Task 3 — Database Connection & Health Readiness (2026-12-18)
+  - Build: Docker multi-stage build compiled `restaurant_core`, `restaurant_saas`, and `restaurant_tests` cleanly with 0 warnings/errors.
+  - Tests: `ctest` passed **8 / 8** unit tests (`AppConfig`, `HealthController` 200/503, `DrogonDatabase::buildMysqlConfig`, `Logger`).
+  - Live Compose check: `GET /api/v1/health` returned `200 OK` (`"database":"connected"`) with MySQL up and `503 Service Unavailable` (`"database":"disconnected"`) when MySQL stopped.
+- **Next Task:** Task 4 — Registration, Email Verification & Login (awaiting user approval)

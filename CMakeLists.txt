@@ -10,6 +10,7 @@ find_package(Drogon CONFIG REQUIRED)
 add_library(restaurant_core STATIC
     src/config/AppConfig.cpp
     src/utils/Logger.cpp
+    src/repositories/Database.cpp
     src/controllers/HealthController.cpp
 )
 

@@ -5,16 +5,16 @@
 See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 **Core value:** Strict multi-tenant isolation, atomic owner onboarding with Free-plan provisioning, and reliable end-to-end restaurant operations in C++20 + Drogon + MySQL 8.
-**Current focus:** Phase 0 — Foundation
+**Current focus:** Phase 1 — Authentication (Phase 0 Foundation complete)
 
 ## Current Position
 
-Phase: 0 of 11 (Foundation — Tasks 1 & 2 complete; Task 3 remaining)
-Plan: Task 2 verified; ready for Task 3 (Database Connection & Health Readiness)
-Status: Waiting for approval before Task 3
-Last activity: 2026-12-18 — Completed Task 2 (MySQL 8 InnoDB migrations 001–005, 39 tables, composite tenant FKs & seeds verified)
+Phase: 1 of 11 (Authentication — Task 4 next; Phase 0 Tasks 1–3 complete)
+Plan: Task 3 verified; ready for Task 4 (Registration, Email Verification & Login)
+Status: Waiting for approval before Task 4
+Last activity: 2026-12-18 — Completed Task 3 (Drogon MySQL pool, `DrogonDatabase`, live 200/503 health readiness, 8/8 unit tests)
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 12%
 
 ## Performance Metrics
 

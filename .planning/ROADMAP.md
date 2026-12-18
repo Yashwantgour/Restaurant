@@ -8,7 +8,7 @@ Milestone 1 delivers the full 12-stage (Phase 0–11) multi-tenant restaurant Sa
 
 **Phase Numbering:** Matches [`docs/IMPLEMENTATION_ROADMAP.md`](../docs/IMPLEMENTATION_ROADMAP.md) (`Phase 0` through `Phase 11`).
 
-- [ ] **Phase 0: Foundation** — Docker Compose (C++20, Drogon, CMake, GoogleTest, MySQL 8), folder layout, config/env loading, migrations baseline, centralized errors, and `/api/v1/health`
+- [x] **Phase 0: Foundation** — Docker Compose (C++20, Drogon, CMake, GoogleTest, MySQL 8), folder layout, config/env loading, migrations baseline, centralized errors, and `/api/v1/health` (Tasks 1–3)
 - [ ] **Phase 1: Authentication** — Argon2id hashing, validation, email verification, login, short-lived JWT access tokens, rotating refresh tokens, logout, password reset, `/auth/me`
 - [ ] **Phase 2: Automatic Tenant Provisioning** — Single-transaction owner registration creating user, restaurant, owner membership, Free-plan subscription, and verification token; membership/workspace lookup
 - [ ] **Phase 3: Tenant Security & RBAC** — Trusted `TenantContext` middleware, active membership checks, 8-role RBAC enforcement, Platform Super Admin separation, cross-tenant isolation tests
