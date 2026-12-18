@@ -1,0 +1,103 @@
+#pragma once
+
+#include "middleware/TenantContext.h"
+#include "models/Billing.h"
+#include "models/Order.h"
+#include "repositories/BillingRepository.h"
+#include "repositories/OrderRepository.h"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace restaurant::services {
+
+enum class BillingErrorCode {
+    None,
+    ValidationError,
+    Unauthorized,
+    Forbidden,
+    NotFound,
+    Conflict
+};
+
+template <typename T>
+struct BillingServiceResult {
+    bool ok{false};
+    BillingErrorCode errorCode{BillingErrorCode::None};
+    std::string message;
+    std::optional<T> data;
+};
+
+struct PaymentMutationPayload {
+    bool idempotentReplay{false};
+    std::optional<models::PaymentRecord> payment;
+    std::optional<models::InvoiceRecord> invoice;
+    std::optional<models::OrderRecord> order;
+};
+
+class BillingService {
+public:
+    BillingService(std::shared_ptr<repositories::IBillingRepository> billingRepo,
+                   std::shared_ptr<repositories::IOrderRepository> orderRepo,
+                   std::string paymentWebhookSecret);
+
+    BillingServiceResult<std::vector<models::OrderRecord>> listBillingOrders(
+        const middleware::TenantContext& ctx,
+        const std::optional<std::string>& rawPaymentStatus);
+
+    BillingServiceResult<models::InvoiceRecord> issueInvoice(
+        const middleware::TenantContext& ctx,
+        std::uint64_t orderId,
+        const std::optional<std::string>& rawDiscountAmount,
+        const std::optional<std::string>& rawDiscountPercent);
+
+    BillingServiceResult<models::InvoiceRecord> getInvoice(
+        const middleware::TenantContext& ctx,
+        std::uint64_t orderId);
+
+    BillingServiceResult<std::vector<models::PaymentRecord>> listPayments(
+        const middleware::TenantContext& ctx,
+        std::optional<std::uint64_t> orderIdFilter,
+        const std::optional<std::string>& rawStatusFilter);
+
+    BillingServiceResult<models::PaymentRecord> getPayment(
+        const middleware::TenantContext& ctx,
+        std::uint64_t paymentId);
+
+    BillingServiceResult<PaymentMutationPayload> createPayment(
+        const middleware::TenantContext& ctx,
+        std::uint64_t orderId,
+        const std::string& rawMethod,
+        const std::optional<std::string>& rawProvider,
+        const std::optional<std::string>& rawExpectedAmount);
+
+    BillingServiceResult<PaymentMutationPayload> verifyOnlinePayment(
+        const middleware::TenantContext& ctx,
+        std::uint64_t paymentId,
+        const std::string& providerOrderId,
+        const std::string& providerPaymentId,
+        const std::string& signature);
+
+    BillingServiceResult<PaymentMutationPayload> processWebhook(
+        const std::string& rawBody,
+        const std::string& signatureHeader,
+        const std::string& eventId,
+        const std::string& eventType,
+        const std::optional<std::string>& providerOrderId,
+        const std::optional<std::string>& providerPaymentId);
+
+    BillingServiceResult<PaymentMutationPayload> refundPayment(
+        const middleware::TenantContext& ctx,
+        std::uint64_t paymentId,
+        const std::optional<std::string>& rawReason);
+
+private:
+    std::shared_ptr<repositories::IBillingRepository> billingRepo_;
+    std::shared_ptr<repositories::IOrderRepository> orderRepo_;
+    std::string webhookSecret_;
+};
+
+}  // namespace restaurant::services

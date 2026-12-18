@@ -1,5 +1,6 @@
 #include "config/AppConfig.h"
 #include "controllers/AuthController.h"
+#include "controllers/BillingController.h"
 #include "controllers/EmployeeController.h"
 #include "controllers/HealthController.h"
 #include "controllers/KitchenController.h"
@@ -16,6 +17,7 @@
 #include "middleware/RateLimiter.h"
 #include "middleware/TenantMiddleware.h"
 #include "repositories/AuthRepository.h"
+#include "repositories/BillingRepository.h"
 #include "repositories/Database.h"
 #include "repositories/EmployeeRepository.h"
 #include "repositories/KitchenRepository.h"
@@ -27,6 +29,7 @@
 #include "repositories/TableRepository.h"
 #include "repositories/TenantRepository.h"
 #include "services/AuthService.h"
+#include "services/BillingService.h"
 #include "services/EmailSender.h"
 #include "services/EmployeeService.h"
 #include "services/KitchenEventHub.h"
@@ -179,12 +182,20 @@ int main() {
   restaurant::controllers::OrderController::setDependencies(
       tenantMiddleware, orderService, rateLimiter);
 
-    auto waiterService =
-        std::make_shared<restaurant::services::WaiterService>(tableService, orderService);
-    restaurant::controllers::WaiterController::setDependencies(
-        tenantMiddleware, waiterService, rateLimiter);
-    restaurant::controllers::WaiterWebSocketController::setDependencies(
-        tenantMiddleware, waiterService, kitchenEventHub);
+  auto waiterService = std::make_shared<restaurant::services::WaiterService>(
+      tableService, orderService);
+  restaurant::controllers::WaiterController::setDependencies(
+      tenantMiddleware, waiterService, rateLimiter);
+  restaurant::controllers::WaiterWebSocketController::setDependencies(
+      tenantMiddleware, waiterService, kitchenEventHub);
+
+    auto billingRepo =
+        std::make_shared<restaurant::repositories::MySqlBillingRepository>(database);
+    auto billingService =
+        std::make_shared<restaurant::services::BillingService>(
+            billingRepo, orderRepo, cfg.paymentWebhookSecret);
+    restaurant::controllers::BillingController::setDependencies(
+        tenantMiddleware, billingService, rateLimiter);
 
   auto platformRepo =
       std::make_shared<restaurant::repositories::MySqlPlatformRoleRepository>(
@@ -210,9 +221,9 @@ int main() {
     app.setLogLevel(trantor::Logger::kInfo);
   }
 
-    if (std::filesystem::exists("./frontend")) {
-        app.setDocumentRoot("./frontend");
-    }
+  if (std::filesystem::exists("./frontend")) {
+    app.setDocumentRoot("./frontend");
+  }
 
   app.setCustom404Page(
       buildJsonErrorResponse(drogon::k404NotFound, "NOT_FOUND",

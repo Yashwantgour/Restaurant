@@ -2,6 +2,7 @@
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
+#include <openssl/hmac.h>
 #include <openssl/rand.h>
 
 #include <array>
@@ -55,6 +56,23 @@ std::string Crypto::sha256Hex(std::string_view input) {
     unsigned int digestLen = 0;
     if (EVP_DigestFinal_ex(ctx.get(), digest.data(), &digestLen) != 1) {
         throw std::runtime_error("EVP_DigestFinal_ex failed");
+    }
+    return toLowerHex(digest.data(), digestLen);
+}
+
+std::string Crypto::hmacSha256Hex(std::string_view key, std::string_view data) {
+    std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
+    unsigned int digestLen = 0;
+    const unsigned char* res = HMAC(
+        EVP_sha256(),
+        key.empty() ? "" : key.data(),
+        static_cast<int>(key.size()),
+        reinterpret_cast<const unsigned char*>(data.empty() ? "" : data.data()),
+        data.size(),
+        digest.data(),
+        &digestLen);
+    if (res == nullptr || digestLen == 0) {
+        throw std::runtime_error("HMAC-SHA256 computation failed");
     }
     return toLowerHex(digest.data(), digestLen);
 }

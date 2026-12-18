@@ -32,6 +32,7 @@ struct AppConfig {
 
     std::string frontendBaseUrl{"http://localhost:5173"};
     std::string corsAllowedOrigins{"http://localhost:5173"};
+    std::string paymentWebhookSecret{"dev_only_payment_webhook_secret_min_32_chars"};
 
     /**
      * Load configuration from process environment, optionally reading a .env file first

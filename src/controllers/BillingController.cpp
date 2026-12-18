@@ -1,0 +1,613 @@
+#include "controllers/BillingController.h"
+
+#include "dto/JsonSerializers.h"
+#include "middleware/Rbac.h"
+#include "utils/Logger.h"
+
+#include <exception>
+#include <iomanip>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <utility>
+
+namespace restaurant::controllers {
+
+std::shared_ptr<middleware::TenantMiddleware> BillingController::tenantMiddleware_{nullptr};
+std::shared_ptr<services::BillingService> BillingController::billingService_{nullptr};
+std::shared_ptr<middleware::RateLimiter> BillingController::rateLimiter_{nullptr};
+
+namespace {
+
+drogon::HttpResponsePtr jsonError(drogon::HttpStatusCode statusCode,
+                                  const std::string& code,
+                                  const std::string& message) {
+    Json::Value body;
+    body["error"]["code"] = code;
+    body["error"]["message"] = message;
+    auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
+    resp->setStatusCode(statusCode);
+    return resp;
+}
+
+drogon::HttpResponsePtr mapBillingError(services::BillingErrorCode code,
+                                        const std::string& message) {
+    using services::BillingErrorCode;
+    switch (code) {
+        case BillingErrorCode::ValidationError:
+            return jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", message);
+        case BillingErrorCode::Unauthorized:
+            return jsonError(drogon::k401Unauthorized, "INVALID_SIGNATURE", message);
+        case BillingErrorCode::Forbidden:
+            return jsonError(drogon::k403Forbidden, "FORBIDDEN", message);
+        case BillingErrorCode::NotFound:
+            return jsonError(drogon::k404NotFound, "BILLING_RESOURCE_NOT_FOUND", message);
+        case BillingErrorCode::Conflict:
+            return jsonError(drogon::k409Conflict, "BILLING_CONFLICT", message);
+        case BillingErrorCode::None:
+            return jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                             "Unexpected billing error");
+    }
+    return jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR", "Unexpected billing error");
+}
+
+bool readOptionalString(const Json::Value& obj,
+                        const char* key,
+                        std::optional<std::string>& out,
+                        std::string& err) {
+    if (!obj.isMember(key) || obj[key].isNull()) {
+        return true;
+    }
+    if (!obj[key].isString()) {
+        err = std::string("Field '") + key + "' must be a string";
+        return false;
+    }
+    out = obj[key].asString();
+    return true;
+}
+
+bool readOptionalMoneyField(const Json::Value& obj,
+                            const char* key,
+                            std::optional<std::string>& out,
+                            std::string& err) {
+    if (!obj.isMember(key) || obj[key].isNull()) {
+        return true;
+    }
+    const auto& v = obj[key];
+    if (v.isString()) {
+        out = v.asString();
+        return true;
+    }
+    if (v.isBool() || !v.isNumeric()) {
+        err = std::string("Field '") + key + "' must be a decimal string or number";
+        return false;
+    }
+    if (v.isIntegral()) {
+        out = std::to_string(v.asInt64());
+        return true;
+    }
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(2) << v.asDouble();
+    out = oss.str();
+    return true;
+}
+
+bool readPositiveUInt64Field(const Json::Value& obj,
+                             const char* key,
+                             std::uint64_t& out,
+                             std::string& err) {
+    if (!obj.isMember(key) || obj[key].isBool() || !obj[key].isIntegral() ||
+        obj[key].asInt64() <= 0) {
+        err = std::string("Field '") + key + "' must be a positive integer";
+        return false;
+    }
+    out = static_cast<std::uint64_t>(obj[key].asInt64());
+    return true;
+}
+
+Json::Value mutationToJson(const services::PaymentMutationPayload& payload,
+                           const std::string& message = "") {
+    Json::Value out;
+    if (!message.empty()) {
+        out["message"] = message;
+    }
+    if (payload.idempotentReplay) {
+        out["idempotentReplay"] = true;
+    }
+    if (payload.payment.has_value()) {
+        out["payment"] = dto::paymentToJson(*payload.payment);
+    }
+    if (payload.invoice.has_value()) {
+        out["invoice"] = dto::invoiceToJson(*payload.invoice);
+    }
+    if (payload.order.has_value()) {
+        out["order"] = dto::orderToJson(*payload.order);
+    }
+    return out;
+}
+
+}  // namespace
+
+void BillingController::setDependencies(
+    std::shared_ptr<middleware::TenantMiddleware> tenantMiddleware,
+    std::shared_ptr<services::BillingService> billingService,
+    std::shared_ptr<middleware::RateLimiter> rateLimiter) {
+    tenantMiddleware_ = std::move(tenantMiddleware);
+    billingService_ = std::move(billingService);
+    rateLimiter_ = std::move(rateLimiter);
+}
+
+void BillingController::listBillingOrders(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingRead);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    std::optional<std::string> payStatus;
+    const std::string rawPayStatus = req->getParameter("paymentStatus");
+    if (!rawPayStatus.empty()) {
+        payStatus = rawPayStatus;
+    }
+
+    try {
+        const auto res = billingService_->listBillingOrders(*auth.context, payStatus);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        Json::Value out;
+        out["orders"] = Json::Value(Json::arrayValue);
+        for (const auto& o : *res.data) {
+            out["orders"].append(dto::orderToJson(o));
+        }
+        callback(drogon::HttpResponse::newHttpJsonResponse(out));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("listBillingOrders error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to load billing orders"));
+    }
+}
+
+void BillingController::issueInvoice(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback,
+    std::string orderId) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingManage);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    const auto parsedId = middleware::TenantMiddleware::parsePositiveId(orderId);
+    if (!parsedId.has_value()) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                           "orderId must be a positive integer"));
+        return;
+    }
+
+    std::optional<std::string> discAmt;
+    std::optional<std::string> discPct;
+    const auto json = req->getJsonObject();
+    if (json) {
+        if (!json->isObject()) {
+            callback(jsonError(drogon::k400BadRequest, "INVALID_JSON",
+                               "Request body must be a JSON object"));
+            return;
+        }
+        std::string fieldErr;
+        if (!readOptionalMoneyField(*json, "discountAmount", discAmt, fieldErr) ||
+            !readOptionalMoneyField(*json, "discountPercent", discPct, fieldErr)) {
+            callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+            return;
+        }
+    }
+
+    try {
+        const auto res = billingService_->issueInvoice(*auth.context, *parsedId, discAmt, discPct);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        Json::Value out;
+        out["invoice"] = dto::invoiceToJson(*res.data);
+        callback(drogon::HttpResponse::newHttpJsonResponse(out));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("issueInvoice error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to generate invoice"));
+    }
+}
+
+void BillingController::getInvoice(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback,
+    std::string orderId) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingRead);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    const auto parsedId = middleware::TenantMiddleware::parsePositiveId(orderId);
+    if (!parsedId.has_value()) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                           "orderId must be a positive integer"));
+        return;
+    }
+
+    try {
+        const auto res = billingService_->getInvoice(*auth.context, *parsedId);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        Json::Value out;
+        out["invoice"] = dto::invoiceToJson(*res.data);
+        callback(drogon::HttpResponse::newHttpJsonResponse(out));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("getInvoice error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to load invoice"));
+    }
+}
+
+void BillingController::listPayments(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingRead);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    std::optional<std::uint64_t> orderIdFilter;
+    const std::string rawOrderId = req->getParameter("orderId");
+    if (!rawOrderId.empty()) {
+        orderIdFilter = middleware::TenantMiddleware::parsePositiveId(rawOrderId);
+        if (!orderIdFilter.has_value()) {
+            callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                               "orderId query parameter must be a positive integer"));
+            return;
+        }
+    }
+
+    std::optional<std::string> statusFilter;
+    const std::string rawStatus = req->getParameter("status");
+    if (!rawStatus.empty()) {
+        statusFilter = rawStatus;
+    }
+
+    try {
+        const auto res = billingService_->listPayments(*auth.context, orderIdFilter, statusFilter);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        Json::Value out;
+        out["payments"] = Json::Value(Json::arrayValue);
+        for (const auto& p : *res.data) {
+            out["payments"].append(dto::paymentToJson(p));
+        }
+        callback(drogon::HttpResponse::newHttpJsonResponse(out));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("listPayments error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to list payments"));
+    }
+}
+
+void BillingController::createPayment(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingManage);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    const auto json = req->getJsonObject();
+    if (!json || !json->isObject()) {
+        callback(jsonError(drogon::k400BadRequest, "INVALID_JSON",
+                           "Request body must be a JSON object"));
+        return;
+    }
+
+    std::uint64_t orderId = 0;
+    std::string fieldErr;
+    if (!readPositiveUInt64Field(*json, "orderId", orderId, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
+    if (!json->isMember("method") || !(*json)["method"].isString()) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                           "Field 'method' must be a string"));
+        return;
+    }
+    const std::string method = (*json)["method"].asString();
+
+    std::optional<std::string> provider;
+    std::optional<std::string> amount;
+    if (!readOptionalString(*json, "provider", provider, fieldErr) ||
+        !readOptionalMoneyField(*json, "amount", amount, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
+
+    try {
+        const auto res = billingService_->createPayment(
+            *auth.context, orderId, method, provider, amount);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(mutationToJson(*res.data));
+        resp->setStatusCode(drogon::k201Created);
+        callback(resp);
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("createPayment error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to record payment"));
+    }
+}
+
+void BillingController::verifyPayment(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingManage);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    const auto json = req->getJsonObject();
+    if (!json || !json->isObject()) {
+        callback(jsonError(drogon::k400BadRequest, "INVALID_JSON",
+                           "Request body must be a JSON object"));
+        return;
+    }
+
+    std::uint64_t paymentId = 0;
+    std::string fieldErr;
+    if (!readPositiveUInt64Field(*json, "paymentId", paymentId, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
+
+    std::optional<std::string> providerOrderId;
+    std::optional<std::string> providerPaymentId;
+    std::optional<std::string> signature;
+    if (!readOptionalString(*json, "providerOrderId", providerOrderId, fieldErr) ||
+        !readOptionalString(*json, "providerPaymentId", providerPaymentId, fieldErr) ||
+        !readOptionalString(*json, "signature", signature, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
+
+    try {
+        const auto res = billingService_->verifyOnlinePayment(
+            *auth.context, paymentId,
+            providerOrderId.value_or(""),
+            providerPaymentId.value_or(""),
+            signature.value_or(""));
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        callback(drogon::HttpResponse::newHttpJsonResponse(mutationToJson(*res.data)));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("verifyPayment error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to verify payment"));
+    }
+}
+
+void BillingController::webhook(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    if (rateLimiter_) {
+        const std::string key = "payment_webhook:" + req->getPeerAddr().toIp();
+        if (!rateLimiter_->allow(key)) {
+            callback(jsonError(drogon::k429TooManyRequests, "RATE_LIMITED",
+                               "Too many webhook requests"));
+            return;
+        }
+    }
+
+    const std::string rawBody(req->body());
+    const std::string sigHeader = req->getHeader("x-payment-signature");
+
+    const auto json = req->getJsonObject();
+    if (!json || !json->isObject()) {
+        callback(jsonError(drogon::k400BadRequest, "INVALID_JSON",
+                           "Webhook body must be a JSON object"));
+        return;
+    }
+
+    std::optional<std::string> eventId;
+    std::optional<std::string> eventType;
+    std::optional<std::string> providerOrderId;
+    std::optional<std::string> providerPaymentId;
+    std::string fieldErr;
+    if (!readOptionalString(*json, "eventId", eventId, fieldErr) ||
+        !readOptionalString(*json, "eventType", eventType, fieldErr) ||
+        !readOptionalString(*json, "providerOrderId", providerOrderId, fieldErr) ||
+        !readOptionalString(*json, "providerPaymentId", providerPaymentId, fieldErr)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
+
+    try {
+        const auto res = billingService_->processWebhook(
+            rawBody, sigHeader,
+            eventId.value_or(""),
+            eventType.value_or(""),
+            providerOrderId,
+            providerPaymentId);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        callback(drogon::HttpResponse::newHttpJsonResponse(
+            mutationToJson(*res.data, res.message)));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("webhook error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to process webhook"));
+    }
+}
+
+void BillingController::refundPayment(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback,
+    std::string paymentId) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingManage);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    const auto parsedId = middleware::TenantMiddleware::parsePositiveId(paymentId);
+    if (!parsedId.has_value()) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                           "paymentId must be a positive integer"));
+        return;
+    }
+
+    std::optional<std::string> reason;
+    const auto json = req->getJsonObject();
+    if (json) {
+        if (!json->isObject()) {
+            callback(jsonError(drogon::k400BadRequest, "INVALID_JSON",
+                               "Request body must be a JSON object"));
+            return;
+        }
+        std::string fieldErr;
+        if (!readOptionalString(*json, "reason", reason, fieldErr)) {
+            callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+            return;
+        }
+    }
+
+    try {
+        const auto res = billingService_->refundPayment(*auth.context, *parsedId, reason);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        callback(drogon::HttpResponse::newHttpJsonResponse(
+            mutationToJson(*res.data, res.message)));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("refundPayment error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to refund payment"));
+    }
+}
+
+void BillingController::getPayment(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback,
+    std::string paymentId) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVER_MISCONFIGURED",
+                           "Billing controller dependencies are not initialized"));
+        return;
+    }
+
+    const auto auth = rbac::RbacGuard::requirePermission(
+        tenantMiddleware_, req, rbac::Permissions::kBillingRead);
+    if (!auth.ok || !auth.context.has_value()) {
+        callback(auth.errorResponse);
+        return;
+    }
+
+    const auto parsedId = middleware::TenantMiddleware::parsePositiveId(paymentId);
+    if (!parsedId.has_value()) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                           "paymentId must be a positive integer"));
+        return;
+    }
+
+    try {
+        const auto res = billingService_->getPayment(*auth.context, *parsedId);
+        if (!res.ok || !res.data.has_value()) {
+            callback(mapBillingError(res.errorCode, res.message));
+            return;
+        }
+        Json::Value out;
+        out["payment"] = dto::paymentToJson(*res.data);
+        callback(drogon::HttpResponse::newHttpJsonResponse(out));
+    } catch (const std::exception& ex) {
+        utils::Logger::instance().error("BillingController",
+                                        std::string("getPayment error: ") + ex.what());
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to fetch payment"));
+    }
+}
+
+}  // namespace restaurant::controllers

@@ -120,11 +120,14 @@ WS    /api/v1/ws/waiter
 ## Billing and payments
 
 ``` text
+GET  /billing/orders
 POST /billing/orders/:orderId/invoice
 GET  /billing/orders/:orderId/invoice
+GET  /payments
 POST /payments/create
 POST /payments/verify
 POST /payments/webhook
+POST /payments/:paymentId/refund
 GET  /payments/:paymentId
 ```
 

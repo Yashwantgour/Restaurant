@@ -23,6 +23,11 @@ public:
     static std::string sha256Hex(std::string_view input);
 
     /**
+     * Compute lowercase hex-encoded HMAC-SHA256 digest of data using key.
+     */
+    static std::string hmacSha256Hex(std::string_view key, std::string_view data);
+
+    /**
      * Constant-time string comparison (prevents timing side channels).
      */
     static bool constantTimeEquals(std::string_view lhs, std::string_view rhs);

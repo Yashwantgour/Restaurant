@@ -57,6 +57,14 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 16: POS & Billing (Cashier Checkout, Invoices, HMAC Webhooks & Refunds)
+
+- Added `Crypto::hmacSha256Hex` in `include/utils/Crypto.h` and `src/utils/Crypto.cpp`, and `AppConfig::paymentWebhookSecret` (`PAYMENT_WEBHOOK_SECRET`) in `include/config/AppConfig.h`, `src/config/AppConfig.cpp`, and `docker-compose.yml`.
+- Added billing domain models (`InvoiceRecord`, `PaymentEventRecord`, `PaymentRecord`) in `include/models/Billing.h` and shared `dto::invoiceToJson` / `dto::paymentToJson` serializers in `include/dto/JsonSerializers.h` & `src/dto/JsonSerializers.cpp`.
+- Added `IBillingRepository` and `MySqlBillingRepository` (`include/repositories/BillingRepository.h`, `src/repositories/BillingRepository.cpp`) with transactional `FOR UPDATE` locking, fixed/percentage discounts, currency-rounded tax calculation, invoice & order settlement (`PAID` / `COMPLETED`), idempotent `payment_events` tracking, refund workflow (`REFUNDED` / `VOID`), and audit logging.
+- Added `BillingService` and `BillingController` exposing `GET /api/v1/billing/orders`, `POST/GET /api/v1/billing/orders/{orderId}/invoice`, `GET /api/v1/payments`, `POST /api/v1/payments/create`, `POST /api/v1/payments/verify`, `POST /api/v1/payments/webhook` (constant-time HMAC-SHA256 verification), `POST /api/v1/payments/{paymentId}/refund`, and `GET /api/v1/payments/{paymentId}`.
+- Added responsive `frontend/cashier/` POS UI (`index.html`, `styles.css`, `app.js`), added `tests/unit/test_billing.cpp`, and verified **38 / 38** `ctest` unit tests plus live MySQL 8 E2E assertions.
+
 ## 2026-12-18 — Task 15: Waiter Dashboard (Service APIs, WebSocket Ready Alerts & Floor UI)
 
 - Added shared `dto::tableToJson` and `dto::orderToJson` helpers in `include/dto/JsonSerializers.h` and `src/dto/JsonSerializers.cpp`.

@@ -20,6 +20,7 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 13 — Order Management (`OrderSqlHelper`, `OrderRepository`, `OrderService`, `OrderController`, staff POS order creation, strict server-side state machine, per-transition RBAC, `FOR UPDATE` locking, cancellation, status history)
   - Task 14 — Kitchen Display System (KDS) (`KitchenRepository`, `KitchenService`, `KitchenEventHub`, `KitchenController`, `KitchenWebSocketController`, authenticated `/ws/kitchen` rooms, real-time `NEW_ORDER`/`ORDER_*` events, reconnect `SYNC` recovery)
   - Task 15 — Waiter Dashboard (`JsonSerializers`, `WaiterService`, `WaiterController`, `WaiterWebSocketController`, `/api/v1/waiter/*`, `/ws/waiter`, ready-order notifications, mark-served workflow, table status management, and `frontend/waiter/` SaaS UI)
+  - Task 16 — POS & Billing (`BillingRepository`, `BillingService`, `BillingController`, `/api/v1/billing/orders*`, `/api/v1/payments*`, invoice generation, discount/tax calculation, cash/card/UPI/online checkout, HMAC-SHA256 webhooks, refunds, and `frontend/cashier/` POS UI)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -36,15 +37,16 @@ Restaurant/
 ├── docs/                  # Architecture, DB schema, API spec, security & roadmap
 ├── include/
 │   ├── config/            # AppConfig
-│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController, EmployeeController, MenuController, TableController, PublicOrderController, OrderController, KitchenController, KitchenWebSocketController, WaiterController, WaiterWebSocketController
+│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController, EmployeeController, MenuController, TableController, PublicOrderController, OrderController, KitchenController, KitchenWebSocketController, WaiterController, WaiterWebSocketController, BillingController
 │   ├── dto/               # Shared JsonCpp serializers (JsonSerializers)
 │   ├── middleware/        # RateLimiter, TenantContext, TenantMiddleware, RbacGuard, PlatformAuthMiddleware
-│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord, Menu*, DiningTable*, Order*, Kitchen*)
-│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository, MenuRepository, TableRepository, PublicOrderRepository, OrderSqlHelper, OrderRepository, KitchenRepository
-│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService, MenuService, TableService, PublicOrderService, OrderService, KitchenEventHub, KitchenService, WaiterService
+│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord, Menu*, DiningTable*, Order*, Kitchen*, Billing)
+│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository, MenuRepository, TableRepository, PublicOrderRepository, OrderSqlHelper, OrderRepository, KitchenRepository, BillingRepository
+│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService, MenuService, TableService, PublicOrderService, OrderService, KitchenEventHub, KitchenService, WaiterService, BillingService
 │   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
 │   └── validators/        # AuthValidator, RestaurantValidator, MenuValidator
 ├── frontend/
+│   ├── cashier/           # Responsive Cashier POS & Billing SPA (HTML5/CSS3/JS)
 │   └── waiter/            # Responsive Waiter Dashboard SPA (HTML5/CSS3/JS + WebSockets)
 ├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)
 ├── scripts/

@@ -1,139 +1,143 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Waiter Dashboard — Multi-Restaurant SaaS</title>
-  <link rel="stylesheet" href="styles.css" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Waiter Dashboard — Multi-Restaurant SaaS</title>
+    <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-mark">RS</span>
-        <div>
-          <h1>Waiter Console</h1>
-          <p id="restaurantBadge">Not signed in</p>
-        </div>
-      </div>
-
-      <nav class="nav-links" aria-label="Waiter sections">
-        <a href="#readySection" class="nav-item active">Ready Orders</a>
-        <a href="#tablesSection" class="nav-item">Dining Tables</a>
-        <a href="#ordersSection" class="nav-item">Active &amp; Served Orders</a>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="ws-status" id="wsBadge">
-          <span class="dot offline" id="wsDot"></span>
-          <span id="wsLabel">WebSocket: Disconnected</span>
-        </div>
-        <button id="syncBtn" class="btn btn-secondary btn-full" disabled>Sync Live State</button>
-        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
-      </div>
-    </aside>
-
-    <main class="main-content">
-      <header class="topbar">
-        <div>
-          <h2>Floor &amp; Service Operations</h2>
-          <p class="subtitle">Real-time ready notifications, table status management, and serving tracker</p>
-        </div>
-        <div id="userChip" class="user-chip hidden"></div>
-      </header>
-
-      <section id="loginPanel" class="card login-card">
-        <h3>Waiter Sign In</h3>
-        <p class="muted">Authenticate with a Waiter, Manager, or Owner account for your restaurant workspace.</p>
-        <form id="loginForm" class="login-form">
-          <label>
-            Email
-            <input type="email" id="emailInput" required placeholder="waiter@restaurant.com" />
-          </label>
-          <label>
-            Password
-            <input type="password" id="passwordInput" required placeholder="Enter password" />
-          </label>
-          <button type="submit" class="btn btn-primary">Sign In to Workspace</button>
-        </form>
-        <div id="loginError" class="alert alert-error hidden"></div>
-      </section>
-
-      <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
-      <div id="dashboardError" class="alert alert-error hidden"></div>
-
-      <div id="workspaceContent" class="hidden">
-        <section class="kpi-grid">
-          <article class="kpi-card">
-            <span class="kpi-label">Total Tables</span>
-            <strong id="kpiTotalTables" class="kpi-value">0</strong>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label">Available Tables</span>
-            <strong id="kpiAvailableTables" class="kpi-value accent-green">0</strong>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label">Active Orders</span>
-            <strong id="kpiActiveOrders" class="kpi-value">0</strong>
-          </article>
-          <article class="kpi-card highlight">
-            <span class="kpi-label">Ready to Serve</span>
-            <strong id="kpiReadyOrders" class="kpi-value accent-amber">0</strong>
-          </article>
-        </section>
-
-        <section id="readySection" class="panel">
-          <div class="panel-header">
-            <h3>Ready for Pickup</h3>
-            <span id="readyCountBadge" class="badge badge-ready">0 READY</span>
-          </div>
-          <div id="readyGrid" class="ready-grid"></div>
-        </section>
-
-        <section id="tablesSection" class="panel">
-          <div class="panel-header">
-            <h3>Dining Tables</h3>
-            <button id="refreshBtn" class="btn btn-secondary btn-sm">Refresh</button>
-          </div>
-          <div id="tablesGrid" class="tables-grid"></div>
-        </section>
-
-        <section id="ordersSection" class="panel">
-          <div class="panel-header">
-            <h3>Orders Tracker</h3>
-            <div class="filters">
-              <input type="search" id="searchInput" placeholder="Search order # or table..." />
-              <select id="statusFilter">
-                <option value="">All Active</option>
-                <option value="PLACED">PLACED</option>
-                <option value="ACCEPTED">ACCEPTED</option>
-                <option value="PREPARING">PREPARING</option>
-                <option value="READY">READY</option>
-                <option value="SERVED">SERVED</option>
-              </select>
+    <div class="app-shell">
+        <aside class="sidebar">
+            <div class="brand">
+                <span class="brand-mark">RS</span>
+                <div>
+                    <h1>Waiter Console</h1>
+                    <p id="restaurantBadge">Not signed in</p>
+                </div>
             </div>
-          </div>
-          <div class="table-wrap">
-            <table class="orders-table">
-              <thead>
-                <tr>
-                  <th>Order #</th>
-                  <th>Table</th>
-                  <th>Source</th>
-                  <th>Items</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody id="ordersBody"></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-    </main>
-  </div>
 
-  <script src="app.js" defer></script>
+            <nav class="nav-links" aria-label="Waiter sections">
+                <a href="#readySection" class="nav-item active">Ready Orders</a>
+                <a href="#tablesSection" class="nav-item">Dining Tables</a>
+                <a href="#ordersSection" class="nav-item">Active &amp; Served Orders</a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="ws-status" id="wsBadge">
+                    <span class="dot offline" id="wsDot"></span>
+                    <span id="wsLabel">WebSocket: Disconnected</span>
+                </div>
+                <button id="syncBtn" class="btn btn-secondary btn-full" disabled>Sync Live State</button>
+                <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <h2>Floor &amp; Service Operations</h2>
+                    <p class="subtitle">Real-time ready notifications, table status management, and serving tracker</p>
+                </div>
+                <div id="userChip" class="user-chip hidden"></div>
+            </header>
+
+            <section id="loginPanel" class="card login-card">
+                <h3>Waiter Sign In</h3>
+                <p class="muted">Authenticate with a Waiter, Manager, or Owner account for your restaurant workspace.
+                </p>
+                <form id="loginForm" class="login-form">
+                    <label>
+                        Email
+                        <input type="email" id="emailInput" required placeholder="waiter@restaurant.com" />
+                    </label>
+                    <label>
+                        Password
+                        <input type="password" id="passwordInput" required placeholder="Enter password" />
+                    </label>
+                    <button type="submit" class="btn btn-primary">Sign In to Workspace</button>
+                </form>
+                <div id="loginError" class="alert alert-error hidden"></div>
+            </section>
+
+            <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+            <div id="dashboardError" class="alert alert-error hidden"></div>
+
+            <div id="workspaceContent" class="hidden">
+                <section class="kpi-grid">
+                    <article class="kpi-card">
+                        <span class="kpi-label">Total Tables</span>
+                        <strong id="kpiTotalTables" class="kpi-value">0</strong>
+                    </article>
+                    <article class="kpi-card">
+                        <span class="kpi-label">Available Tables</span>
+                        <strong id="kpiAvailableTables" class="kpi-value accent-green">0</strong>
+                    </article>
+                    <article class="kpi-card">
+                        <span class="kpi-label">Active Orders</span>
+                        <strong id="kpiActiveOrders" class="kpi-value">0</strong>
+                    </article>
+                    <article class="kpi-card highlight">
+                        <span class="kpi-label">Ready to Serve</span>
+                        <strong id="kpiReadyOrders" class="kpi-value accent-amber">0</strong>
+                    </article>
+                </section>
+
+                <section id="readySection" class="panel">
+                    <div class="panel-header">
+                        <h3>Ready for Pickup</h3>
+                        <span id="readyCountBadge" class="badge badge-ready">0 READY</span>
+                    </div>
+                    <div id="readyGrid" class="ready-grid"></div>
+                </section>
+
+                <section id="tablesSection" class="panel">
+                    <div class="panel-header">
+                        <h3>Dining Tables</h3>
+                        <button id="refreshBtn" class="btn btn-secondary btn-sm">Refresh</button>
+                    </div>
+                    <div id="tablesGrid" class="tables-grid"></div>
+                </section>
+
+                <section id="ordersSection" class="panel">
+                    <div class="panel-header">
+                        <h3>Orders Tracker</h3>
+                        <div class="filters">
+                            <input type="search" id="searchInput" placeholder="Search order # or table..." />
+                            <select id="statusFilter">
+                                <option value="">All Active</option>
+                                <option value="PLACED">PLACED</option>
+                                <option value="ACCEPTED">ACCEPTED</option>
+                                <option value="PREPARING">PREPARING</option>
+                                <option value="READY">READY</option>
+                                <option value="SERVED">SERVED</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="orders-table">
+                            <thead>
+                                <tr>
+                                    <th>Order #</th>
+                                    <th>Table</th>
+                                    <th>Source</th>
+                                    <th>Items</th>
+                                    <th>Total</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ordersBody"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script src="app.js" defer></script>
 </body>
+
 </html>

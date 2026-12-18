@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 6 of 11 (Waiter Dashboard & Floor Operations — Task 16 next; Tasks 1–15 complete)
-Plan: Task 15 verified; ready for Task 16 (POS & Billing)
-Status: Waiting for approval before Task 16
-Last activity: 2026-12-18 — Completed Task 15 (Waiter Dashboard: REST APIs, /ws/waiter ready alerts + reconnect SYNC recovery, frontend/waiter/ SaaS UI, 37/37 unit tests + live WebSocket E2E)
+Phase: 6 of 11 (POS & Billing — Task 17 next; Tasks 1–16 complete)
+Plan: Task 16 verified; ready for Task 17 (Inventory Management)
+Status: Waiting for approval before Task 17
+Last activity: 2026-12-18 — Completed Task 16 (POS & Billing: invoices, discounts/tax, cash/card/UPI/online payments, HMAC-SHA256 webhooks, refunds, frontend/cashier/ POS UI, 38/38 unit tests + live MySQL 8 E2E)
 
-Progress: [██████░░░░] 62%
+Progress: [███████░░░] 67%
 
 ## Performance Metrics
 

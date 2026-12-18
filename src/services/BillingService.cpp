@@ -1,0 +1,526 @@
+#include "services/BillingService.h"
+
+#include "middleware/Rbac.h"
+#include "utils/Crypto.h"
+#include "validators/AuthValidator.h"
+
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+namespace restaurant::services {
+namespace {
+
+std::string toUpperAscii(std::string s) {
+    for (char& ch : s) {
+        if (ch >= 'a' && ch <= 'z') {
+            ch = static_cast<char>(ch - 'a' + 'A');
+        }
+    }
+    return s;
+}
+
+std::string toLowerAscii(std::string s) {
+    for (char& ch : s) {
+        if (ch >= 'A' && ch <= 'Z') {
+            ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+    return s;
+}
+
+bool parseNonNegativeHundredths(const std::string& raw, std::int64_t& out) {
+    const std::string s = validators::AuthValidator::trim(raw);
+    if (s.empty() || s.size() > 14) {
+        return false;
+    }
+    std::size_t dotPos = std::string::npos;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '.') {
+            if (dotPos != std::string::npos || i == 0 || i + 1 == s.size()) {
+                return false;
+            }
+            dotPos = i;
+        } else if (s[i] < '0' || s[i] > '9') {
+            return false;
+        }
+    }
+
+    const std::string wholeStr = (dotPos == std::string::npos) ? s : s.substr(0, dotPos);
+    const std::string fracStr = (dotPos == std::string::npos) ? "" : s.substr(dotPos + 1);
+    if (fracStr.size() > 2) {
+        return false;
+    }
+
+    try {
+        const std::int64_t whole = std::stoll(wholeStr);
+        std::int64_t frac = 0;
+        if (fracStr.size() == 1) {
+            frac = std::stoll(fracStr) * 10;
+        } else if (fracStr.size() == 2) {
+            frac = std::stoll(fracStr);
+        }
+        if (whole > 100000000LL) {
+            return false;
+        }
+        out = whole * 100 + frac;
+        return out >= 0;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool isValidPaymentMethod(const std::string& method) noexcept {
+    return method == "CASH" || method == "CARD" || method == "UPI" || method == "ONLINE";
+}
+
+bool isValidPaymentStatus(const std::string& st) noexcept {
+    return st == "PENDING" || st == "SUCCEEDED" || st == "FAILED" || st == "REFUNDED";
+}
+
+bool hasControlChars(std::string_view text) noexcept {
+    for (unsigned char ch : text) {
+        if (ch == 0x7FU) {
+            return true;
+        }
+        if (ch < 0x20U && ch != '\n' && ch != '\r' && ch != '\t') {
+            return true;
+        }
+    }
+    return false;
+}
+
+BillingErrorCode mapRepoErr(repositories::BillingRepoStatus status, std::string& msgOut) {
+    using repositories::BillingRepoStatus;
+    switch (status) {
+        case BillingRepoStatus::NotFound:
+            msgOut = "Order, invoice, or payment not found";
+            return BillingErrorCode::NotFound;
+        case BillingRepoStatus::OrderCancelled:
+            msgOut = "Cannot bill or pay for a cancelled order";
+            return BillingErrorCode::Conflict;
+        case BillingRepoStatus::AlreadyPaid:
+            msgOut = "Order is already paid";
+            return BillingErrorCode::Conflict;
+        case BillingRepoStatus::DiscountExceedsSubtotal:
+            msgOut = "Discount cannot exceed order subtotal";
+            return BillingErrorCode::ValidationError;
+        case BillingRepoStatus::AmountMismatch:
+            msgOut = "Payment amount does not match invoice total";
+            return BillingErrorCode::ValidationError;
+        case BillingRepoStatus::InvalidState:
+            msgOut = "Invalid payment state for this operation";
+            return BillingErrorCode::Conflict;
+        case BillingRepoStatus::Ok:
+        case BillingRepoStatus::WebhookReplay:
+            msgOut.clear();
+            return BillingErrorCode::None;
+    }
+    msgOut = "Billing operation failed";
+    return BillingErrorCode::ValidationError;
+}
+
+}  // namespace
+
+BillingService::BillingService(std::shared_ptr<repositories::IBillingRepository> billingRepo,
+                               std::shared_ptr<repositories::IOrderRepository> orderRepo,
+                               std::string paymentWebhookSecret)
+    : billingRepo_(std::move(billingRepo)),
+      orderRepo_(std::move(orderRepo)),
+      webhookSecret_(std::move(paymentWebhookSecret)) {
+    if (!billingRepo_ || !orderRepo_) {
+        throw std::invalid_argument(
+            "BillingService requires non-null IBillingRepository and IOrderRepository");
+    }
+}
+
+BillingServiceResult<std::vector<models::OrderRecord>> BillingService::listBillingOrders(
+    const middleware::TenantContext& ctx,
+    const std::optional<std::string>& rawPaymentStatus) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingRead))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.read",
+                std::nullopt};
+    }
+
+    std::optional<std::string> payFilter;
+    if (rawPaymentStatus.has_value()) {
+        const std::string clean = toUpperAscii(validators::AuthValidator::trim(*rawPaymentStatus));
+        if (!clean.empty()) {
+            if (clean != "UNPAID" && clean != "PAID" && clean != "REFUNDED" &&
+                clean != "FAILED") {
+                return {false, BillingErrorCode::ValidationError,
+                        "paymentStatus filter must be UNPAID, PAID, REFUNDED, or FAILED",
+                        std::nullopt};
+            }
+            payFilter = clean;
+        }
+    }
+
+    const auto allOrders = orderRepo_->listOrders(ctx.restaurantId, std::nullopt, std::nullopt);
+    std::vector<models::OrderRecord> out;
+    for (const auto& o : allOrders) {
+        if (o.status == "CANCELLED") {
+            continue;
+        }
+        if (payFilter.has_value() && o.paymentStatus != *payFilter) {
+            continue;
+        }
+        out.push_back(o);
+    }
+    return {true, BillingErrorCode::None, "", std::move(out)};
+}
+
+BillingServiceResult<models::InvoiceRecord> BillingService::issueInvoice(
+    const middleware::TenantContext& ctx,
+    std::uint64_t orderId,
+    const std::optional<std::string>& rawDiscountAmount,
+    const std::optional<std::string>& rawDiscountPercent) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingManage))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.manage",
+                std::nullopt};
+    }
+    if (orderId == 0) {
+        return {false, BillingErrorCode::ValidationError, "orderId must be a positive integer",
+                std::nullopt};
+    }
+
+    const bool hasAmt =
+        rawDiscountAmount.has_value() && !validators::AuthValidator::trim(*rawDiscountAmount).empty();
+    const bool hasPct =
+        rawDiscountPercent.has_value() && !validators::AuthValidator::trim(*rawDiscountPercent).empty();
+    if (hasAmt && hasPct) {
+        return {false, BillingErrorCode::ValidationError,
+                "Provide either discountAmount or discountPercent, not both", std::nullopt};
+    }
+
+    std::optional<std::int64_t> discAmtCents;
+    if (hasAmt) {
+        std::int64_t parsed = 0;
+        if (!parseNonNegativeHundredths(*rawDiscountAmount, parsed)) {
+            return {false, BillingErrorCode::ValidationError,
+                    "discountAmount must be a non-negative decimal with at most 2 decimals",
+                    std::nullopt};
+        }
+        discAmtCents = parsed;
+    }
+
+    std::optional<std::int64_t> discBps;
+    if (hasPct) {
+        std::int64_t parsed = 0;
+        if (!parseNonNegativeHundredths(*rawDiscountPercent, parsed) || parsed > 10000) {
+            return {false, BillingErrorCode::ValidationError,
+                    "discountPercent must be between 0.00 and 100.00", std::nullopt};
+        }
+        discBps = parsed;
+    }
+
+    const std::string invNum =
+        "INV-" + std::to_string(orderId) + "-" + toUpperAscii(utils::Crypto::generateRandomTokenHex(2));
+    const auto repoRes = billingRepo_->issueOrGetInvoice(
+        ctx.restaurantId, ctx.userId, orderId, invNum, discAmtCents, discBps);
+    if (repoRes.status != repositories::BillingRepoStatus::Ok || !repoRes.invoice.has_value()) {
+        std::string msg;
+        const auto code = mapRepoErr(repoRes.status, msg);
+        return {false, code, msg, std::nullopt};
+    }
+    return {true, BillingErrorCode::None, "", repoRes.invoice};
+}
+
+BillingServiceResult<models::InvoiceRecord> BillingService::getInvoice(
+    const middleware::TenantContext& ctx,
+    std::uint64_t orderId) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingRead))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.read",
+                std::nullopt};
+    }
+    if (orderId == 0) {
+        return {false, BillingErrorCode::ValidationError, "orderId must be a positive integer",
+                std::nullopt};
+    }
+    auto inv = billingRepo_->findInvoiceByOrderId(ctx.restaurantId, orderId);
+    if (!inv.has_value()) {
+        return {false, BillingErrorCode::NotFound, "Invoice not found for order", std::nullopt};
+    }
+    return {true, BillingErrorCode::None, "", std::move(inv)};
+}
+
+BillingServiceResult<std::vector<models::PaymentRecord>> BillingService::listPayments(
+    const middleware::TenantContext& ctx,
+    std::optional<std::uint64_t> orderIdFilter,
+    const std::optional<std::string>& rawStatusFilter) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingRead))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.read",
+                std::nullopt};
+    }
+    if (orderIdFilter.has_value() && *orderIdFilter == 0) {
+        return {false, BillingErrorCode::ValidationError, "orderId must be a positive integer",
+                std::nullopt};
+    }
+
+    std::optional<std::string> cleanStatus;
+    if (rawStatusFilter.has_value()) {
+        const std::string st = toUpperAscii(validators::AuthValidator::trim(*rawStatusFilter));
+        if (!st.empty()) {
+            if (!isValidPaymentStatus(st)) {
+                return {false, BillingErrorCode::ValidationError,
+                        "status filter must be PENDING, SUCCEEDED, FAILED, or REFUNDED",
+                        std::nullopt};
+            }
+            cleanStatus = st;
+        }
+    }
+
+    return {true, BillingErrorCode::None, "",
+            billingRepo_->listPayments(ctx.restaurantId, orderIdFilter, cleanStatus)};
+}
+
+BillingServiceResult<models::PaymentRecord> BillingService::getPayment(
+    const middleware::TenantContext& ctx,
+    std::uint64_t paymentId) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingRead))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.read",
+                std::nullopt};
+    }
+    if (paymentId == 0) {
+        return {false, BillingErrorCode::ValidationError, "paymentId must be a positive integer",
+                std::nullopt};
+    }
+    auto p = billingRepo_->findPaymentById(ctx.restaurantId, paymentId);
+    if (!p.has_value()) {
+        return {false, BillingErrorCode::NotFound, "Payment not found", std::nullopt};
+    }
+    return {true, BillingErrorCode::None, "", std::move(p)};
+}
+
+BillingServiceResult<PaymentMutationPayload> BillingService::createPayment(
+    const middleware::TenantContext& ctx,
+    std::uint64_t orderId,
+    const std::string& rawMethod,
+    const std::optional<std::string>& rawProvider,
+    const std::optional<std::string>& rawExpectedAmount) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingManage))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.manage",
+                std::nullopt};
+    }
+    if (orderId == 0) {
+        return {false, BillingErrorCode::ValidationError, "orderId must be a positive integer",
+                std::nullopt};
+    }
+
+    const std::string method = toUpperAscii(validators::AuthValidator::trim(rawMethod));
+    if (!isValidPaymentMethod(method)) {
+        return {false, BillingErrorCode::ValidationError,
+                "method must be CASH, CARD, UPI, or ONLINE", std::nullopt};
+    }
+
+    repositories::CreatePaymentInput input;
+    input.orderId = orderId;
+    input.method = method;
+
+    if (rawProvider.has_value()) {
+        const std::string p = toUpperAscii(validators::AuthValidator::trim(*rawProvider));
+        if (!p.empty()) {
+            if (p.size() > 50 || hasControlChars(p)) {
+                return {false, BillingErrorCode::ValidationError,
+                        "provider must be <= 50 safe characters", std::nullopt};
+            }
+            input.provider = p;
+        }
+    }
+    if (method == "ONLINE" && input.provider == "MANUAL") {
+        input.provider = "RAZORPAY";
+    }
+    if (method == "ONLINE") {
+        input.generatedProviderOrderId = "pord_" + utils::Crypto::generateRandomTokenHex(8);
+    }
+
+    if (rawExpectedAmount.has_value() &&
+        !validators::AuthValidator::trim(*rawExpectedAmount).empty()) {
+        std::int64_t parsedCents = 0;
+        if (!parseNonNegativeHundredths(*rawExpectedAmount, parsedCents) || parsedCents <= 0) {
+            return {false, BillingErrorCode::ValidationError,
+                    "amount must be a positive decimal with at most 2 decimals", std::nullopt};
+        }
+        input.expectedAmountCents = parsedCents;
+    }
+
+    const std::string invNum =
+        "INV-" + std::to_string(orderId) + "-" + toUpperAscii(utils::Crypto::generateRandomTokenHex(2));
+    const auto repoRes = billingRepo_->createPayment(ctx.restaurantId, ctx.userId, input, invNum);
+    if (repoRes.status != repositories::BillingRepoStatus::Ok) {
+        std::string msg;
+        const auto code = mapRepoErr(repoRes.status, msg);
+        return {false, code, msg, std::nullopt};
+    }
+
+    PaymentMutationPayload payload;
+    payload.payment = repoRes.payment;
+    payload.invoice = repoRes.invoice;
+    payload.order = repoRes.order;
+    return {true, BillingErrorCode::None, "", std::move(payload)};
+}
+
+BillingServiceResult<PaymentMutationPayload> BillingService::verifyOnlinePayment(
+    const middleware::TenantContext& ctx,
+    std::uint64_t paymentId,
+    const std::string& providerOrderId,
+    const std::string& providerPaymentId,
+    const std::string& signature) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingManage))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.manage",
+                std::nullopt};
+    }
+    if (paymentId == 0) {
+        return {false, BillingErrorCode::ValidationError, "paymentId must be a positive integer",
+                std::nullopt};
+    }
+
+    const std::string cleanOrderId = validators::AuthValidator::trim(providerOrderId);
+    const std::string cleanPayId = validators::AuthValidator::trim(providerPaymentId);
+    const std::string cleanSig = toLowerAscii(validators::AuthValidator::trim(signature));
+    if (cleanOrderId.empty() || cleanPayId.empty() || cleanSig.empty()) {
+        return {false, BillingErrorCode::ValidationError,
+                "providerOrderId, providerPaymentId, and signature are required", std::nullopt};
+    }
+    if (webhookSecret_.size() < 16) {
+        return {false, BillingErrorCode::Unauthorized,
+                "Payment webhook secret is not configured", std::nullopt};
+    }
+
+    const std::string expected =
+        utils::Crypto::hmacSha256Hex(webhookSecret_, cleanOrderId + "|" + cleanPayId);
+    if (!utils::Crypto::constantTimeEquals(expected, cleanSig)) {
+        return {false, BillingErrorCode::Unauthorized, "Invalid payment verification signature",
+                std::nullopt};
+    }
+
+    const std::string evJson = R"({"providerOrderId":")" + cleanOrderId +
+                               R"(","providerPaymentId":")" + cleanPayId + R"("})";
+    const auto repoRes = billingRepo_->verifyOnlinePayment(
+        ctx.restaurantId, ctx.userId, paymentId, cleanOrderId, cleanPayId, evJson);
+    if (repoRes.status != repositories::BillingRepoStatus::Ok) {
+        std::string msg;
+        const auto code = mapRepoErr(repoRes.status, msg);
+        return {false, code, msg, std::nullopt};
+    }
+
+    PaymentMutationPayload payload;
+    payload.payment = repoRes.payment;
+    payload.invoice = repoRes.invoice;
+    payload.order = repoRes.order;
+    return {true, BillingErrorCode::None, "", std::move(payload)};
+}
+
+BillingServiceResult<PaymentMutationPayload> BillingService::processWebhook(
+    const std::string& rawBody,
+    const std::string& signatureHeader,
+    const std::string& eventId,
+    const std::string& eventType,
+    const std::optional<std::string>& providerOrderId,
+    const std::optional<std::string>& providerPaymentId) {
+    if (webhookSecret_.size() < 16) {
+        return {false, BillingErrorCode::Unauthorized,
+                "Payment webhook secret is not configured", std::nullopt};
+    }
+
+    std::string sig = toLowerAscii(validators::AuthValidator::trim(signatureHeader));
+    constexpr std::string_view prefix = "sha256=";
+    if (sig.size() > prefix.size() && sig.compare(0, prefix.size(), prefix) == 0) {
+        sig = sig.substr(prefix.size());
+    }
+    if (sig.empty()) {
+        return {false, BillingErrorCode::Unauthorized, "Missing webhook signature header",
+                std::nullopt};
+    }
+
+    const std::string expected = utils::Crypto::hmacSha256Hex(webhookSecret_, rawBody);
+    if (!utils::Crypto::constantTimeEquals(expected, sig)) {
+        return {false, BillingErrorCode::Unauthorized, "Invalid webhook signature", std::nullopt};
+    }
+
+    const std::string cleanEventId = validators::AuthValidator::trim(eventId);
+    const std::string cleanEventType = toLowerAscii(validators::AuthValidator::trim(eventType));
+    if (cleanEventId.empty() || cleanEventId.size() > 150 || cleanEventType.empty()) {
+        return {false, BillingErrorCode::ValidationError,
+                "eventId and eventType are required in webhook payload", std::nullopt};
+    }
+    const bool hasPord = providerOrderId.has_value() &&
+                       !validators::AuthValidator::trim(*providerOrderId).empty();
+    const bool hasPpay = providerPaymentId.has_value() &&
+                       !validators::AuthValidator::trim(*providerPaymentId).empty();
+    if (!hasPord && !hasPpay) {
+        return {false, BillingErrorCode::ValidationError,
+                "providerOrderId or providerPaymentId is required", std::nullopt};
+    }
+
+    const auto repoRes = billingRepo_->processWebhookEvent(
+        cleanEventId, cleanEventType,
+        hasPord ? std::optional<std::string>(validators::AuthValidator::trim(*providerOrderId))
+                : std::nullopt,
+        hasPpay ? std::optional<std::string>(validators::AuthValidator::trim(*providerPaymentId))
+                : std::nullopt,
+        rawBody);
+
+    if (repoRes.status == repositories::BillingRepoStatus::WebhookReplay) {
+        PaymentMutationPayload payload;
+        payload.idempotentReplay = true;
+        payload.payment = repoRes.payment;
+        return {true, BillingErrorCode::None, "Webhook already processed", std::move(payload)};
+    }
+    if (repoRes.status != repositories::BillingRepoStatus::Ok) {
+        std::string msg;
+        const auto code = mapRepoErr(repoRes.status, msg);
+        return {false, code, msg, std::nullopt};
+    }
+
+    PaymentMutationPayload payload;
+    payload.payment = repoRes.payment;
+    payload.invoice = repoRes.invoice;
+    payload.order = repoRes.order;
+    return {true, BillingErrorCode::None, "Webhook processed", std::move(payload)};
+}
+
+BillingServiceResult<PaymentMutationPayload> BillingService::refundPayment(
+    const middleware::TenantContext& ctx,
+    std::uint64_t paymentId,
+    const std::optional<std::string>& rawReason) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingManage))) {
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.manage",
+                std::nullopt};
+    }
+    if (paymentId == 0) {
+        return {false, BillingErrorCode::ValidationError, "paymentId must be a positive integer",
+                std::nullopt};
+    }
+
+    std::optional<std::string> cleanReason;
+    if (rawReason.has_value()) {
+        const std::string trimmed = validators::AuthValidator::trim(*rawReason);
+        if (trimmed.size() > 255 || hasControlChars(trimmed)) {
+            return {false, BillingErrorCode::ValidationError,
+                    "reason must be <= 255 characters without control bytes", std::nullopt};
+        }
+        if (!trimmed.empty()) {
+            cleanReason = trimmed;
+        }
+    }
+
+    const std::string refundEventId =
+        "refund:" + std::to_string(paymentId) + ":" + utils::Crypto::generateRandomTokenHex(6);
+    const auto repoRes = billingRepo_->refundPayment(
+        ctx.restaurantId, ctx.userId, paymentId, refundEventId, cleanReason);
+    if (repoRes.status != repositories::BillingRepoStatus::Ok) {
+        std::string msg;
+        const auto code = mapRepoErr(repoRes.status, msg);
+        return {false, code, msg, std::nullopt};
+    }
+
+    PaymentMutationPayload payload;
+    payload.payment = repoRes.payment;
+    payload.invoice = repoRes.invoice;
+    payload.order = repoRes.order;
+    return {true, BillingErrorCode::None, "Payment refunded", std::move(payload)};
+}
+
+}  // namespace restaurant::services

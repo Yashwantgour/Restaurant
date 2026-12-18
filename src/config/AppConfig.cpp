@@ -143,6 +143,8 @@ AppConfig AppConfig::loadFromEnv(const std::string& envFilePath) {
 
     cfg.frontendBaseUrl = getEnvOrFile("FRONTEND_BASE_URL", fileValues, cfg.frontendBaseUrl);
     cfg.corsAllowedOrigins = getEnvOrFile("CORS_ALLOWED_ORIGINS", fileValues, cfg.corsAllowedOrigins);
+    cfg.paymentWebhookSecret =
+        getEnvOrFile("PAYMENT_WEBHOOK_SECRET", fileValues, cfg.paymentWebhookSecret);
 
     cfg.validate();
     return cfg;

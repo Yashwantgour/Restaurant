@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cashier POS &amp; Billing — Multi-Restaurant SaaS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">POS</span>
+        <div>
+          <h1>Cashier Billing</h1>
+          <p id="restaurantBadge">Not signed in</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Cashier sections">
+        <a href="#checkoutSection" class="nav-item active">Pending Checkout</a>
+        <a href="#receiptSection" class="nav-item">Invoice &amp; Receipt</a>
+        <a href="#paymentsSection" class="nav-item">Payment History</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="refreshAllBtn" class="btn btn-secondary btn-full" disabled>Refresh Ledger</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>POS Checkout, Invoices &amp; Payments</h2>
+          <p class="subtitle">Server-side tax/discount calculation, invoice generation, multi-method settlement, and refunds</p>
+        </div>
+        <div id="userChip" class="user-chip hidden"></div>
+      </header>
+
+      <section id="loginPanel" class="card login-card">
+        <h3>Cashier Sign In</h3>
+        <p class="muted">Sign in with a Cashier, Manager, or Owner workspace account.</p>
+        <form id="loginForm" class="login-form">
+          <label>
+            Email
+            <input type="email" id="emailInput" required placeholder="cashier@restaurant.com" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="passwordInput" required placeholder="Enter password" />
+          </label>
+          <button type="submit" class="btn btn-primary">Sign In to POS</button>
+        </form>
+        <div id="loginError" class="alert alert-error hidden"></div>
+      </section>
+
+      <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+      <div id="billingError" class="alert alert-error hidden"></div>
+
+      <div id="workspaceContent" class="hidden">
+        <section class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label">Pending Payment</span>
+            <strong id="kpiUnpaidCount" class="kpi-value accent-amber">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Paid Orders</span>
+            <strong id="kpiPaidCount" class="kpi-value accent-green">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Total Settled</span>
+            <strong id="kpiTotalCollected" class="kpi-value">0.00</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Refunded</span>
+            <strong id="kpiRefundedCount" class="kpi-value accent-red">0</strong>
+          </article>
+        </section>
+
+        <section id="checkoutSection" class="panel">
+          <div class="panel-header">
+            <h3>Order Checkout Queue</h3>
+            <div class="filters">
+              <select id="paymentStatusFilter">
+                <option value="">All Non-Cancelled</option>
+                <option value="UNPAID" selected>UNPAID</option>
+                <option value="PAID">PAID</option>
+                <option value="REFUNDED">REFUNDED</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Order #</th>
+                  <th>Table</th>
+                  <th>Order Status</th>
+                  <th>Payment</th>
+                  <th>Subtotal</th>
+                  <th>Tax</th>
+                  <th>Total</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="billingOrdersBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="receiptSection" class="panel grid-two">
+          <div class="card-sub">
+            <h3>Checkout &amp; Discount Controls</h3>
+            <form id="checkoutForm" class="stack-form">
+              <label>
+                Selected Order ID
+                <input type="number" id="selectedOrderId" min="1" required placeholder="Select an order above" />
+              </label>
+              <div class="row-two">
+                <label>
+                  Discount Amount
+                  <input type="text" id="discountAmountInput" placeholder="e.g. 50.00" />
+                </label>
+                <label>
+                  OR Discount %
+                  <input type="text" id="discountPercentInput" placeholder="e.g. 10" />
+                </label>
+              </div>
+              <button type="button" id="issueInvoiceBtn" class="btn btn-secondary">Generate / Update Invoice</button>
+
+              <hr class="sep" />
+
+              <label>
+                Payment Method
+                <select id="paymentMethodSelect">
+                  <option value="CASH">CASH</option>
+                  <option value="CARD">CARD</option>
+                  <option value="UPI">UPI</option>
+                  <option value="ONLINE">ONLINE (Gateway Pending)</option>
+                </select>
+              </label>
+              <button type="submit" class="btn btn-primary">Process Payment Checkout</button>
+            </form>
+          </div>
+
+          <div class="card-sub receipt-box" id="receiptBox">
+            <div class="panel-header">
+              <h3>Invoice Receipt</h3>
+              <button type="button" id="printReceiptBtn" class="btn btn-secondary btn-sm hidden">Print</button>
+            </div>
+            <div id="receiptContent" class="muted">Select an order and generate or view its invoice to inspect line-item receipt details.</div>
+          </div>
+        </section>
+
+        <section id="paymentsSection" class="panel">
+          <div class="panel-header">
+            <h3>Payment History &amp; Refunds</h3>
+            <select id="txStatusFilter">
+              <option value="">All Statuses</option>
+              <option value="SUCCEEDED">SUCCEEDED</option>
+              <option value="PENDING">PENDING</option>
+              <option value="REFUNDED">REFUNDED</option>
+              <option value="FAILED">FAILED</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Payment #</th>
+                  <th>Order #</th>
+                  <th>Method</th>
+                  <th>Provider</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="paymentsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
