@@ -17,6 +17,9 @@ out/
 
 # IDE & OS
 .vscode/
+.clangd
+.cache/
+compile_commands.json
 .idea/
 *.swp
 *.swo
