@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports &amp; Analytics — Multi-Restaurant SaaS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">RPT</span>
+        <div>
+          <h1>Analytics &amp; BI</h1>
+          <p id="restaurantBadge">Not signed in</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Reports sections">
+        <a href="#salesSection" class="nav-item active">Sales Trends</a>
+        <a href="#productsSection" class="nav-item">Items &amp; Categories</a>
+        <a href="#paymentsSection" class="nav-item">Payments &amp; Cancellations</a>
+        <a href="#inventorySection" class="nav-item">Inventory Usage</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="refreshBtn" class="btn btn-secondary btn-full" disabled>Run Report</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>Sales, Revenue, Popular Items &amp; Inventory Reports</h2>
+          <p class="subtitle">Tenant-isolated financial &amp; operational analytics across orders, payments, and stock</p>
+        </div>
+        <div id="userChip" class="user-chip hidden"></div>
+      </header>
+
+      <section id="loginPanel" class="card login-card">
+        <h3>Owner / Manager Sign In</h3>
+        <p class="muted">Requires a workspace account with <code>reports.read</code> permission (Owner or Manager).</p>
+        <form id="loginForm" class="login-form">
+          <label>
+            Email
+            <input type="email" id="emailInput" required placeholder="owner@restaurant.com" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="passwordInput" required placeholder="••••••••" />
+          </label>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </form>
+        <p id="loginError" class="error-banner hidden"></p>
+      </section>
+
+      <div id="workspace" class="workspace hidden">
+        <section class="card filter-card">
+          <form id="filterForm" class="filter-bar">
+            <label>From (UTC)<input type="date" id="fromInput" /></label>
+            <label>To (UTC)<input type="date" id="toInput" /></label>
+            <label>
+              Granularity
+              <select id="granularitySelect">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">Apply Filter</button>
+          </form>
+        </section>
+
+        <div id="toastBanner" class="toast hidden"></div>
+
+        <section class="stats-grid">
+          <article class="stat-card">
+            <span class="stat-label">Gross Revenue</span>
+            <strong id="kpiRevenue" class="stat-value">0.00</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Collected Payments</span>
+            <strong id="kpiCollected" class="stat-value">0.00</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Orders (Completed / Total)</span>
+            <strong id="kpiOrders" class="stat-value">0 / 0</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Average Order Value</span>
+            <strong id="kpiAov" class="stat-value">0.00</strong>
+          </article>
+          <article class="stat-card stat-warn">
+            <span class="stat-label">Cancelled Orders</span>
+            <strong id="kpiCancelled" class="stat-value">0</strong>
+          </article>
+          <article class="stat-card stat-warn">
+            <span class="stat-label">Low-Stock Ingredients</span>
+            <strong id="kpiLowStock" class="stat-value">0</strong>
+          </article>
+        </section>
+
+        <section id="salesSection" class="card section-card">
+          <div class="section-header">
+            <h3>Sales Trend (<span id="salesRangeLabel">—</span>)</h3>
+          </div>
+          <div id="salesBars" class="bar-chart"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Period</th>
+                  <th>Orders</th>
+                  <th>Paid Orders</th>
+                  <th>Subtotal</th>
+                  <th>Discount</th>
+                  <th>Tax</th>
+                  <th>Gross Revenue</th>
+                  <th>Avg Order</th>
+                </tr>
+              </thead>
+              <tbody id="salesTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="productsSection" class="grid-two">
+          <div class="card">
+            <div class="section-header"><h3>Top Selling Items</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Item</th><th>Category</th><th>Units</th><th>Orders</th><th>Revenue</th></tr>
+                </thead>
+                <tbody id="topItemsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header"><h3>Category Sales</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Category</th><th>Items</th><th>Units Sold</th><th>Revenue</th></tr>
+                </thead>
+                <tbody id="categoriesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="paymentsSection" class="grid-two">
+          <div class="card">
+            <div class="section-header"><h3>Payments by Method &amp; Status</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Method</th><th>Status</th><th>Count</th><th>Amount</th></tr>
+                </thead>
+                <tbody id="paymentsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header"><h3>Cancelled Orders</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Order #</th><th>Source</th><th>Amount</th><th>Reason</th></tr>
+                </thead>
+                <tbody id="cancelledBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="inventorySection" class="card section-card">
+          <div class="section-header"><h3>Inventory Usage &amp; Consumption</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ingredient</th>
+                  <th>Purchased</th>
+                  <th>Order Deducted</th>
+                  <th>Cancel Restored</th>
+                  <th>Net Consumed</th>
+                  <th>Wastage</th>
+                  <th>Current Stock</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="app.js" defer></script>
+</body>
+</html>

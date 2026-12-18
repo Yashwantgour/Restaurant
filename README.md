@@ -22,6 +22,7 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 15 — Waiter Dashboard (`JsonSerializers`, `WaiterService`, `WaiterController`, `WaiterWebSocketController`, `/api/v1/waiter/*`, `/ws/waiter`, ready-order notifications, mark-served workflow, table status management, and `frontend/waiter/` SaaS UI)
   - Task 16 — POS & Billing (`BillingRepository`, `BillingService`, `BillingController`, `/api/v1/billing/orders*`, `/api/v1/payments*`, invoice generation, discount/tax calculation, cash/card/UPI/online checkout, HMAC-SHA256 webhooks, refunds, and `frontend/cashier/` POS UI)
   - Task 17 — Inventory Management (`InventoryRepository`, `InventoryService`, `InventoryController`, `/api/v1/inventory/*`, `OrderSqlHelper` transactional recipe auto-deduction & cancellation restoration, suppliers, purchase orders, low-stock alerts, and `frontend/inventory/` UI)
+  - Task 18 — Reports & Analytics (`ReportRepository`, `ReportService`, `ReportsController`, `/api/v1/reports/*`, daily/weekly/monthly sales, top items, category sales, payment breakdown, cancelled orders, inventory consumption, and `frontend/reports/` BI UI)
 - See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
 
 ## Repository Structure
@@ -38,17 +39,18 @@ Restaurant/
 ├── docs/                  # Architecture, DB schema, API spec, security & roadmap
 ├── include/
 │   ├── config/            # AppConfig
-│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController, EmployeeController, MenuController, TableController, PublicOrderController, OrderController, KitchenController, KitchenWebSocketController, WaiterController, WaiterWebSocketController, BillingController, InventoryController
+│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController, EmployeeController, MenuController, TableController, PublicOrderController, OrderController, KitchenController, KitchenWebSocketController, WaiterController, WaiterWebSocketController, BillingController, InventoryController, ReportsController
 │   ├── dto/               # Shared JsonCpp serializers (JsonSerializers)
 │   ├── middleware/        # RateLimiter, TenantContext, TenantMiddleware, RbacGuard, PlatformAuthMiddleware
-│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord, Menu*, DiningTable*, Order*, Kitchen*, Billing, Inventory)
-│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository, MenuRepository, TableRepository, PublicOrderRepository, OrderSqlHelper, OrderRepository, KitchenRepository, BillingRepository, InventoryRepository
-│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService, MenuService, TableService, PublicOrderService, OrderService, KitchenEventHub, KitchenService, WaiterService, BillingService, InventoryService
+│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord, Menu*, DiningTable*, Order*, Kitchen*, Billing, Inventory, Report)
+│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository, MenuRepository, TableRepository, PublicOrderRepository, OrderSqlHelper, OrderRepository, KitchenRepository, BillingRepository, InventoryRepository, ReportRepository
+│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService, MenuService, TableService, PublicOrderService, OrderService, KitchenEventHub, KitchenService, WaiterService, BillingService, InventoryService, ReportService
 │   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
 │   └── validators/        # AuthValidator, RestaurantValidator, MenuValidator
 ├── frontend/
 │   ├── cashier/           # Responsive Cashier POS & Billing SPA (HTML5/CSS3/JS)
 │   ├── inventory/         # Responsive Inventory & Stock Control SPA (HTML5/CSS3/JS)
+│   ├── reports/           # Responsive Reports & Analytics BI SPA (HTML5/CSS3/JS)
 │   └── waiter/            # Responsive Waiter Dashboard SPA (HTML5/CSS3/JS + WebSockets)
 ├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)
 ├── scripts/

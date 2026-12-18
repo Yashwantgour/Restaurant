@@ -30,8 +30,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ### Phase 5 — Business Management
 - [x] **Task 17: Inventory Management** *(COMPLETED 2026-12-18)* — `Inventory.h`, `InventoryRepository` (`ingredients`, `recipes`, `suppliers`, `purchase_orders`, `purchase_order_items`, `inventory_transactions` with `FOR UPDATE` locking, ascending `ingredient_id` lock order, and `audit_logs`), `OrderSqlHelper::syncInventoryForOrderLifecycleLocked` (configurable `inventory_deduction_stage` auto-deduction, duplicate-deduction guard, and order cancellation restoration across `PublicOrderRepository`, `OrderRepository`, `KitchenRepository`, and `BillingRepository`), `InventoryService` (`inventory.read`/`inventory.manage` RBAC, 3dp decimal math), `InventoryController`, responsive `frontend/inventory/` UI, 39/39 unit tests, and live MySQL 8 + concurrency race E2E checks.
-- [ ] **Task 18: Reports & Analytics** *(NEXT — Depends on: Task 16, Task 17)* — Tenant-isolated daily/weekly/monthly sales, top items, category sales, payment & inventory reports.
-- [ ] **Task 19: Subscription Management** *(Depends on: Task 8, Task 10, Task 11)* — Free & paid plan entitlements, usage tracking, upgrades, renewals, expiry enforcement.
+- [x] **Task 18: Reports & Analytics** *(COMPLETED 2026-12-18)* — `Report.h`, `IReportRepository` / `MySqlReportRepository` (tenant-isolated daily/weekly/monthly sales buckets, integer-cents revenue/tax/discount/AOV aggregation, top-selling items, category-wise sales, payment method/status breakdown, cancelled order summaries, inventory consumption/wastage/restoration metrics), `ReportService` (`reports.read` RBAC, UTC calendar date-range validation), `ReportsController` (`/api/v1/reports/*`), responsive `frontend/reports/` BI dashboard, 40/40 unit tests, and live MySQL 8 E2E checks.
+- [ ] **Task 19: Subscription Management** *(NEXT — Depends on: Task 8, Task 10, Task 11)* — Free & paid plan entitlements, usage tracking, upgrades, renewals, expiry enforcement.
 - [ ] **Task 20: Super Admin Dashboard** *(Depends on: Task 18, Task 19)* — Separate platform-level authorization, tenant listing, suspension/reactivation, platform metrics, Super Admin UI.
 
 ### Phase 6 — Final Application
@@ -45,10 +45,10 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 17 — Inventory Management (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20`, 73 build targets, 0 errors).
-  - Unit Tests: `ctest` passed **39 / 39** tests (`1.42 sec`), including `InventoryManagementTest.EnforcesDecimalStockMathRecipesPurchaseOrdersLowStockAndRbac`.
-  - Live E2E Tests: Verified Inventory static UI (`/inventory/index.html`, `styles.css`, `app.js`), RBAC (`403` Waiter read, `403` Manager write, `200` Manager read) & cross-tenant isolation (`404` Owner B), ingredient creation & low-stock alerts, over-wastage rejection (`409`), supplier & purchase order lifecycle (`ORDERED -> RECEIVED`, double-receive `409`), recipe mapping, automated order-stage stock deduction (`Kitchen start -> PREPARING`, `0` duplicate deductions through `COMPLETED`), cancellation stock restoration (`ORDER_CANCEL`), insufficient-stock transition rollback (`409`), and concurrent 2-order stock lock race (`1 x 200`, `1 x 409`, non-negative stock `0.250 kg`).
-- **Next Task:** Task 18 — Reports & Analytics (awaiting user approval)
+- **Last Completed Task:** Task 18 — Reports & Analytics (2026-12-18)
+  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20 -Wall -Wextra -Wpedantic`, 77 build targets, 0 errors).
+  - Unit Tests: `ctest` passed **40 / 40** tests (`0.56 sec`), including `ReportsAnalyticsTest.EnforcesDateValidationRbacTenantIsolationAndOverviewEndpoints`.
+  - Live E2E Tests: Verified Reports static UI (`/reports/index.html`, `styles.css`, `app.js`), RBAC (`403` Cashier & Waiter, `200` Manager & Owner), invalid calendar date validation (`400`), daily/weekly/monthly revenue excluding cancelled orders (`1890.00`, AOV `945.00`), top items (`Paneer Pizza`, `Mango Lassi`), category sales (`Pizza`, `Beverages`), payment method breakdown (`CASH` + `CARD`), cancelled orders & reasons (`Wrong table`), inventory consumption/wastage/cancel restoration (`1.000 - 0.250 = 0.750 kg`), and strict multi-tenant isolation (`Owner B` isolated to own order).
+- **Next Task:** Task 19 — Subscription Management (awaiting user approval)
 
 

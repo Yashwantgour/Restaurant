@@ -161,9 +161,15 @@ POST   /inventory/purchase-orders/:poId/cancel
 ## Reports
 
 ``` text
+GET /reports/overview
+GET /reports/sales
 GET /reports/sales/daily
+GET /reports/sales/weekly
 GET /reports/sales/monthly
 GET /reports/top-items
+GET /reports/products
+GET /reports/categories
+GET /reports/payments
 GET /reports/orders
 GET /reports/inventory
 ```

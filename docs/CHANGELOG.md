@@ -57,6 +57,13 @@ configuration - deployment - testing checklist - AI coding rules
 - Migration / compatibility notes:
 ```
 
+## 2026-12-18 — Task 18: Reports & Analytics (Sales, Items, Categories, Payments & Inventory BI)
+
+- Added analytics domain models (`SalesReport`, `TopSellingItemRow`, `CategorySalesRow`, `PaymentReport`, `OrdersReport`, `InventoryReport`, `ReportsOverview`) in `include/models/Report.h`.
+- Added `IReportRepository` / `MySqlReportRepository` (`include/repositories/ReportRepository.h`, `src/repositories/ReportRepository.cpp`) with tenant-scoped MySQL 8 `ONLY_FULL_GROUP_BY`-compliant aggregations across orders, order items, categories, payments, cancellations, and inventory ledger movements.
+- Added `ReportService` (`include/services/ReportService.h`, `src/services/ReportService.cpp`) enforcing `reports.read` RBAC and UTC calendar date-range validation (`YYYY-MM-DD`, max 366d span) and `ReportsController` (`/api/v1/reports/overview`, `/sales`, `/sales/daily`, `/sales/weekly`, `/sales/monthly`, `/top-items`, `/products`, `/categories`, `/payments`, `/orders`, `/inventory`).
+- Added responsive `frontend/reports/` BI dashboard (`index.html`, `styles.css`, `app.js`), added `tests/unit/test_reports.cpp`, and verified **40 / 40** `ctest` unit tests (`0.56s`) plus live MySQL 8 E2E checks.
+
 ## 2026-12-18 — Task 17: Inventory Management (Recipes, Suppliers, POs & Order Auto-Deduction)
 
 - Added inventory domain models (`IngredientRecord`, `RecipeIngredientRecord`, `InventoryTransactionRecord`, `SupplierRecord`, `PurchaseOrderRecord`, `InventoryOverviewRecord`) in `include/models/Inventory.h` and JSON serializers in `include/dto/JsonSerializers.h` / `src/dto/JsonSerializers.cpp`.
