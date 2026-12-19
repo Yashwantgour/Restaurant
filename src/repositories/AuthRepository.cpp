@@ -68,7 +68,7 @@ CreateUserResult MySqlAuthRepository::createUserWithVerificationToken(
     const std::string& passwordHash,
     const std::string& verificationTokenHash,
     std::uint32_t verificationTtlMinutes) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         drogon::orm::Result userRes(nullptr);
         if (phone.has_value() && !phone->empty()) {
@@ -89,12 +89,13 @@ CreateUserResult MySqlAuthRepository::createUserWithVerificationToken(
             "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? MINUTE))",
             userId, verificationTokenHash, static_cast<std::int64_t>(verificationTtlMinutes));
 
+        tx.commit();
         CreateUserResult out;
         out.status = CreateUserResultStatus::Created;
         out.userId = userId;
         return out;
     } catch (const drogon::orm::DrogonDbException& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKeyException(ex)) {
             CreateUserResult out;
             out.status = CreateUserResultStatus::DuplicateEmail;
@@ -102,20 +103,20 @@ CreateUserResult MySqlAuthRepository::createUserWithVerificationToken(
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
 
 ProvisionOwnerResult MySqlAuthRepository::provisionOwnerTenant(
     const ProvisionOwnerInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto planRows = tx->execSqlSync(
             "SELECT plan_id, plan_code, plan_name, max_employees, max_tables, max_menu_items "
             "FROM plans WHERE plan_code = 'FREE' AND is_active = 1 LIMIT 1");
         if (planRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             ProvisionOwnerResult out;
             out.status = ProvisionOwnerStatus::PlanUnavailable;
             return out;
@@ -216,9 +217,10 @@ ProvisionOwnerResult MySqlAuthRepository::provisionOwnerTenant(
         out.membership.userId = userId;
         out.membership.role = "OWNER";
         out.membership.status = "ACTIVE";
+        tx.commit();
         return out;
     } catch (const drogon::orm::DrogonDbException& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKeyException(ex)) {
             const std::string msg = ex.base().what();
             ProvisionOwnerResult out;
@@ -231,13 +233,13 @@ ProvisionOwnerResult MySqlAuthRepository::provisionOwnerTenant(
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
 
 VerifyEmailStatus MySqlAuthRepository::verifyEmailWithToken(const std::string& tokenHash) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT token_id, user_id, used_at IS NOT NULL AS is_used, "
@@ -246,17 +248,17 @@ VerifyEmailStatus MySqlAuthRepository::verifyEmailWithToken(const std::string& t
             tokenHash);
 
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return VerifyEmailStatus::InvalidOrUsed;
         }
 
         const auto& row = rows[0];
         if (row["is_used"].as<int>() != 0) {
-            tx->rollback();
+            tx.rollback();
             return VerifyEmailStatus::InvalidOrUsed;
         }
         if (row["is_expired"].as<int>() != 0) {
-            tx->rollback();
+            tx.rollback();
             return VerifyEmailStatus::Expired;
         }
 
@@ -268,7 +270,7 @@ VerifyEmailStatus MySqlAuthRepository::verifyEmailWithToken(const std::string& t
             "WHERE token_id = ? AND used_at IS NULL",
             tokenId);
         if (updToken.affectedRows() != 1) {
-            tx->rollback();
+            tx.rollback();
             return VerifyEmailStatus::InvalidOrUsed;
         }
 
@@ -279,9 +281,10 @@ VerifyEmailStatus MySqlAuthRepository::verifyEmailWithToken(const std::string& t
             "WHERE user_id = ?",
             userId);
 
+        tx.commit();
         return VerifyEmailStatus::Verified;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -396,7 +399,7 @@ RefreshRotationResult MySqlAuthRepository::rotateRefreshToken(
     const std::string& oldTokenHash,
     const std::string& newTokenHash,
     std::uint32_t ttlDays) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT token_id, user_id, revoked_at IS NOT NULL AS is_revoked, "
@@ -405,7 +408,7 @@ RefreshRotationResult MySqlAuthRepository::rotateRefreshToken(
             oldTokenHash);
 
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {RefreshRotationStatus::Invalid, std::nullopt};
         }
 
@@ -419,11 +422,12 @@ RefreshRotationResult MySqlAuthRepository::rotateRefreshToken(
                 "UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) "
                 "WHERE user_id = ? AND revoked_at IS NULL",
                 userId);
+            tx.commit();
             return {RefreshRotationStatus::Reused, std::nullopt};
         }
 
         if (row["is_expired"].as<int>() != 0) {
-            tx->rollback();
+            tx.rollback();
             return {RefreshRotationStatus::Expired, std::nullopt};
         }
 
@@ -435,13 +439,13 @@ RefreshRotationResult MySqlAuthRepository::rotateRefreshToken(
             "FROM users WHERE user_id = ? LIMIT 1",
             userId);
         if (userRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {RefreshRotationStatus::Invalid, std::nullopt};
         }
 
         const auto user = mapUserRow(userRows[0]);
         if (user.status != models::UserStatus::Active) {
-            tx->rollback();
+            tx.rollback();
             return {RefreshRotationStatus::UserInactive, std::nullopt};
         }
 
@@ -450,7 +454,7 @@ RefreshRotationResult MySqlAuthRepository::rotateRefreshToken(
             "WHERE token_id = ? AND revoked_at IS NULL",
             tokenId);
         if (revokeRes.affectedRows() != 1) {
-            tx->rollback();
+            tx.rollback();
             return {RefreshRotationStatus::Reused, std::nullopt};
         }
 
@@ -459,9 +463,10 @@ RefreshRotationResult MySqlAuthRepository::rotateRefreshToken(
             "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? DAY))",
             userId, newTokenHash, static_cast<std::int64_t>(ttlDays));
 
+        tx.commit();
         return {RefreshRotationStatus::Rotated, user};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -486,7 +491,7 @@ void MySqlAuthRepository::createPasswordResetToken(std::uint64_t userId,
 PasswordResetStatus MySqlAuthRepository::resetPasswordWithToken(
     const std::string& tokenHash,
     const std::string& newPasswordHash) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT token_id, user_id, used_at IS NOT NULL AS is_used, "
@@ -495,17 +500,17 @@ PasswordResetStatus MySqlAuthRepository::resetPasswordWithToken(
             tokenHash);
 
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return PasswordResetStatus::InvalidOrUsed;
         }
 
         const auto& row = rows[0];
         if (row["is_used"].as<int>() != 0) {
-            tx->rollback();
+            tx.rollback();
             return PasswordResetStatus::InvalidOrUsed;
         }
         if (row["is_expired"].as<int>() != 0) {
-            tx->rollback();
+            tx.rollback();
             return PasswordResetStatus::Expired;
         }
 
@@ -517,7 +522,7 @@ PasswordResetStatus MySqlAuthRepository::resetPasswordWithToken(
             "WHERE token_id = ? AND used_at IS NULL",
             tokenId);
         if (updToken.affectedRows() != 1) {
-            tx->rollback();
+            tx.rollback();
             return PasswordResetStatus::InvalidOrUsed;
         }
 
@@ -530,9 +535,10 @@ PasswordResetStatus MySqlAuthRepository::resetPasswordWithToken(
             "WHERE user_id = ? AND revoked_at IS NULL",
             userId);
 
+        tx.commit();
         return PasswordResetStatus::Reset;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

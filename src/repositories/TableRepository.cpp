@@ -36,10 +36,6 @@ std::string serializeDetail(const std::string& key, const std::string& val) {
     return Json::writeString(builder, obj);
 }
 
-void commitTx(const std::shared_ptr<drogon::orm::Transaction>& tx) {
-    tx->execSqlSync("COMMIT");
-}
-
 void writeTableAudit(const drogon::orm::DbClientPtr& tx,
                      std::uint64_t restaurantId,
                      std::uint64_t actorUserId,
@@ -191,14 +187,14 @@ TableRepoResult<models::DiningTableRecord> MySqlTableRepository::createTable(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const models::CreateTableInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto maxTables = loadPlanMaxTables(tx, restaurantId);
+        const auto maxTables = loadPlanMaxTables(tx.tx(), restaurantId);
         const auto locked = tx->execSqlSync(
             "SELECT table_id FROM restaurant_tables WHERE restaurant_id = ? FOR UPDATE",
             restaurantId);
         if (locked.size() >= maxTables) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::PlanLimitReached, std::nullopt, maxTables};
         }
 
@@ -207,19 +203,19 @@ TableRepoResult<models::DiningTableRecord> MySqlTableRepository::createTable(
             "VALUES (?, ?, ?, ?)",
             restaurantId, input.tableName, input.capacity, input.status);
         const std::uint64_t tableId = res.insertId();
-        writeTableAudit(tx, restaurantId, actorUserId, "TABLE_CREATED",
+        writeTableAudit(tx.tx(), restaurantId, actorUserId, "TABLE_CREATED",
                         "restaurant_tables", tableId, serializeDetail("tableName", input.tableName));
-        auto created = fetchTableById(tx, restaurantId, tableId);
-        commitTx(tx);
+        auto created = fetchTableById(tx.tx(), restaurantId, tableId);
+        tx.commit();
         return {TableRepoStatus::Ok, std::move(created), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {TableRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -229,11 +225,11 @@ TableRepoResult<models::DiningTableRecord> MySqlTableRepository::updateTable(
     std::uint64_t actorUserId,
     std::uint64_t tableId,
     const models::UpdateTableInput& patch) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto cur = fetchTableById(tx, restaurantId, tableId);
+        const auto cur = fetchTableById(tx.tx(), restaurantId, tableId);
         if (!cur.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::NotFound, std::nullopt, 0};
         }
         const std::string nextName = patch.tableName.value_or(cur->tableName);
@@ -241,7 +237,7 @@ TableRepoResult<models::DiningTableRecord> MySqlTableRepository::updateTable(
         const std::string nextStatus = patch.status.value_or(cur->status);
 
         if (nextStatus == "INACTIVE" && cur->openSessionCount > 0) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::Conflict, std::nullopt, 0};
         }
 
@@ -249,19 +245,19 @@ TableRepoResult<models::DiningTableRecord> MySqlTableRepository::updateTable(
             "UPDATE restaurant_tables SET table_name = ?, capacity = ?, status = ? "
             "WHERE restaurant_id = ? AND table_id = ?",
             nextName, nextCap, nextStatus, restaurantId, tableId);
-        writeTableAudit(tx, restaurantId, actorUserId, "TABLE_UPDATED",
+        writeTableAudit(tx.tx(), restaurantId, actorUserId, "TABLE_UPDATED",
                         "restaurant_tables", tableId, serializeDetail("status", nextStatus));
-        auto updated = fetchTableById(tx, restaurantId, tableId);
-        commitTx(tx);
+        auto updated = fetchTableById(tx.tx(), restaurantId, tableId);
+        tx.commit();
         return {TableRepoStatus::Ok, std::move(updated), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {TableRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -269,27 +265,27 @@ TableRepoResult<models::DiningTableRecord> MySqlTableRepository::updateTable(
 TableStatusResult MySqlTableRepository::deleteTable(std::uint64_t restaurantId,
                                                     std::uint64_t actorUserId,
                                                     std::uint64_t tableId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto res = tx->execSqlSync(
             "DELETE FROM restaurant_tables WHERE restaurant_id = ? AND table_id = ?",
             restaurantId, tableId);
         if (res.affectedRows() == 0) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::NotFound};
         }
-        writeTableAudit(tx, restaurantId, actorUserId, "TABLE_DELETED",
+        writeTableAudit(tx.tx(), restaurantId, actorUserId, "TABLE_DELETED",
                         "restaurant_tables", tableId, "{}");
-        commitTx(tx);
+        tx.commit();
         return {TableRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isForeignKeyRestrict(ex)) {
             return {TableRepoStatus::Conflict};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -300,15 +296,15 @@ TableRepoResult<models::TableQrInfo> MySqlTableRepository::assignQrToken(
     std::uint64_t tableId,
     const std::string& qrTokenHash,
     bool isRotation) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto cur = fetchTableById(tx, restaurantId, tableId);
+        const auto cur = fetchTableById(tx.tx(), restaurantId, tableId);
         if (!cur.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::NotFound, std::nullopt, 0};
         }
         if (cur->status == "INACTIVE") {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::InvalidState, std::nullopt, 0};
         }
 
@@ -318,7 +314,7 @@ TableRepoResult<models::TableQrInfo> MySqlTableRepository::assignQrToken(
             qrTokenHash, restaurantId, tableId);
 
         const std::string action = isRotation ? "TABLE_QR_ROTATED" : "TABLE_QR_GENERATED";
-        writeTableAudit(tx, restaurantId, actorUserId, action,
+        writeTableAudit(tx.tx(), restaurantId, actorUserId, action,
                         "restaurant_tables", tableId, "{}");
 
         const auto infoRows = tx->execSqlSync(
@@ -329,7 +325,7 @@ TableRepoResult<models::TableQrInfo> MySqlTableRepository::assignQrToken(
             "WHERE rt.restaurant_id = ? AND rt.table_id = ? LIMIT 1",
             restaurantId, tableId);
         if (infoRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::NotFound, std::nullopt, 0};
         }
         models::TableQrInfo info;
@@ -338,10 +334,10 @@ TableRepoResult<models::TableQrInfo> MySqlTableRepository::assignQrToken(
         info.restaurantSlug = infoRows[0]["restaurant_slug"].as<std::string>();
         info.tableName = infoRows[0]["table_name"].as<std::string>();
         info.rotatedAt = infoRows[0]["rotated_at"].as<std::string>();
-        commitTx(tx);
+        tx.commit();
         return {TableRepoStatus::Ok, std::move(info), 0};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -349,22 +345,22 @@ TableRepoResult<models::TableQrInfo> MySqlTableRepository::assignQrToken(
 TableStatusResult MySqlTableRepository::revokeQrToken(std::uint64_t restaurantId,
                                                       std::uint64_t actorUserId,
                                                       std::uint64_t tableId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        if (!fetchTableById(tx, restaurantId, tableId).has_value()) {
-            tx->rollback();
+        if (!fetchTableById(tx.tx(), restaurantId, tableId).has_value()) {
+            tx.rollback();
             return {TableRepoStatus::NotFound};
         }
         tx->execSqlSync(
             "UPDATE restaurant_tables SET qr_token_hash = NULL, qr_rotated_at = UTC_TIMESTAMP(3) "
             "WHERE restaurant_id = ? AND table_id = ?",
             restaurantId, tableId);
-        writeTableAudit(tx, restaurantId, actorUserId, "TABLE_QR_REVOKED",
+        writeTableAudit(tx.tx(), restaurantId, actorUserId, "TABLE_QR_REVOKED",
                         "restaurant_tables", tableId, "{}");
-        commitTx(tx);
+        tx.commit();
         return {TableRepoStatus::Ok};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -399,19 +395,19 @@ TableRepoResult<models::DiningSessionRecord> MySqlTableRepository::openDiningSes
     std::uint64_t actorUserId,
     std::uint64_t tableId,
     const std::string& sessionTokenHash) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT table_id, status FROM restaurant_tables "
             "WHERE restaurant_id = ? AND table_id = ? FOR UPDATE",
             restaurantId, tableId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::NotFound, std::nullopt, 0};
         }
         const std::string tableStatus = rows[0]["status"].as<std::string>();
         if (tableStatus == "INACTIVE") {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::InvalidState, std::nullopt, 0};
         }
 
@@ -429,14 +425,14 @@ TableRepoResult<models::DiningSessionRecord> MySqlTableRepository::openDiningSes
                 occ, restaurantId, tableId);
         }
 
-        writeTableAudit(tx, restaurantId, actorUserId, "DINING_SESSION_OPENED",
+        writeTableAudit(tx.tx(), restaurantId, actorUserId, "DINING_SESSION_OPENED",
                         "dining_sessions", sessionId,
                         serializeDetail("tableId", std::to_string(tableId)));
-        auto rec = fetchSessionById(tx, restaurantId, sessionId);
-        commitTx(tx);
+        auto rec = fetchSessionById(tx.tx(), restaurantId, sessionId);
+        tx.commit();
         return {TableRepoStatus::Ok, std::move(rec), 0};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -445,15 +441,15 @@ TableRepoResult<models::DiningSessionRecord> MySqlTableRepository::closeDiningSe
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     std::uint64_t sessionId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto cur = fetchSessionById(tx, restaurantId, sessionId);
+        const auto cur = fetchSessionById(tx.tx(), restaurantId, sessionId);
         if (!cur.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::NotFound, std::nullopt, 0};
         }
         if (cur->status != "OPEN") {
-            tx->rollback();
+            tx.rollback();
             return {TableRepoStatus::InvalidState, std::nullopt, 0};
         }
 
@@ -475,14 +471,14 @@ TableRepoResult<models::DiningSessionRecord> MySqlTableRepository::closeDiningSe
                 avail, restaurantId, cur->tableId);
         }
 
-        writeTableAudit(tx, restaurantId, actorUserId, "DINING_SESSION_CLOSED",
+        writeTableAudit(tx.tx(), restaurantId, actorUserId, "DINING_SESSION_CLOSED",
                         "dining_sessions", sessionId,
                         serializeDetail("tableId", std::to_string(cur->tableId)));
-        auto closed = fetchSessionById(tx, restaurantId, sessionId);
-        commitTx(tx);
+        auto closed = fetchSessionById(tx.tx(), restaurantId, sessionId);
+        tx.commit();
         return {TableRepoStatus::Ok, std::move(closed), 0};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

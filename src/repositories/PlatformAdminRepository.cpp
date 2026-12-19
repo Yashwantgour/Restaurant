@@ -302,12 +302,12 @@ AdminRestaurantStatusRepoResult MySqlPlatformAdminRepository::updateRestaurantSt
     std::uint64_t restaurantId,
     const std::string& targetStatus,
     const std::optional<std::string>& reason) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto lockRows = tx->execSqlSync(
             "SELECT status FROM restaurants WHERE restaurant_id = ? FOR UPDATE", restaurantId);
         if (lockRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {PlatformAdminRepoStatus::NotFound, std::nullopt};
         }
         const std::string oldStatus = lockRows[0]["status"].as<std::string>();
@@ -329,10 +329,10 @@ AdminRestaurantStatusRepoResult MySqlPlatformAdminRepository::updateRestaurantSt
         const auto sumRows = tx->execSqlSync(
             std::string(kAdminRestaurantSelect) + " WHERE r.restaurant_id = ? LIMIT 1",
             restaurantId);
-        order_sql::commitTx(tx);
+        tx.commit();
         return {PlatformAdminRepoStatus::Ok, mapRestaurantSummaryRow(sumRows[0])};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -353,7 +353,7 @@ std::vector<models::SubscriptionPlanRecord> MySqlPlatformAdminRepository::listAl
 AdminPlanRepoResult MySqlPlatformAdminRepository::createPlan(
     std::uint64_t actorUserId,
     const AdminPlanInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const std::string featJson = serializeFeatures(input.features);
         const int activeInt = input.isActive ? 1 : 0;
@@ -378,17 +378,17 @@ AdminPlanRepoResult MySqlPlatformAdminRepository::createPlan(
             "max_employees, max_tables, max_menu_items, CAST(features_json AS CHAR) AS features_json, "
             "is_active FROM plans WHERE plan_id = ? LIMIT 1",
             planId);
-        order_sql::commitTx(tx);
+        tx.commit();
         return {PlatformAdminRepoStatus::Ok, mapAdminPlanRow(rows[0]), ""};
     } catch (const drogon::orm::DrogonDbException& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex.base())) {
             return {PlatformAdminRepoStatus::DuplicatePlanCodeOrName, std::nullopt,
                     "A plan with that code or name already exists"};
         }
         throw;
     } catch (const std::exception& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex)) {
             return {PlatformAdminRepoStatus::DuplicatePlanCodeOrName, std::nullopt,
                     "A plan with that code or name already exists"};
@@ -401,7 +401,7 @@ AdminPlanRepoResult MySqlPlatformAdminRepository::updatePlan(
     std::uint64_t actorUserId,
     std::uint64_t planId,
     const AdminPlanPatchInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto lockRows = tx->execSqlSync(
             "SELECT plan_id, plan_code, plan_name, CAST(price AS CHAR) AS price, billing_cycle, "
@@ -409,7 +409,7 @@ AdminPlanRepoResult MySqlPlatformAdminRepository::updatePlan(
             "is_active FROM plans WHERE plan_id = ? FOR UPDATE",
             planId);
         if (lockRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {PlatformAdminRepoStatus::NotFound, std::nullopt, "Subscription plan not found"};
         }
 
@@ -444,17 +444,17 @@ AdminPlanRepoResult MySqlPlatformAdminRepository::updatePlan(
             "max_employees, max_tables, max_menu_items, CAST(features_json AS CHAR) AS features_json, "
             "is_active FROM plans WHERE plan_id = ? LIMIT 1",
             planId);
-        order_sql::commitTx(tx);
+        tx.commit();
         return {PlatformAdminRepoStatus::Ok, mapAdminPlanRow(rows[0]), ""};
     } catch (const drogon::orm::DrogonDbException& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex.base())) {
             return {PlatformAdminRepoStatus::DuplicatePlanCodeOrName, std::nullopt,
                     "A plan with that name already exists"};
         }
         throw;
     } catch (const std::exception& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex)) {
             return {PlatformAdminRepoStatus::DuplicatePlanCodeOrName, std::nullopt,
                     "A plan with that name already exists"};

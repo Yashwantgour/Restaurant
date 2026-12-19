@@ -265,13 +265,13 @@ std::optional<models::SubscriptionPlanRecord> MySqlSubscriptionRepository::findP
 
 models::SubscriptionRecord MySqlSubscriptionRepository::getCurrentSubscription(
     std::uint64_t restaurantId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        auto rec = buildSubscriptionRecordLocked(tx, restaurantId);
-        order_sql::commitTx(tx);
+        auto rec = buildSubscriptionRecordLocked(tx.tx(), restaurantId);
+        tx.commit();
         return rec;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -317,7 +317,7 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::changePlan(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const std::string& targetPlanCode) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         // Lock existing subscriptions for this restaurant first
         const auto curRows = tx->execSqlSync(
@@ -331,24 +331,24 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::changePlan(
             "is_active FROM plans WHERE plan_code = ? LIMIT 1",
             targetPlanCode);
         if (planRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {SubscriptionRepoStatus::PlanNotFound, std::nullopt,
                     "Subscription plan not found"};
         }
         const auto targetPlan = mapPlanRow(planRows[0]);
         if (!targetPlan.isActive) {
-            tx->rollback();
+            tx.rollback();
             return {SubscriptionRepoStatus::PlanInactive, std::nullopt,
                     "Target subscription plan is inactive"};
         }
 
         // Check current resource usage so downgrades cannot bypass active counts
-        const auto currentUsage = countUsageInternal(tx, restaurantId, targetPlan.maxEmployees,
+        const auto currentUsage = countUsageInternal(tx.tx(), restaurantId, targetPlan.maxEmployees,
                                                      targetPlan.maxTables, targetPlan.maxMenuItems);
         if (currentUsage.employeesUsed > targetPlan.maxEmployees ||
             currentUsage.tablesUsed > targetPlan.maxTables ||
             currentUsage.menuItemsUsed > targetPlan.maxMenuItems) {
-            tx->rollback();
+            tx.rollback();
             return {SubscriptionRepoStatus::DowngradeUsageExceeded, std::nullopt,
                     "Current workspace usage exceeds target plan limits (" +
                         std::to_string(currentUsage.employeesUsed) + "/" +
@@ -385,14 +385,14 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::changePlan(
             newSubId = ins.insertId();
         }
 
-        writeSubscriptionAudit(tx, restaurantId, actorUserId, "SUBSCRIPTION_PLAN_CHANGED",
+        writeSubscriptionAudit(tx.tx(), restaurantId, actorUserId, "SUBSCRIPTION_PLAN_CHANGED",
                                newSubId, "planCode", targetPlan.planCode);
 
-        auto updated = buildSubscriptionRecordLocked(tx, restaurantId);
-        order_sql::commitTx(tx);
+        auto updated = buildSubscriptionRecordLocked(tx.tx(), restaurantId);
+        tx.commit();
         return {SubscriptionRepoStatus::Ok, std::move(updated), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -413,7 +413,7 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
         }
     }
 
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT s.subscription_id, s.plan_id, s.status, s.is_current, "
@@ -426,7 +426,7 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
             restaurantId);
 
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {SubscriptionRepoStatus::NoSubscription, std::nullopt,
                     "No subscription found for workspace"};
         }
@@ -445,7 +445,7 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
                 "max_menu_items, is_active FROM plans WHERE plan_code = ? LIMIT 1",
                 *optionalPlanCode);
             if (pRows.empty()) {
-                tx->rollback();
+                tx.rollback();
                 return {SubscriptionRepoStatus::PlanNotFound, std::nullopt,
                         "Subscription plan not found"};
             }
@@ -459,13 +459,13 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
         }
 
         if (!targetPlanActive) {
-            tx->rollback();
+            tx.rollback();
             return {SubscriptionRepoStatus::PlanInactive, std::nullopt,
                     "Subscription plan is inactive"};
         }
         const int days = billingDurationDays(targetCycle);
         if (days <= 0) {
-            tx->rollback();
+            tx.rollback();
             return {SubscriptionRepoStatus::FreePlanNoRenewal, std::nullopt,
                     "Free plan does not expire and cannot be renewed"};
         }
@@ -474,11 +474,11 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
         const bool samePlan = (targetPlanId == rows[0]["plan_id"].as<std::uint64_t>());
         if (!samePlan) {
             const auto currentUsage =
-                countUsageInternal(tx, restaurantId, targetMaxEmp, targetMaxTbl, targetMaxMenu);
+                countUsageInternal(tx.tx(), restaurantId, targetMaxEmp, targetMaxTbl, targetMaxMenu);
             if (currentUsage.employeesUsed > targetMaxEmp ||
                 currentUsage.tablesUsed > targetMaxTbl ||
                 currentUsage.menuItemsUsed > targetMaxMenu) {
-                tx->rollback();
+                tx.rollback();
                 return {SubscriptionRepoStatus::DowngradeUsageExceeded, std::nullopt,
                         "Current workspace usage exceeds target plan limits"};
             }
@@ -514,14 +514,14 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
             renewedId = ins.insertId();
         }
 
-        writeSubscriptionAudit(tx, restaurantId, actorUserId, "SUBSCRIPTION_RENEWED", renewedId,
+        writeSubscriptionAudit(tx.tx(), restaurantId, actorUserId, "SUBSCRIPTION_RENEWED", renewedId,
                                "planCode", targetPlanCode);
 
-        auto updated = buildSubscriptionRecordLocked(tx, restaurantId);
-        order_sql::commitTx(tx);
+        auto updated = buildSubscriptionRecordLocked(tx.tx(), restaurantId);
+        tx.commit();
         return {SubscriptionRepoStatus::Ok, std::move(updated), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -529,7 +529,7 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
 SubscriptionMutationRepoResult MySqlSubscriptionRepository::cancelPaidSubscription(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT s.subscription_id, p.plan_code, p.billing_cycle "
@@ -540,7 +540,7 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::cancelPaidSubscripti
             "LIMIT 1 FOR UPDATE",
             restaurantId);
         if (rows.empty() || rows[0]["billing_cycle"].as<std::string>() == "FREE") {
-            tx->rollback();
+            tx.rollback();
             return {SubscriptionRepoStatus::AlreadyCancelledOrInactive, std::nullopt,
                     "No active paid subscription to cancel"};
         }
@@ -552,7 +552,7 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::cancelPaidSubscripti
             "WHERE restaurant_id = ? AND subscription_id = ?",
             canc, restaurantId, subId);
 
-        const auto freePlan = loadFreePlanDefaults(tx);
+        const auto freePlan = loadFreePlanDefaults(tx.tx());
         if (freePlan.has_value()) {
             const std::string activeSt = "ACTIVE";
             tx->execSqlSync(
@@ -561,14 +561,14 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::cancelPaidSubscripti
                 restaurantId, freePlan->planId, activeSt);
         }
 
-        writeSubscriptionAudit(tx, restaurantId, actorUserId, "SUBSCRIPTION_CANCELLED", subId,
+        writeSubscriptionAudit(tx.tx(), restaurantId, actorUserId, "SUBSCRIPTION_CANCELLED", subId,
                                "previousPlan", rows[0]["plan_code"].as<std::string>());
 
-        auto updated = buildSubscriptionRecordLocked(tx, restaurantId);
-        order_sql::commitTx(tx);
+        auto updated = buildSubscriptionRecordLocked(tx.tx(), restaurantId);
+        tx.commit();
         return {SubscriptionRepoStatus::Ok, std::move(updated), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

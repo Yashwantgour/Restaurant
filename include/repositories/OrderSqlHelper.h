@@ -11,8 +11,6 @@
 
 namespace restaurant::repositories::order_sql {
 
-void commitTx(const std::shared_ptr<drogon::orm::Transaction>& tx);
-
 std::int64_t decimalToCents(const std::string& val);
 std::string centsToDecimal(std::int64_t cents);
 

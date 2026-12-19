@@ -55,4 +55,32 @@ private:
     std::string clientName_;
 };
 
+/**
+ * RAII wrapper around drogon::orm::Transaction that guarantees:
+ * - commit() releases the transaction handle and waits for Drogon's commitCallback
+ *   before returning (preventing stale reads on subsequent pooled connections),
+ * - failed or timed-out commits throw std::runtime_error,
+ * - rollback() or scope destruction rolls back cleanly without waiting.
+ */
+class TransactionScope final {
+public:
+    explicit TransactionScope(const drogon::orm::DbClientPtr& client);
+    ~TransactionScope();
+
+    TransactionScope(const TransactionScope&) = delete;
+    TransactionScope& operator=(const TransactionScope&) = delete;
+
+    const std::shared_ptr<drogon::orm::Transaction>& tx() const noexcept { return tx_; }
+    drogon::orm::Transaction* operator->() const noexcept { return tx_.get(); }
+
+    void commit();
+    void rollback() noexcept;
+
+private:
+    struct CommitState;
+    std::shared_ptr<CommitState> state_;
+    std::shared_ptr<drogon::orm::Transaction> tx_;
+    bool finished_{false};
+};
+
 }  // namespace restaurant::repositories

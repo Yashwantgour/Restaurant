@@ -328,19 +328,19 @@ InvoiceRepoResult MySqlBillingRepository::issueOrGetInvoice(
     const std::string& generatedInvoiceNumber,
     std::optional<std::int64_t> discountAmountCents,
     std::optional<std::int64_t> discountBasisPoints) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         auto res = ensureInvoiceLocked(
-            tx, restaurantId, actorUserId, orderId, generatedInvoiceNumber,
+            tx.tx(), restaurantId, actorUserId, orderId, generatedInvoiceNumber,
             discountAmountCents, discountBasisPoints);
         if (res.status != BillingRepoStatus::Ok) {
-            tx->rollback();
+            tx.rollback();
             return res;
         }
-        order_sql::commitTx(tx);
+        tx.commit();
         return res;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -400,29 +400,29 @@ PaymentRepoResult MySqlBillingRepository::createPayment(
     std::uint64_t actorUserId,
     const CreatePaymentInput& input,
     const std::string& generatedInvoiceNumber) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         auto invRes = ensureInvoiceLocked(
-            tx, restaurantId, actorUserId, input.orderId, generatedInvoiceNumber,
+            tx.tx(), restaurantId, actorUserId, input.orderId, generatedInvoiceNumber,
             std::nullopt, std::nullopt);
         if (invRes.status != BillingRepoStatus::Ok || !invRes.invoice.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {invRes.status, std::nullopt, std::nullopt, std::nullopt};
         }
 
         const auto& inv = *invRes.invoice;
         if (inv.paymentStatus == "PAID" || inv.status == "PAID") {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::AlreadyPaid, std::nullopt, std::nullopt, std::nullopt};
         }
 
         const std::int64_t dueCents = order_sql::decimalToCents(inv.totalAmount);
         if (dueCents <= 0) {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::InvalidState, std::nullopt, std::nullopt, std::nullopt};
         }
         if (input.expectedAmountCents.has_value() && *input.expectedAmountCents != dueCents) {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::AmountMismatch, std::nullopt, std::nullopt, std::nullopt};
         }
 
@@ -439,23 +439,23 @@ PaymentRepoResult MySqlBillingRepository::createPayment(
         const std::uint64_t paymentId = ins.insertId();
 
         if (!isOnline) {
-            settleOrderAndInvoiceLocked(tx, restaurantId, input.orderId, inv.invoiceId,
+            settleOrderAndInvoiceLocked(tx.tx(), restaurantId, input.orderId, inv.invoiceId,
                                         inv.orderStatus, actorUserId);
-            writeBillingAudit(tx, restaurantId, actorUserId, "PAYMENT_SETTLED", "payments",
+            writeBillingAudit(tx.tx(), restaurantId, actorUserId, "PAYMENT_SETTLED", "payments",
                               paymentId, "method", input.method);
         } else {
-            writeBillingAudit(tx, restaurantId, actorUserId, "PAYMENT_INITIATED", "payments",
+            writeBillingAudit(tx.tx(), restaurantId, actorUserId, "PAYMENT_INITIATED", "payments",
                               paymentId, "providerOrderId", pordVal);
         }
 
-        auto payment = fetchPaymentHydrated(tx, restaurantId, paymentId);
-        auto updatedInv = fetchInvoiceHydrated(tx, restaurantId, input.orderId);
-        auto updatedOrd = order_sql::fetchOrderHydrated(tx, restaurantId, input.orderId);
-        order_sql::commitTx(tx);
+        auto payment = fetchPaymentHydrated(tx.tx(), restaurantId, paymentId);
+        auto updatedInv = fetchInvoiceHydrated(tx.tx(), restaurantId, input.orderId);
+        auto updatedOrd = order_sql::fetchOrderHydrated(tx.tx(), restaurantId, input.orderId);
+        tx.commit();
         return {BillingRepoStatus::Ok, std::move(payment), std::move(updatedInv),
                 std::move(updatedOrd)};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -467,7 +467,7 @@ PaymentRepoResult MySqlBillingRepository::verifyOnlinePayment(
     const std::string& providerOrderId,
     const std::string& providerPaymentId,
     const std::string& rawEventJson) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT p.order_id, p.invoice_id, p.method, p.provider_order_id, p.status, o.status AS order_status "
@@ -476,7 +476,7 @@ PaymentRepoResult MySqlBillingRepository::verifyOnlinePayment(
             "WHERE p.restaurant_id = ? AND p.payment_id = ? FOR UPDATE",
             restaurantId, paymentId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
         }
 
@@ -484,7 +484,7 @@ PaymentRepoResult MySqlBillingRepository::verifyOnlinePayment(
         const std::string storedProvOrder =
             rows[0]["provider_order_id"].isNull() ? "" : rows[0]["provider_order_id"].as<std::string>();
         if (storedProvOrder.empty() || storedProvOrder != providerOrderId) {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::InvalidState, std::nullopt, std::nullopt, std::nullopt};
         }
 
@@ -496,15 +496,15 @@ PaymentRepoResult MySqlBillingRepository::verifyOnlinePayment(
         const std::string orderStatus = rows[0]["order_status"].as<std::string>();
 
         if (curStatus == "SUCCEEDED") {
-            auto payment = fetchPaymentHydrated(tx, restaurantId, paymentId);
-            auto inv = fetchInvoiceHydrated(tx, restaurantId, orderId);
-            auto ord = order_sql::fetchOrderHydrated(tx, restaurantId, orderId);
-            order_sql::commitTx(tx);
+            auto payment = fetchPaymentHydrated(tx.tx(), restaurantId, paymentId);
+            auto inv = fetchInvoiceHydrated(tx.tx(), restaurantId, orderId);
+            auto ord = order_sql::fetchOrderHydrated(tx.tx(), restaurantId, orderId);
+            tx.commit();
             return {BillingRepoStatus::Ok, std::move(payment), std::move(inv), std::move(ord)};
         }
 
         if (curStatus != "PENDING") {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::InvalidState, std::nullopt, std::nullopt, std::nullopt};
         }
 
@@ -520,17 +520,17 @@ PaymentRepoResult MySqlBillingRepository::verifyOnlinePayment(
             "VALUES (?, ?, ?, ?, ?)",
             restaurantId, paymentId, evId, evType, rawEventJson);
 
-        settleOrderAndInvoiceLocked(tx, restaurantId, orderId, invoiceId, orderStatus, actorUserId);
-        writeBillingAudit(tx, restaurantId, actorUserId, "PAYMENT_VERIFIED", "payments", paymentId,
+        settleOrderAndInvoiceLocked(tx.tx(), restaurantId, orderId, invoiceId, orderStatus, actorUserId);
+        writeBillingAudit(tx.tx(), restaurantId, actorUserId, "PAYMENT_VERIFIED", "payments", paymentId,
                           "providerPaymentId", providerPaymentId);
 
-        auto payment = fetchPaymentHydrated(tx, restaurantId, paymentId);
-        auto inv = fetchInvoiceHydrated(tx, restaurantId, orderId);
-        auto ord = order_sql::fetchOrderHydrated(tx, restaurantId, orderId);
-        order_sql::commitTx(tx);
+        auto payment = fetchPaymentHydrated(tx.tx(), restaurantId, paymentId);
+        auto inv = fetchInvoiceHydrated(tx.tx(), restaurantId, orderId);
+        auto ord = order_sql::fetchOrderHydrated(tx.tx(), restaurantId, orderId);
+        tx.commit();
         return {BillingRepoStatus::Ok, std::move(payment), std::move(inv), std::move(ord)};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -541,7 +541,7 @@ PaymentRepoResult MySqlBillingRepository::processWebhookEvent(
     const std::optional<std::string>& providerOrderId,
     const std::optional<std::string>& providerPaymentId,
     const std::string& rawPayloadJson) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         // Idempotent event check
         const auto existingEv = tx->execSqlSync(
@@ -550,8 +550,8 @@ PaymentRepoResult MySqlBillingRepository::processWebhookEvent(
         if (!existingEv.empty()) {
             const auto rid = existingEv[0]["restaurant_id"].as<std::uint64_t>();
             const auto pid = existingEv[0]["payment_id"].as<std::uint64_t>();
-            auto payment = fetchPaymentHydrated(tx, rid, pid);
-            order_sql::commitTx(tx);
+            auto payment = fetchPaymentHydrated(tx.tx(), rid, pid);
+            tx.commit();
             return {BillingRepoStatus::WebhookReplay, std::move(payment), std::nullopt,
                     std::nullopt};
         }
@@ -566,7 +566,7 @@ PaymentRepoResult MySqlBillingRepository::processWebhookEvent(
             "LIMIT 1 FOR UPDATE",
             pord, pord, ppay, ppay);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
         }
 
@@ -599,7 +599,7 @@ PaymentRepoResult MySqlBillingRepository::processWebhookEvent(
                         restaurantId, paymentId);
                 }
                 settleOrderAndInvoiceLocked(
-                    tx, restaurantId, orderId, invoiceId, orderStatus, std::nullopt);
+                    tx.tx(), restaurantId, orderId, invoiceId, orderStatus, std::nullopt);
             }
         } else if (eventType == "payment.failed") {
             if (curStatus == "PENDING") {
@@ -623,16 +623,16 @@ PaymentRepoResult MySqlBillingRepository::processWebhookEvent(
             }
         }
 
-        writeBillingAudit(tx, restaurantId, std::nullopt, "PAYMENT_WEBHOOK_PROCESSED", "payments",
+        writeBillingAudit(tx.tx(), restaurantId, std::nullopt, "PAYMENT_WEBHOOK_PROCESSED", "payments",
                           paymentId, "eventType", eventType);
 
-        auto payment = fetchPaymentHydrated(tx, restaurantId, paymentId);
-        auto inv = fetchInvoiceHydrated(tx, restaurantId, orderId);
-        auto ord = order_sql::fetchOrderHydrated(tx, restaurantId, orderId);
-        order_sql::commitTx(tx);
+        auto payment = fetchPaymentHydrated(tx.tx(), restaurantId, paymentId);
+        auto inv = fetchInvoiceHydrated(tx.tx(), restaurantId, orderId);
+        auto ord = order_sql::fetchOrderHydrated(tx.tx(), restaurantId, orderId);
+        tx.commit();
         return {BillingRepoStatus::Ok, std::move(payment), std::move(inv), std::move(ord)};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -643,14 +643,14 @@ PaymentRepoResult MySqlBillingRepository::refundPayment(
     std::uint64_t paymentId,
     const std::string& refundEventId,
     const std::optional<std::string>& reason) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT order_id, invoice_id, status FROM payments "
             "WHERE restaurant_id = ? AND payment_id = ? FOR UPDATE",
             restaurantId, paymentId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
         }
 
@@ -661,7 +661,7 @@ PaymentRepoResult MySqlBillingRepository::refundPayment(
         }
         const std::string curStatus = rows[0]["status"].as<std::string>();
         if (curStatus != "SUCCEEDED") {
-            tx->rollback();
+            tx.rollback();
             return {BillingRepoStatus::InvalidState, std::nullopt, std::nullopt, std::nullopt};
         }
 
@@ -684,16 +684,16 @@ PaymentRepoResult MySqlBillingRepository::refundPayment(
             "VALUES (?, ?, ?, ?, JSON_OBJECT('reason', ?))",
             restaurantId, paymentId, refundEventId, evType, reasonStr);
 
-        writeBillingAudit(tx, restaurantId, actorUserId, "PAYMENT_REFUNDED", "payments", paymentId,
+        writeBillingAudit(tx.tx(), restaurantId, actorUserId, "PAYMENT_REFUNDED", "payments", paymentId,
                           "reason", reasonStr);
 
-        auto payment = fetchPaymentHydrated(tx, restaurantId, paymentId);
-        auto inv = fetchInvoiceHydrated(tx, restaurantId, orderId);
-        auto ord = order_sql::fetchOrderHydrated(tx, restaurantId, orderId);
-        order_sql::commitTx(tx);
+        auto payment = fetchPaymentHydrated(tx.tx(), restaurantId, paymentId);
+        auto inv = fetchInvoiceHydrated(tx.tx(), restaurantId, orderId);
+        auto ord = order_sql::fetchOrderHydrated(tx.tx(), restaurantId, orderId);
+        tx.commit();
         return {BillingRepoStatus::Ok, std::move(payment), std::move(inv), std::move(ord)};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

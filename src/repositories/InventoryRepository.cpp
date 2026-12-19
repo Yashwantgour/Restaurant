@@ -269,7 +269,7 @@ std::string MySqlInventoryRepository::getDeductionStage(std::uint64_t restaurant
 bool MySqlInventoryRepository::setDeductionStage(std::uint64_t restaurantId,
                                                  std::uint64_t actorUserId,
                                                  const std::string& stage) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const std::string key = "inventory_deduction_stage";
         tx->execSqlSync(
@@ -277,12 +277,12 @@ bool MySqlInventoryRepository::setDeductionStage(std::uint64_t restaurantId,
             "VALUES (?, ?, ?) "
             "ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
             restaurantId, key, stage);
-        writeInventoryAudit(tx, restaurantId, actorUserId, "INVENTORY_POLICY_UPDATED",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "INVENTORY_POLICY_UPDATED",
                             "restaurant_settings", restaurantId, "deductionStage", stage);
-        order_sql::commitTx(tx);
+        tx.commit();
         return true;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -326,7 +326,7 @@ IngredientRepoResult MySqlInventoryRepository::createIngredient(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const CreateIngredientInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const std::string catVal = input.category.value_or("");
         const std::string initDec = order_sql::milliToDecimal(input.initialQuantityMilli);
@@ -352,20 +352,20 @@ IngredientRepoResult MySqlInventoryRepository::createIngredient(
                 restaurantId, ingId, txType, initDec, refType, ingId, notes, actorUserId);
         }
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "INGREDIENT_CREATED", "ingredients",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "INGREDIENT_CREATED", "ingredients",
                             ingId, "name", input.name);
 
-        auto hydrated = fetchIngredientByIdInternal(tx, restaurantId, ingId);
-        order_sql::commitTx(tx);
+        auto hydrated = fetchIngredientByIdInternal(tx.tx(), restaurantId, ingId);
+        tx.commit();
         return {InventoryRepoStatus::Ok, std::move(hydrated), ""};
     } catch (const drogon::orm::DrogonDbException& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex.base())) {
             return {InventoryRepoStatus::DuplicateName, std::nullopt, ""};
         }
         throw;
     } catch (const std::exception& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex)) {
             return {InventoryRepoStatus::DuplicateName, std::nullopt, ""};
         }
@@ -378,7 +378,7 @@ IngredientRepoResult MySqlInventoryRepository::updateIngredient(
     std::uint64_t actorUserId,
     std::uint64_t ingredientId,
     const UpdateIngredientInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto lockRows = tx->execSqlSync(
             "SELECT name, category, unit, CAST(current_quantity AS CHAR) AS current_quantity, "
@@ -386,7 +386,7 @@ IngredientRepoResult MySqlInventoryRepository::updateIngredient(
             "FROM ingredients WHERE restaurant_id = ? AND ingredient_id = ? FOR UPDATE",
             restaurantId, ingredientId);
         if (lockRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::NotFound, std::nullopt, ""};
         }
 
@@ -406,7 +406,7 @@ IngredientRepoResult MySqlInventoryRepository::updateIngredient(
                 restaurantId, ingredientId);
             if (hasStock || recCnt[0]["cnt"].as<std::int64_t>() > 0 ||
                 txCnt[0]["cnt"].as<std::int64_t>() > 0 || poCnt[0]["cnt"].as<std::int64_t>() > 0) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::InvalidState, std::nullopt,
                         "Cannot change ingredient unit while stock, recipes, transactions, or purchase orders exist"};
             }
@@ -435,20 +435,20 @@ IngredientRepoResult MySqlInventoryRepository::updateIngredient(
             "WHERE restaurant_id = ? AND ingredient_id = ?",
             nextName, nextCat, nextUnit, nextThresh, nextActive, restaurantId, ingredientId);
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "INGREDIENT_UPDATED", "ingredients",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "INGREDIENT_UPDATED", "ingredients",
                             ingredientId, "name", nextName);
 
-        auto hydrated = fetchIngredientByIdInternal(tx, restaurantId, ingredientId);
-        order_sql::commitTx(tx);
+        auto hydrated = fetchIngredientByIdInternal(tx.tx(), restaurantId, ingredientId);
+        tx.commit();
         return {InventoryRepoStatus::Ok, std::move(hydrated), ""};
     } catch (const drogon::orm::DrogonDbException& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex.base())) {
             return {InventoryRepoStatus::DuplicateName, std::nullopt, ""};
         }
         throw;
     } catch (const std::exception& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateConstraintError(ex)) {
             return {InventoryRepoStatus::DuplicateName, std::nullopt, ""};
         }
@@ -498,19 +498,19 @@ AdjustStockRepoResult MySqlInventoryRepository::adjustStock(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const AdjustStockInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto lockRows = tx->execSqlSync(
             "SELECT name, unit, CAST(current_quantity AS CHAR) AS current_quantity, is_active "
             "FROM ingredients WHERE restaurant_id = ? AND ingredient_id = ? FOR UPDATE",
             restaurantId, input.ingredientId);
         if (lockRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::IngredientNotFound, std::nullopt, std::nullopt, ""};
         }
 
         if (lockRows[0]["is_active"].as<int>() == 0) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::IngredientInactive, std::nullopt, std::nullopt,
                     "Ingredient is inactive"};
         }
@@ -521,7 +521,7 @@ AdjustStockRepoResult MySqlInventoryRepository::adjustStock(
             order_sql::decimalToMilli(lockRows[0]["current_quantity"].as<std::string>());
         const std::int64_t nextMilli = currMilli + input.quantityDeltaMilli;
         if (nextMilli < 0) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::InsufficientStock, std::nullopt, std::nullopt,
                     "Insufficient stock for '" + ingName + "' (available " +
                         order_sql::milliToDecimal(currMilli) + " " + unit + ")"};
@@ -536,7 +536,7 @@ AdjustStockRepoResult MySqlInventoryRepository::adjustStock(
                 "WHERE restaurant_id = ? AND ingredient_id = ? AND current_quantity >= ?",
                 nextDec, restaurantId, input.ingredientId, needDec);
             if (upd.affectedRows() == 0) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::InsufficientStock, std::nullopt, std::nullopt,
                         "Insufficient stock for '" + ingName + "'"};
             }
@@ -570,15 +570,15 @@ AdjustStockRepoResult MySqlInventoryRepository::adjustStock(
             txId = ins.insertId();
         }
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "INVENTORY_ADJUSTED",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "INVENTORY_ADJUSTED",
                             "ingredients", input.ingredientId, "delta", deltaDec);
 
-        auto updatedIng = fetchIngredientByIdInternal(tx, restaurantId, input.ingredientId);
-        auto txRec = fetchTxByIdInternal(tx, restaurantId, txId);
-        order_sql::commitTx(tx);
+        auto updatedIng = fetchIngredientByIdInternal(tx.tx(), restaurantId, input.ingredientId);
+        auto txRec = fetchTxByIdInternal(tx.tx(), restaurantId, txId);
+        tx.commit();
         return {InventoryRepoStatus::Ok, std::move(updatedIng), std::move(txRec), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -601,13 +601,13 @@ RecipeRepoResult MySqlInventoryRepository::upsertRecipe(
     std::uint64_t menuItemId,
     const std::vector<RecipeEntryInput>& entries,
     bool replaceAll) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto itemRows = tx->execSqlSync(
             "SELECT item_id FROM menu_items WHERE restaurant_id = ? AND item_id = ? FOR UPDATE",
             restaurantId, menuItemId);
         if (itemRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::MenuItemNotFound, {}, ""};
         }
 
@@ -618,7 +618,7 @@ RecipeRepoResult MySqlInventoryRepository::upsertRecipe(
                 "WHERE restaurant_id = ? AND ingredient_id = ? LIMIT 1",
                 restaurantId, entry.ingredientId);
             if (ingRows.empty()) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::IngredientNotFound, {}, ""};
             }
         }
@@ -641,7 +641,7 @@ RecipeRepoResult MySqlInventoryRepository::upsertRecipe(
                 }
             }
             if (totalAfterMerge > 100) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::InvalidState, {},
                         "At most 100 recipe ingredients allowed per menu item"};
             }
@@ -662,14 +662,14 @@ RecipeRepoResult MySqlInventoryRepository::upsertRecipe(
                 restaurantId, menuItemId, entry.ingredientId, qtyDec);
         }
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "RECIPE_UPDATED", "menu_items",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "RECIPE_UPDATED", "menu_items",
                             menuItemId, "ingredientCount", std::to_string(entries.size()));
 
-        auto recipe = fetchRecipeInternal(tx, restaurantId, menuItemId);
-        order_sql::commitTx(tx);
+        auto recipe = fetchRecipeInternal(tx.tx(), restaurantId, menuItemId);
+        tx.commit();
         return {InventoryRepoStatus::Ok, std::move(recipe), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -679,22 +679,22 @@ InventoryRepoStatus MySqlInventoryRepository::deleteRecipeIngredient(
     std::uint64_t actorUserId,
     std::uint64_t menuItemId,
     std::uint64_t ingredientId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto del = tx->execSqlSync(
             "DELETE FROM recipes WHERE restaurant_id = ? AND menu_item_id = ? AND ingredient_id = ?",
             restaurantId, menuItemId, ingredientId);
         if (del.affectedRows() == 0) {
-            tx->rollback();
+            tx.rollback();
             return InventoryRepoStatus::NotFound;
         }
-        writeInventoryAudit(tx, restaurantId, actorUserId, "RECIPE_INGREDIENT_REMOVED",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "RECIPE_INGREDIENT_REMOVED",
                             "menu_items", menuItemId, "ingredientId",
                             std::to_string(ingredientId));
-        order_sql::commitTx(tx);
+        tx.commit();
         return InventoryRepoStatus::Ok;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -718,7 +718,7 @@ SupplierRepoResult MySqlInventoryRepository::createSupplier(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const CreateSupplierInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const std::string phoneVal = input.phone.value_or("");
         const std::string emailVal = input.email.value_or("");
@@ -729,7 +729,7 @@ SupplierRepoResult MySqlInventoryRepository::createSupplier(
             restaurantId, input.name, phoneVal, emailVal, addrVal);
         const auto supId = res.insertId();
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "SUPPLIER_CREATED", "suppliers",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "SUPPLIER_CREATED", "suppliers",
                             supId, "name", input.name);
 
         const auto rows = tx->execSqlSync(
@@ -737,10 +737,10 @@ SupplierRepoResult MySqlInventoryRepository::createSupplier(
             "DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at "
             "FROM suppliers WHERE restaurant_id = ? AND supplier_id = ? LIMIT 1",
             restaurantId, supId);
-        order_sql::commitTx(tx);
+        tx.commit();
         return {InventoryRepoStatus::Ok, mapSupplierRow(rows[0])};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -750,14 +750,14 @@ SupplierRepoResult MySqlInventoryRepository::updateSupplier(
     std::uint64_t actorUserId,
     std::uint64_t supplierId,
     const UpdateSupplierInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT name, phone, email, address FROM suppliers "
             "WHERE restaurant_id = ? AND supplier_id = ? FOR UPDATE",
             restaurantId, supplierId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::NotFound, std::nullopt};
         }
 
@@ -793,7 +793,7 @@ SupplierRepoResult MySqlInventoryRepository::updateSupplier(
             "address = NULLIF(?, '') WHERE restaurant_id = ? AND supplier_id = ?",
             nextName, nextPhone, nextEmail, nextAddr, restaurantId, supplierId);
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "SUPPLIER_UPDATED", "suppliers",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "SUPPLIER_UPDATED", "suppliers",
                             supplierId, "name", nextName);
 
         const auto updated = tx->execSqlSync(
@@ -801,10 +801,10 @@ SupplierRepoResult MySqlInventoryRepository::updateSupplier(
             "DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at "
             "FROM suppliers WHERE restaurant_id = ? AND supplier_id = ? LIMIT 1",
             restaurantId, supplierId);
-        order_sql::commitTx(tx);
+        tx.commit();
         return {InventoryRepoStatus::Ok, mapSupplierRow(updated[0])};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -843,13 +843,13 @@ PurchaseOrderRepoResult MySqlInventoryRepository::createPurchaseOrder(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const CreatePurchaseOrderInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto supRows = tx->execSqlSync(
             "SELECT supplier_id FROM suppliers WHERE restaurant_id = ? AND supplier_id = ? LIMIT 1",
             restaurantId, input.supplierId);
         if (supRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::SupplierNotFound, std::nullopt, "Supplier not found"};
         }
 
@@ -861,7 +861,7 @@ PurchaseOrderRepoResult MySqlInventoryRepository::createPurchaseOrder(
                 "WHERE restaurant_id = ? AND ingredient_id = ? LIMIT 1",
                 restaurantId, it.ingredientId);
             if (ingRows.empty()) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::IngredientNotFound, std::nullopt,
                         "Ingredient not found"};
             }
@@ -870,20 +870,20 @@ PurchaseOrderRepoResult MySqlInventoryRepository::createPurchaseOrder(
             if (it.unitCostCents > 0 &&
                 (qWhole > kMaxDecimal12_2Cents / it.unitCostCents ||
                  it.unitCostCents > (std::numeric_limits<std::int64_t>::max() - 500) / 1000)) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::InvalidState, std::nullopt,
                         "Purchase order line total exceeds supported currency range"};
             }
             const std::int64_t wholeCents = qWhole * it.unitCostCents;
             const std::int64_t remCents = (qRem * it.unitCostCents + 500) / 1000;
             if (wholeCents > kMaxDecimal12_2Cents - remCents) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::InvalidState, std::nullopt,
                         "Purchase order line total exceeds supported currency range"};
             }
             const std::int64_t lineCents = wholeCents + remCents;
             if (totalCents > kMaxDecimal12_2Cents - lineCents) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::InvalidState, std::nullopt,
                         "Purchase order total exceeds supported DECIMAL(12,2) storage range"};
             }
@@ -907,14 +907,14 @@ PurchaseOrderRepoResult MySqlInventoryRepository::createPurchaseOrder(
                 restaurantId, poId, it.ingredientId, qtyDec, costDec);
         }
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "PURCHASE_ORDER_CREATED",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "PURCHASE_ORDER_CREATED",
                             "purchase_orders", poId, "totalAmount", totalDec);
 
-        auto po = fetchPurchaseOrderHydrated(tx, restaurantId, poId);
-        order_sql::commitTx(tx);
+        auto po = fetchPurchaseOrderHydrated(tx.tx(), restaurantId, poId);
+        tx.commit();
         return {InventoryRepoStatus::Ok, std::move(po), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -923,19 +923,19 @@ PurchaseOrderRepoResult MySqlInventoryRepository::receivePurchaseOrder(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     std::uint64_t purchaseOrderId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto poRows = tx->execSqlSync(
             "SELECT status FROM purchase_orders "
             "WHERE restaurant_id = ? AND purchase_order_id = ? FOR UPDATE",
             restaurantId, purchaseOrderId);
         if (poRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::NotFound, std::nullopt, "Purchase order not found"};
         }
         const std::string status = poRows[0]["status"].as<std::string>();
         if (status != "DRAFT" && status != "ORDERED") {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::InvalidState, std::nullopt,
                     "Purchase order with status '" + status + "' cannot be received"};
         }
@@ -964,7 +964,7 @@ PurchaseOrderRepoResult MySqlInventoryRepository::receivePurchaseOrder(
                 "FROM ingredients WHERE restaurant_id = ? AND ingredient_id = ? FOR UPDATE",
                 restaurantId, ingId);
             if (lockIng.empty()) {
-                tx->rollback();
+                tx.rollback();
                 return {InventoryRepoStatus::IngredientNotFound, std::nullopt,
                         "Referenced ingredient missing"};
             }
@@ -992,14 +992,14 @@ PurchaseOrderRepoResult MySqlInventoryRepository::receivePurchaseOrder(
             "WHERE restaurant_id = ? AND purchase_order_id = ?",
             recStatus, restaurantId, purchaseOrderId);
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "PURCHASE_ORDER_RECEIVED",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "PURCHASE_ORDER_RECEIVED",
                             "purchase_orders", purchaseOrderId, "status", recStatus);
 
-        auto po = fetchPurchaseOrderHydrated(tx, restaurantId, purchaseOrderId);
-        order_sql::commitTx(tx);
+        auto po = fetchPurchaseOrderHydrated(tx.tx(), restaurantId, purchaseOrderId);
+        tx.commit();
         return {InventoryRepoStatus::Ok, std::move(po), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -1008,19 +1008,19 @@ PurchaseOrderRepoResult MySqlInventoryRepository::cancelPurchaseOrder(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     std::uint64_t purchaseOrderId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto poRows = tx->execSqlSync(
             "SELECT status FROM purchase_orders "
             "WHERE restaurant_id = ? AND purchase_order_id = ? FOR UPDATE",
             restaurantId, purchaseOrderId);
         if (poRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::NotFound, std::nullopt, "Purchase order not found"};
         }
         const std::string status = poRows[0]["status"].as<std::string>();
         if (status != "DRAFT" && status != "ORDERED") {
-            tx->rollback();
+            tx.rollback();
             return {InventoryRepoStatus::InvalidState, std::nullopt,
                     "Purchase order with status '" + status + "' cannot be cancelled"};
         }
@@ -1030,14 +1030,14 @@ PurchaseOrderRepoResult MySqlInventoryRepository::cancelPurchaseOrder(
             "UPDATE purchase_orders SET status = ? WHERE restaurant_id = ? AND purchase_order_id = ?",
             canc, restaurantId, purchaseOrderId);
 
-        writeInventoryAudit(tx, restaurantId, actorUserId, "PURCHASE_ORDER_CANCELLED",
+        writeInventoryAudit(tx.tx(), restaurantId, actorUserId, "PURCHASE_ORDER_CANCELLED",
                             "purchase_orders", purchaseOrderId, "status", canc);
 
-        auto po = fetchPurchaseOrderHydrated(tx, restaurantId, purchaseOrderId);
-        order_sql::commitTx(tx);
+        auto po = fetchPurchaseOrderHydrated(tx.tx(), restaurantId, purchaseOrderId);
+        tx.commit();
         return {InventoryRepoStatus::Ok, std::move(po), ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

@@ -138,11 +138,11 @@ std::optional<models::RestaurantSummary> MySqlRestaurantRepository::getProfile(
 UpdateProfileResult MySqlRestaurantRepository::updateProfile(
     const middleware::TenantContext& ctx,
     const models::RestaurantProfilePatch& patch) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto currentOpt = fetchProfile(tx, ctx);
+        const auto currentOpt = fetchProfile(tx.tx(), ctx);
         if (!currentOpt.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {UpdateProfileStatus::NotFound, std::nullopt};
         }
 
@@ -215,16 +215,17 @@ UpdateProfileResult MySqlRestaurantRepository::updateProfile(
             "VALUES (?, ?, 'RESTAURANT_PROFILE_UPDATED', 'restaurant', ?)",
             ctx.restaurantId, ctx.userId, std::to_string(ctx.restaurantId));
 
-        const auto updated = fetchProfile(tx, ctx);
+        const auto updated = fetchProfile(tx.tx(), ctx);
+        tx.commit();
         return {UpdateProfileStatus::Updated, updated};
     } catch (const drogon::orm::DrogonDbException& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKeyException(ex)) {
             return {UpdateProfileStatus::DuplicateSlug, std::nullopt};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -238,7 +239,7 @@ std::vector<models::RestaurantSettingItem> MySqlRestaurantRepository::upsertSett
     const middleware::TenantContext& ctx,
     const std::vector<std::pair<std::string, std::string>>& items,
     bool replaceAll) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         if (replaceAll) {
             tx->execSqlSync("DELETE FROM restaurant_settings WHERE restaurant_id = ?",
@@ -260,9 +261,11 @@ std::vector<models::RestaurantSettingItem> MySqlRestaurantRepository::upsertSett
             ctx.restaurantId, ctx.userId, std::to_string(ctx.restaurantId),
             replaceAll ? 1 : 0, static_cast<std::uint64_t>(items.size()));
 
-        return fetchSettings(tx, ctx.restaurantId);
+        auto out = fetchSettings(tx.tx(), ctx.restaurantId);
+        tx.commit();
+        return out;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

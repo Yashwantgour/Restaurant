@@ -116,14 +116,14 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
     std::uint64_t actorUserId,
     const CreateStaffOrderInput& input,
     const std::string& generatedOrderNumber) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto restRows = tx->execSqlSync(
             "SELECT CAST(tax_rate_percent AS CHAR) AS tax_rate_percent "
             "FROM restaurants WHERE restaurant_id = ? LIMIT 1",
             restaurantId);
         if (restRows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {OrderRepoStatus::NotFound, std::nullopt, 404, ""};
         }
         const auto taxBps =
@@ -137,12 +137,12 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
                 scope, *input.idempotencyKey);
             if (!idemRows.empty()) {
                 if (idemRows[0]["request_hash"].as<std::string>() != input.requestHash) {
-                    tx->rollback();
+                    tx.rollback();
                     return {OrderRepoStatus::IdempotencyConflict, std::nullopt, 409, ""};
                 }
                 const auto replayStatus = idemRows[0]["response_status"].as<std::uint16_t>();
                 const std::string replayJson = idemRows[0]["response_json"].as<std::string>();
-                tx->rollback();
+                tx.rollback();
                 return {OrderRepoStatus::IdempotencyReplay, std::nullopt, replayStatus, replayJson};
             }
         }
@@ -152,7 +152,7 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
                 "SELECT status FROM restaurant_tables WHERE restaurant_id = ? AND table_id = ? LIMIT 1",
                 restaurantId, *input.tableId);
             if (tblRows.empty() || tblRows[0]["status"].as<std::string>() == "INACTIVE") {
-                tx->rollback();
+                tx.rollback();
                 return {OrderRepoStatus::TableNotFound, std::nullopt, 404, ""};
             }
         }
@@ -164,19 +164,19 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
             if (sRows.empty() || sRows[0]["status"].as<std::string>() != "OPEN" ||
                 (input.tableId.has_value() &&
                  sRows[0]["table_id"].as<std::uint64_t>() != *input.tableId)) {
-                tx->rollback();
+                tx.rollback();
                 return {OrderRepoStatus::SessionInvalid, std::nullopt, 409, ""};
             }
         }
 
         const auto pricing =
-            order_sql::priceOrderItemsLocked(tx, restaurantId, taxBps, input.items);
+            order_sql::priceOrderItemsLocked(tx.tx(), restaurantId, taxBps, input.items);
         if (pricing.status == order_sql::PricingBuildStatus::InvalidMenuSelection) {
-            tx->rollback();
+            tx.rollback();
             return {OrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, ""};
         }
         if (pricing.status == order_sql::PricingBuildStatus::ItemUnavailable) {
-            tx->rollback();
+            tx.rollback();
             return {OrderRepoStatus::ItemUnavailable, std::nullopt, 409, ""};
         }
 
@@ -212,13 +212,13 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
             input.orderSource, stPlaced, payUnpaid, subDec, taxDec, discDec, totDec, notesVal, actorUserId);
         const std::uint64_t orderId = oRes.insertId();
 
-        order_sql::insertOrderLinesAndSnapshots(tx, restaurantId, orderId, pricing.lines);
-        order_sql::createKitchenTicketForOrder(tx, restaurantId, orderId);
+        order_sql::insertOrderLinesAndSnapshots(tx.tx(), restaurantId, orderId, pricing.lines);
+        order_sql::createKitchenTicketForOrder(tx.tx(), restaurantId, orderId);
 
         const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
-            tx, restaurantId, orderId, stPlaced, actorUserId);
+            tx.tx(), restaurantId, orderId, stPlaced, actorUserId);
         if (!invRes.ok) {
-            tx->rollback();
+            tx.rollback();
             return {OrderRepoStatus::InsufficientStock, std::nullopt, 409, "", invRes.message};
         }
 
@@ -236,9 +236,9 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
             "VALUES (?, ?, ?, ?, ?, JSON_OBJECT('orderNumber', ?, 'totalAmount', ?))",
             restaurantId, actorUserId, auditAction, entType, entId, generatedOrderNumber, totDec);
 
-        auto hydrated = order_sql::fetchOrderHydrated(tx, restaurantId, orderId);
+        auto hydrated = order_sql::fetchOrderHydrated(tx.tx(), restaurantId, orderId);
         if (!hydrated.has_value()) {
-            tx->rollback();
+            tx.rollback();
             throw std::runtime_error("Failed to reload created order");
         }
 
@@ -253,10 +253,10 @@ CreateStaffOrderRepoResult MySqlOrderRepository::createStaffOrder(
                 scope, *input.idempotencyKey, input.requestHash, status201, respJson);
         }
 
-        order_sql::commitTx(tx);
+        tx.commit();
         return {OrderRepoStatus::Ok, std::move(hydrated), 201, ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -267,31 +267,31 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
     std::uint64_t orderId,
     const std::string& targetStatus,
     const std::optional<std::string>& reason) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT status FROM orders WHERE restaurant_id = ? AND order_id = ? FOR UPDATE",
             restaurantId, orderId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {OrderRepoStatus::NotFound, std::nullopt, "", ""};
         }
 
         const std::string currentStatus = rows[0]["status"].as<std::string>();
         if (!isAllowedOrderTransition(currentStatus, targetStatus)) {
-            tx->rollback();
+            tx.rollback();
             return {OrderRepoStatus::InvalidTransition, std::nullopt, currentStatus, ""};
         }
 
         tx->execSqlSync(
             "UPDATE orders SET status = ? WHERE restaurant_id = ? AND order_id = ?",
             targetStatus, restaurantId, orderId);
-        order_sql::syncKitchenTicketStatus(tx, restaurantId, orderId, targetStatus);
+        order_sql::syncKitchenTicketStatus(tx.tx(), restaurantId, orderId, targetStatus);
 
         const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
-            tx, restaurantId, orderId, targetStatus, actorUserId);
+            tx.tx(), restaurantId, orderId, targetStatus, actorUserId);
         if (!invRes.ok) {
-            tx->rollback();
+            tx.rollback();
             return {OrderRepoStatus::InsufficientStock, std::nullopt, currentStatus,
                     invRes.message};
         }
@@ -311,11 +311,11 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
             "VALUES (?, ?, ?, ?, ?, JSON_OBJECT('oldStatus', ?, 'newStatus', ?))",
             restaurantId, actorUserId, auditAction, entType, entId, currentStatus, targetStatus);
 
-        auto updated = order_sql::fetchOrderHydrated(tx, restaurantId, orderId);
-        order_sql::commitTx(tx);
+        auto updated = order_sql::fetchOrderHydrated(tx.tx(), restaurantId, orderId);
+        tx.commit();
         return {OrderRepoStatus::Ok, std::move(updated), currentStatus, ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

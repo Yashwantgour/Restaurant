@@ -275,7 +275,7 @@ MenuRepoResult<models::MenuCategoryRecord> MySqlMenuRepository::createCategory(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const models::CreateCategoryInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const int activeInt = input.isActive ? 1 : 0;
         const auto res = tx->execSqlSync(
@@ -283,19 +283,19 @@ MenuRepoResult<models::MenuCategoryRecord> MySqlMenuRepository::createCategory(
             "VALUES (?, ?, ?, ?)",
             restaurantId, input.name, input.displayOrder, activeInt);
         const std::uint64_t categoryId = res.insertId();
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_CATEGORY_CREATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_CATEGORY_CREATED",
                        "menu_categories", categoryId, serializeDetail("name", input.name));
-        auto created = fetchCategoryById(tx, restaurantId, categoryId);
-        tx->execSqlSync("COMMIT");
+        auto created = fetchCategoryById(tx.tx(), restaurantId, categoryId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {MenuRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -305,11 +305,11 @@ MenuRepoResult<models::MenuCategoryRecord> MySqlMenuRepository::updateCategory(
     std::uint64_t actorUserId,
     std::uint64_t categoryId,
     const models::UpdateCategoryInput& patch) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto currentOpt = fetchCategoryById(tx, restaurantId, categoryId);
+        const auto currentOpt = fetchCategoryById(tx.tx(), restaurantId, categoryId);
         if (!currentOpt.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound, std::nullopt, 0};
         }
         const std::string nextName = patch.name.value_or(currentOpt->name);
@@ -321,19 +321,19 @@ MenuRepoResult<models::MenuCategoryRecord> MySqlMenuRepository::updateCategory(
             "SET name = ?, display_order = ?, is_active = ? "
             "WHERE restaurant_id = ? AND category_id = ?",
             nextName, nextOrder, nextActive, restaurantId, categoryId);
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_CATEGORY_UPDATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_CATEGORY_UPDATED",
                        "menu_categories", categoryId, serializeDetail("name", nextName));
-        auto updated = fetchCategoryById(tx, restaurantId, categoryId);
-        tx->execSqlSync("COMMIT");
+        auto updated = fetchCategoryById(tx.tx(), restaurantId, categoryId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {MenuRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -341,27 +341,27 @@ MenuRepoResult<models::MenuCategoryRecord> MySqlMenuRepository::updateCategory(
 MenuStatusResult MySqlMenuRepository::deleteCategory(std::uint64_t restaurantId,
                                                      std::uint64_t actorUserId,
                                                      std::uint64_t categoryId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto res = tx->execSqlSync(
             "DELETE FROM menu_categories WHERE restaurant_id = ? AND category_id = ?",
             restaurantId, categoryId);
         if (res.affectedRows() == 0) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound};
         }
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_CATEGORY_DELETED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_CATEGORY_DELETED",
                        "menu_categories", categoryId, "{}");
-        tx->execSqlSync("COMMIT");
+        tx.commit();
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isForeignKeyRestrict(ex)) {
             return {MenuRepoStatus::Conflict};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -410,19 +410,19 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::createItem(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const models::CreateMenuItemInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto maxItems = loadPlanMaxMenuItems(tx, restaurantId);
+        const auto maxItems = loadPlanMaxMenuItems(tx.tx(), restaurantId);
         const auto lockedItems = tx->execSqlSync(
             "SELECT item_id FROM menu_items WHERE restaurant_id = ? FOR UPDATE",
             restaurantId);
         if (lockedItems.size() >= maxItems) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::PlanLimitReached, std::nullopt, maxItems};
         }
 
-        if (!fetchCategoryById(tx, restaurantId, input.categoryId).has_value()) {
-            tx->rollback();
+        if (!fetchCategoryById(tx.tx(), restaurantId, input.categoryId).has_value()) {
+            tx.rollback();
             return {MenuRepoStatus::CategoryNotFound, std::nullopt, 0};
         }
 
@@ -436,13 +436,13 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::createItem(
             restaurantId, input.categoryId, input.name, descVal, input.price,
             imgVal, input.availabilityStatus, input.dietaryLabel);
         const std::uint64_t itemId = res.insertId();
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_CREATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ITEM_CREATED",
                        "menu_items", itemId, serializeDetail("name", input.name));
-        auto created = fetchItemById(tx, restaurantId, itemId);
-        tx->execSqlSync("COMMIT");
+        auto created = fetchItemById(tx.tx(), restaurantId, itemId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -452,18 +452,18 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::updateItem(
     std::uint64_t actorUserId,
     std::uint64_t itemId,
     const models::UpdateMenuItemInput& patch) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto currentOpt = fetchItemById(tx, restaurantId, itemId);
+        const auto currentOpt = fetchItemById(tx.tx(), restaurantId, itemId);
         if (!currentOpt.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound, std::nullopt, 0};
         }
 
         const std::uint64_t nextCatId = patch.categoryId.value_or(currentOpt->categoryId);
         if (nextCatId != currentOpt->categoryId &&
-            !fetchCategoryById(tx, restaurantId, nextCatId).has_value()) {
-            tx->rollback();
+            !fetchCategoryById(tx.tx(), restaurantId, nextCatId).has_value()) {
+            tx.rollback();
             return {MenuRepoStatus::CategoryNotFound, std::nullopt, 0};
         }
 
@@ -487,13 +487,13 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::updateItem(
             nextCatId, nextName, nextDesc, nextPrice, nextImg, nextAvail, nextDiet,
             restaurantId, itemId);
 
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_UPDATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ITEM_UPDATED",
                        "menu_items", itemId, serializeDetail("name", nextName));
-        auto updated = fetchItemById(tx, restaurantId, itemId);
-        tx->execSqlSync("COMMIT");
+        auto updated = fetchItemById(tx.tx(), restaurantId, itemId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -503,7 +503,7 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::updateItemAvailabili
     std::uint64_t actorUserId,
     std::uint64_t itemId,
     const std::string& availabilityStatus) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto res = tx->execSqlSync(
             "UPDATE menu_items SET availability_status = ? "
@@ -511,19 +511,19 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::updateItemAvailabili
             availabilityStatus, restaurantId, itemId);
         if (res.affectedRows() == 0) {
             // Distinguish unchanged status from missing item
-            if (!fetchItemById(tx, restaurantId, itemId).has_value()) {
-                tx->rollback();
+            if (!fetchItemById(tx.tx(), restaurantId, itemId).has_value()) {
+                tx.rollback();
                 return {MenuRepoStatus::NotFound, std::nullopt, 0};
             }
         }
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_AVAILABILITY_UPDATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ITEM_AVAILABILITY_UPDATED",
                        "menu_items", itemId,
                        serializeDetail("availabilityStatus", availabilityStatus));
-        auto updated = fetchItemById(tx, restaurantId, itemId);
-        tx->execSqlSync("COMMIT");
+        auto updated = fetchItemById(tx.tx(), restaurantId, itemId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -531,27 +531,27 @@ MenuRepoResult<models::MenuItemRecord> MySqlMenuRepository::updateItemAvailabili
 MenuStatusResult MySqlMenuRepository::deleteItem(std::uint64_t restaurantId,
                                                  std::uint64_t actorUserId,
                                                  std::uint64_t itemId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto res = tx->execSqlSync(
             "DELETE FROM menu_items WHERE restaurant_id = ? AND item_id = ?",
             restaurantId, itemId);
         if (res.affectedRows() == 0) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound};
         }
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_DELETED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ITEM_DELETED",
                        "menu_items", itemId, "{}");
-        tx->execSqlSync("COMMIT");
+        tx.commit();
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isForeignKeyRestrict(ex)) {
             return {MenuRepoStatus::Conflict};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -561,10 +561,10 @@ MenuRepoResult<models::ItemVariantRecord> MySqlMenuRepository::createVariant(
     std::uint64_t actorUserId,
     std::uint64_t itemId,
     const models::CreateVariantInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        if (!fetchItemById(tx, restaurantId, itemId).has_value()) {
-            tx->rollback();
+        if (!fetchItemById(tx.tx(), restaurantId, itemId).has_value()) {
+            tx.rollback();
             return {MenuRepoStatus::NotFound, std::nullopt, 0};
         }
         const int activeInt = input.isActive ? 1 : 0;
@@ -573,19 +573,19 @@ MenuRepoResult<models::ItemVariantRecord> MySqlMenuRepository::createVariant(
             "VALUES (?, ?, ?, ?, ?)",
             restaurantId, itemId, input.name, input.priceDelta, activeInt);
         const std::uint64_t variantId = res.insertId();
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_VARIANT_CREATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_VARIANT_CREATED",
                        "item_variants", variantId, serializeDetail("name", input.name));
-        auto created = fetchVariantById(tx, restaurantId, itemId, variantId);
-        tx->execSqlSync("COMMIT");
+        auto created = fetchVariantById(tx.tx(), restaurantId, itemId, variantId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {MenuRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -596,11 +596,11 @@ MenuRepoResult<models::ItemVariantRecord> MySqlMenuRepository::updateVariant(
     std::uint64_t itemId,
     std::uint64_t variantId,
     const models::UpdateVariantInput& patch) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto cur = fetchVariantById(tx, restaurantId, itemId, variantId);
+        const auto cur = fetchVariantById(tx.tx(), restaurantId, itemId, variantId);
         if (!cur.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound, std::nullopt, 0};
         }
         const std::string nextName = patch.name.value_or(cur->name);
@@ -611,19 +611,19 @@ MenuRepoResult<models::ItemVariantRecord> MySqlMenuRepository::updateVariant(
             "UPDATE item_variants SET name = ?, price_delta = ?, is_active = ? "
             "WHERE restaurant_id = ? AND item_id = ? AND variant_id = ?",
             nextName, nextDelta, nextActive, restaurantId, itemId, variantId);
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_VARIANT_UPDATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_VARIANT_UPDATED",
                        "item_variants", variantId, serializeDetail("name", nextName));
-        auto updated = fetchVariantById(tx, restaurantId, itemId, variantId);
-        tx->execSqlSync("COMMIT");
+        auto updated = fetchVariantById(tx.tx(), restaurantId, itemId, variantId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {MenuRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -632,28 +632,28 @@ MenuStatusResult MySqlMenuRepository::deleteVariant(std::uint64_t restaurantId,
                                                     std::uint64_t actorUserId,
                                                     std::uint64_t itemId,
                                                     std::uint64_t variantId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto res = tx->execSqlSync(
             "DELETE FROM item_variants "
             "WHERE restaurant_id = ? AND item_id = ? AND variant_id = ?",
             restaurantId, itemId, variantId);
         if (res.affectedRows() == 0) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound};
         }
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_VARIANT_DELETED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_VARIANT_DELETED",
                        "item_variants", variantId, "{}");
-        tx->execSqlSync("COMMIT");
+        tx.commit();
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isForeignKeyRestrict(ex)) {
             return {MenuRepoStatus::Conflict};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -675,7 +675,7 @@ MenuRepoResult<models::AddOnRecord> MySqlMenuRepository::createAddOn(
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     const models::CreateAddOnInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const int activeInt = input.isActive ? 1 : 0;
         const auto res = tx->execSqlSync(
@@ -683,19 +683,19 @@ MenuRepoResult<models::AddOnRecord> MySqlMenuRepository::createAddOn(
             "VALUES (?, ?, ?, ?)",
             restaurantId, input.name, input.price, activeInt);
         const std::uint64_t addonId = res.insertId();
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ADDON_CREATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ADDON_CREATED",
                        "add_ons", addonId, serializeDetail("name", input.name));
-        auto created = fetchAddOnById(tx, restaurantId, addonId);
-        tx->execSqlSync("COMMIT");
+        auto created = fetchAddOnById(tx.tx(), restaurantId, addonId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(created), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {MenuRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -705,11 +705,11 @@ MenuRepoResult<models::AddOnRecord> MySqlMenuRepository::updateAddOn(
     std::uint64_t actorUserId,
     std::uint64_t addonId,
     const models::UpdateAddOnInput& patch) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const auto cur = fetchAddOnById(tx, restaurantId, addonId);
+        const auto cur = fetchAddOnById(tx.tx(), restaurantId, addonId);
         if (!cur.has_value()) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound, std::nullopt, 0};
         }
         const std::string nextName = patch.name.value_or(cur->name);
@@ -720,19 +720,19 @@ MenuRepoResult<models::AddOnRecord> MySqlMenuRepository::updateAddOn(
             "UPDATE add_ons SET name = ?, price = ?, is_active = ? "
             "WHERE restaurant_id = ? AND addon_id = ?",
             nextName, nextPrice, nextActive, restaurantId, addonId);
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ADDON_UPDATED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ADDON_UPDATED",
                        "add_ons", addonId, serializeDetail("name", nextName));
-        auto updated = fetchAddOnById(tx, restaurantId, addonId);
-        tx->execSqlSync("COMMIT");
+        auto updated = fetchAddOnById(tx.tx(), restaurantId, addonId);
+        tx.commit();
         return {MenuRepoStatus::Ok, std::move(updated), 0};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isDuplicateKey(ex)) {
             return {MenuRepoStatus::DuplicateEntry, std::nullopt, 0};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -740,27 +740,27 @@ MenuRepoResult<models::AddOnRecord> MySqlMenuRepository::updateAddOn(
 MenuStatusResult MySqlMenuRepository::deleteAddOn(std::uint64_t restaurantId,
                                                   std::uint64_t actorUserId,
                                                   std::uint64_t addonId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto res = tx->execSqlSync(
             "DELETE FROM add_ons WHERE restaurant_id = ? AND addon_id = ?",
             restaurantId, addonId);
         if (res.affectedRows() == 0) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound};
         }
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ADDON_DELETED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ADDON_DELETED",
                        "add_ons", addonId, "{}");
-        tx->execSqlSync("COMMIT");
+        tx.commit();
         return {MenuRepoStatus::Ok};
     } catch (const drogon::orm::SqlError& ex) {
-        tx->rollback();
+        tx.rollback();
         if (isForeignKeyRestrict(ex)) {
             return {MenuRepoStatus::Conflict};
         }
         throw;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -769,24 +769,24 @@ MenuStatusResult MySqlMenuRepository::attachAddOnToItem(std::uint64_t restaurant
                                                           std::uint64_t actorUserId,
                                                           std::uint64_t itemId,
                                                           std::uint64_t addonId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        if (!fetchItemById(tx, restaurantId, itemId).has_value() ||
-            !fetchAddOnById(tx, restaurantId, addonId).has_value()) {
-            tx->rollback();
+        if (!fetchItemById(tx.tx(), restaurantId, itemId).has_value() ||
+            !fetchAddOnById(tx.tx(), restaurantId, addonId).has_value()) {
+            tx.rollback();
             return {MenuRepoStatus::NotFound};
         }
         tx->execSqlSync(
             "INSERT IGNORE INTO item_addons (restaurant_id, item_id, addon_id) "
             "VALUES (?, ?, ?)",
             restaurantId, itemId, addonId);
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_ADDON_ATTACHED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ITEM_ADDON_ATTACHED",
                        "item_addons", itemId,
                        serializeDetail("addonId", std::to_string(addonId)));
-        tx->execSqlSync("COMMIT");
+        tx.commit();
         return {MenuRepoStatus::Ok};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -795,23 +795,23 @@ MenuStatusResult MySqlMenuRepository::detachAddOnFromItem(std::uint64_t restaura
                                                             std::uint64_t actorUserId,
                                                             std::uint64_t itemId,
                                                             std::uint64_t addonId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto res = tx->execSqlSync(
             "DELETE FROM item_addons "
             "WHERE restaurant_id = ? AND item_id = ? AND addon_id = ?",
             restaurantId, itemId, addonId);
         if (res.affectedRows() == 0) {
-            tx->rollback();
+            tx.rollback();
             return {MenuRepoStatus::NotFound};
         }
-        writeMenuAudit(tx, restaurantId, actorUserId, "MENU_ITEM_ADDON_DETACHED",
+        writeMenuAudit(tx.tx(), restaurantId, actorUserId, "MENU_ITEM_ADDON_DETACHED",
                        "item_addons", itemId,
                        serializeDetail("addonId", std::to_string(addonId)));
-        tx->execSqlSync("COMMIT");
+        tx.commit();
         return {MenuRepoStatus::Ok};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

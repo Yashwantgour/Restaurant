@@ -108,11 +108,11 @@ drogon::orm::DbClientPtr MySqlEmployeeRepository::db() const {
 InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
     const middleware::TenantContext& ctx,
     const models::InviteEmployeeInput& input) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
-        const std::uint32_t maxEmployees = loadPlanMaxEmployees(tx, ctx.restaurantId);
+        const std::uint32_t maxEmployees = loadPlanMaxEmployees(tx.tx(), ctx.restaurantId);
         const std::uint32_t currentMembers =
-            countActiveNonRemovedMembersLocked(tx, ctx.restaurantId);
+            countActiveNonRemovedMembersLocked(tx.tx(), ctx.restaurantId);
 
         const auto existingUserRows = tx->execSqlSync(
             "SELECT user_id, status FROM users WHERE email = ? LIMIT 1 FOR UPDATE",
@@ -124,7 +124,7 @@ InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
 
         if (existingUserRows.empty()) {
             if (currentMembers >= maxEmployees) {
-                tx->rollback();
+                tx.rollback();
                 return {InviteEmployeeRepoStatus::PlanLimitReached, std::nullopt, false};
             }
 
@@ -166,11 +166,11 @@ InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
             if (!memberRows.empty()) {
                 const std::string prevStatus = memberRows[0]["status"].as<std::string>();
                 if (prevStatus != "REMOVED") {
-                    tx->rollback();
+                    tx.rollback();
                     return {InviteEmployeeRepoStatus::AlreadyMember, std::nullopt, false};
                 }
                 if (currentMembers >= maxEmployees) {
-                    tx->rollback();
+                    tx.rollback();
                     return {InviteEmployeeRepoStatus::PlanLimitReached, std::nullopt, false};
                 }
                 const std::uint64_t existingMemberId =
@@ -187,12 +187,13 @@ InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
                     "VALUES (?, ?, 'EMPLOYEE_INVITED', 'restaurant_member', ?, JSON_OBJECT('role', ?))",
                     ctx.restaurantId, ctx.userId, std::to_string(existingMemberId), input.role);
 
-                auto rec = fetchEmployeeById(tx, ctx.restaurantId, existingMemberId);
+                auto rec = fetchEmployeeById(tx.tx(), ctx.restaurantId, existingMemberId);
+                tx.commit();
                 return {InviteEmployeeRepoStatus::Created, std::move(rec), false};
             }
 
             if (currentMembers >= maxEmployees) {
-                tx->rollback();
+                tx.rollback();
                 return {InviteEmployeeRepoStatus::PlanLimitReached, std::nullopt, false};
             }
         }
@@ -209,10 +210,11 @@ InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
             ctx.restaurantId, ctx.userId, std::to_string(memberId),
             input.role, targetMemberStatus);
 
-        auto rec = fetchEmployeeById(tx, ctx.restaurantId, memberId);
+        auto rec = fetchEmployeeById(tx.tx(), ctx.restaurantId, memberId);
+        tx.commit();
         return {InviteEmployeeRepoStatus::Created, std::move(rec), newUserCreated};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -248,7 +250,7 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeRole(
     const middleware::TenantContext& ctx,
     std::uint64_t memberId,
     const std::string& newRole) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT member_id, user_id, role, status FROM restaurant_members "
@@ -256,7 +258,7 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeRole(
             "LIMIT 1 FOR UPDATE",
             ctx.restaurantId, memberId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::NotFound, std::nullopt};
         }
 
@@ -264,13 +266,13 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeRole(
         const std::string currentStatus = rows[0]["status"].as<std::string>();
 
         if (ctx.role != "OWNER" && (currentRole == "OWNER" || newRole == "OWNER")) {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::CannotModifyOwner, std::nullopt};
         }
 
         if (currentRole == "OWNER" && newRole != "OWNER" && currentStatus == "ACTIVE" &&
-            countActiveOwners(tx, ctx.restaurantId) <= 1) {
-            tx->rollback();
+            countActiveOwners(tx.tx(), ctx.restaurantId) <= 1) {
+            tx.rollback();
             return {EmployeeMutationStatus::LastOwnerProtected, std::nullopt};
         }
 
@@ -283,10 +285,11 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeRole(
             "VALUES (?, ?, 'EMPLOYEE_ROLE_UPDATED', 'restaurant_member', ?, JSON_OBJECT('oldRole', ?, 'newRole', ?))",
             ctx.restaurantId, ctx.userId, std::to_string(memberId), currentRole, newRole);
 
-        auto rec = fetchEmployeeById(tx, ctx.restaurantId, memberId);
+        auto rec = fetchEmployeeById(tx.tx(), ctx.restaurantId, memberId);
+        tx.commit();
         return {EmployeeMutationStatus::Updated, std::move(rec)};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -295,7 +298,7 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeStatus(
     const middleware::TenantContext& ctx,
     std::uint64_t memberId,
     const std::string& newStatus) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT member_id, user_id, role, status FROM restaurant_members "
@@ -303,7 +306,7 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeStatus(
             "LIMIT 1 FOR UPDATE",
             ctx.restaurantId, memberId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::NotFound, std::nullopt};
         }
 
@@ -312,16 +315,16 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeStatus(
         const std::string currentStatus = rows[0]["status"].as<std::string>();
 
         if (memberId == ctx.memberId && newStatus != "ACTIVE") {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::CannotModifySelf, std::nullopt};
         }
         if (ctx.role != "OWNER" && currentRole == "OWNER") {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::CannotModifyOwner, std::nullopt};
         }
         if (currentRole == "OWNER" && currentStatus == "ACTIVE" && newStatus != "ACTIVE" &&
-            countActiveOwners(tx, ctx.restaurantId) <= 1) {
-            tx->rollback();
+            countActiveOwners(tx.tx(), ctx.restaurantId) <= 1) {
+            tx.rollback();
             return {EmployeeMutationStatus::LastOwnerProtected, std::nullopt};
         }
 
@@ -341,10 +344,11 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeStatus(
             "VALUES (?, ?, 'EMPLOYEE_STATUS_UPDATED', 'restaurant_member', ?, JSON_OBJECT('oldStatus', ?, 'newStatus', ?))",
             ctx.restaurantId, ctx.userId, std::to_string(memberId), currentStatus, newStatus);
 
-        auto rec = fetchEmployeeById(tx, ctx.restaurantId, memberId);
+        auto rec = fetchEmployeeById(tx.tx(), ctx.restaurantId, memberId);
+        tx.commit();
         return {EmployeeMutationStatus::Updated, std::move(rec)};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -352,7 +356,7 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeStatus(
 EmployeeMutationResult MySqlEmployeeRepository::removeEmployee(
     const middleware::TenantContext& ctx,
     std::uint64_t memberId) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT member_id, user_id, role, status FROM restaurant_members "
@@ -360,7 +364,7 @@ EmployeeMutationResult MySqlEmployeeRepository::removeEmployee(
             "LIMIT 1 FOR UPDATE",
             ctx.restaurantId, memberId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::NotFound, std::nullopt};
         }
 
@@ -368,16 +372,16 @@ EmployeeMutationResult MySqlEmployeeRepository::removeEmployee(
         const std::string currentStatus = rows[0]["status"].as<std::string>();
 
         if (memberId == ctx.memberId) {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::CannotModifySelf, std::nullopt};
         }
         if (ctx.role != "OWNER" && currentRole == "OWNER") {
-            tx->rollback();
+            tx.rollback();
             return {EmployeeMutationStatus::CannotModifyOwner, std::nullopt};
         }
         if (currentRole == "OWNER" && currentStatus == "ACTIVE" &&
-            countActiveOwners(tx, ctx.restaurantId) <= 1) {
-            tx->rollback();
+            countActiveOwners(tx.tx(), ctx.restaurantId) <= 1) {
+            tx.rollback();
             return {EmployeeMutationStatus::LastOwnerProtected, std::nullopt};
         }
 
@@ -391,9 +395,10 @@ EmployeeMutationResult MySqlEmployeeRepository::removeEmployee(
             "VALUES (?, ?, 'EMPLOYEE_REMOVED', 'restaurant_member', ?, JSON_OBJECT('previousRole', ?))",
             ctx.restaurantId, ctx.userId, std::to_string(memberId), currentRole);
 
+        tx.commit();
         return {EmployeeMutationStatus::Updated, std::nullopt};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -402,7 +407,7 @@ AcceptInviteRepoStatus MySqlEmployeeRepository::acceptInvitation(
     const std::string& tokenHash,
     const std::string& newPasswordHash,
     const std::optional<std::string>& updatedName) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT token_id, user_id, used_at IS NOT NULL AS is_used, "
@@ -410,16 +415,16 @@ AcceptInviteRepoStatus MySqlEmployeeRepository::acceptInvitation(
             "FROM email_verification_tokens WHERE token_hash = ? FOR UPDATE",
             tokenHash);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return AcceptInviteRepoStatus::InvalidOrUsed;
         }
         const auto& row = rows[0];
         if (row["is_used"].as<int>() != 0) {
-            tx->rollback();
+            tx.rollback();
             return AcceptInviteRepoStatus::InvalidOrUsed;
         }
         if (row["is_expired"].as<int>() != 0) {
-            tx->rollback();
+            tx.rollback();
             return AcceptInviteRepoStatus::Expired;
         }
 
@@ -431,7 +436,7 @@ AcceptInviteRepoStatus MySqlEmployeeRepository::acceptInvitation(
             "WHERE token_id = ? AND used_at IS NULL",
             tokenId);
         if (updTok.affectedRows() != 1) {
-            tx->rollback();
+            tx.rollback();
             return AcceptInviteRepoStatus::InvalidOrUsed;
         }
 
@@ -454,9 +459,10 @@ AcceptInviteRepoStatus MySqlEmployeeRepository::acceptInvitation(
             "WHERE user_id = ? AND status = 'INVITED'",
             userId);
 
+        tx.commit();
         return AcceptInviteRepoStatus::Accepted;
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

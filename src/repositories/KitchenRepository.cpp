@@ -213,7 +213,7 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
     std::uint64_t ticketId,
     const std::string& targetStatus,
     const std::optional<std::string>& reason) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT kt.order_id, kt.status AS ticket_status, o.status AS order_status "
@@ -222,7 +222,7 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
             "WHERE kt.restaurant_id = ? AND kt.ticket_id = ? FOR UPDATE",
             restaurantId, ticketId);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {KitchenRepoStatus::NotFound, std::nullopt, "", ""};
         }
 
@@ -233,7 +233,7 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
         if (!isAllowedTicketTransition(currentTicketStatus, targetStatus) ||
             (currentOrderStatus != "PLACED" && currentOrderStatus != "ACCEPTED" &&
              currentOrderStatus != "PREPARING")) {
-            tx->rollback();
+            tx.rollback();
             return {KitchenRepoStatus::InvalidTransition, std::nullopt, currentTicketStatus, ""};
         }
 
@@ -261,12 +261,12 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
                 restaurantId, orderId, currentOrderStatus, targetStatus, actorUserId, histReason);
         }
 
-        order_sql::syncKitchenTicketStatus(tx, restaurantId, orderId, targetStatus);
+        order_sql::syncKitchenTicketStatus(tx.tx(), restaurantId, orderId, targetStatus);
 
         const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
-            tx, restaurantId, orderId, targetStatus, actorUserId);
+            tx.tx(), restaurantId, orderId, targetStatus, actorUserId);
         if (!invRes.ok) {
-            tx->rollback();
+            tx.rollback();
             return {KitchenRepoStatus::InsufficientStock, std::nullopt, currentTicketStatus,
                     invRes.message};
         }
@@ -281,11 +281,11 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
             restaurantId, actorUserId, auditAction, entType, entId, orderId, currentTicketStatus,
             targetStatus);
 
-        auto updated = fetchOneTicket(tx, restaurantId, "kt.ticket_id", ticketId);
-        order_sql::commitTx(tx);
+        auto updated = fetchOneTicket(tx.tx(), restaurantId, "kt.ticket_id", ticketId);
+        tx.commit();
         return {KitchenRepoStatus::Ok, std::move(updated), targetStatus, ""};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

@@ -9,10 +9,6 @@
 
 namespace restaurant::repositories::order_sql {
 
-void commitTx(const std::shared_ptr<drogon::orm::Transaction>& tx) {
-    tx->execSqlSync("COMMIT");
-}
-
 std::int64_t decimalToCents(const std::string& val) {
     if (val.empty()) {
         return 0;

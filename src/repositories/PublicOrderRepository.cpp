@@ -17,10 +17,6 @@
 namespace restaurant::repositories {
 namespace {
 
-void commitTx(const std::shared_ptr<drogon::orm::Transaction>& tx) {
-    tx->execSqlSync("COMMIT");
-}
-
 std::int64_t decimalToCents(const std::string& val) {
     if (val.empty()) {
         return 0;
@@ -403,7 +399,7 @@ PublicSessionOpenRepoResult MySqlPublicOrderRepository::openPublicTableSession(
     const std::string& slug,
     const std::string& qrTokenHash,
     const std::string& sessionTokenHash) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
             "SELECT r.restaurant_id, r.status AS rest_status, rt.table_id, rt.table_name, "
@@ -413,13 +409,13 @@ PublicSessionOpenRepoResult MySqlPublicOrderRepository::openPublicTableSession(
             "WHERE r.slug = ? AND rt.qr_token_hash = ? LIMIT 1 FOR UPDATE",
             slug, qrTokenHash);
         if (rows.empty()) {
-            tx->rollback();
+            tx.rollback();
             return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt};
         }
         const std::string restStatus = rows[0]["rest_status"].as<std::string>();
         const std::string tblStatus = rows[0]["table_status"].as<std::string>();
         if (restStatus != "ACTIVE" || tblStatus == "INACTIVE") {
-            tx->rollback();
+            tx.rollback();
             return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt};
         }
 
@@ -461,10 +457,10 @@ PublicSessionOpenRepoResult MySqlPublicOrderRepository::openPublicTableSession(
         rec.status = "OPEN";
         rec.openedAt = sRow.empty() ? "" : sRow[0]["opened_at"].as<std::string>();
 
-        commitTx(tx);
+        tx.commit();
         return {PublicOrderRepoStatus::Ok, std::move(rec)};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }
@@ -472,14 +468,14 @@ PublicSessionOpenRepoResult MySqlPublicOrderRepository::openPublicTableSession(
 PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
     const models::PlacePublicOrderInput& input,
     const std::string& generatedOrderNumber) {
-    auto tx = db()->newTransaction();
+    TransactionScope tx(db());
     try {
         const auto restRows = tx->execSqlSync(
             "SELECT restaurant_id, status, currency, CAST(tax_rate_percent AS CHAR) AS tax_rate_percent "
             "FROM restaurants WHERE slug = ? LIMIT 1",
             input.slug);
         if (restRows.empty() || restRows[0]["status"].as<std::string>() != "ACTIVE") {
-            tx->rollback();
+            tx.rollback();
             return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
         }
 
@@ -496,12 +492,12 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
             if (!idemRows.empty()) {
                 const std::string prevHash = idemRows[0]["request_hash"].as<std::string>();
                 if (prevHash != input.requestHash) {
-                    tx->rollback();
+                    tx.rollback();
                     return {PublicOrderRepoStatus::IdempotencyConflict, std::nullopt, 409, "", false};
                 }
                 const auto replayStatus = idemRows[0]["response_status"].as<std::uint16_t>();
                 const std::string replayJson = idemRows[0]["response_json"].as<std::string>();
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::IdempotencyReplay, std::nullopt,
                         replayStatus, replayJson, false};
             }
@@ -520,15 +516,15 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                 "WHERE ds.restaurant_id = ? AND ds.session_token_hash = ? LIMIT 1 FOR UPDATE",
                 restaurantId, *input.sessionTokenHash);
             if (sRows.empty()) {
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 404, "", false};
             }
             if (sRows[0]["session_status"].as<std::string>() != "OPEN") {
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::SessionClosed, std::nullopt, 409, "", false};
             }
             if (sRows[0]["table_status"].as<std::string>() == "INACTIVE") {
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
             }
             sessionId = sRows[0]["session_id"].as<std::uint64_t>();
@@ -539,12 +535,12 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                 "WHERE restaurant_id = ? AND qr_token_hash = ? LIMIT 1 FOR UPDATE",
                 restaurantId, *input.qrTokenHash);
             if (tRows.empty()) {
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 404, "", false};
             }
             const std::string tStatus = tRows[0]["status"].as<std::string>();
             if (tStatus == "INACTIVE") {
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
             }
             tableId = tRows[0]["table_id"].as<std::uint64_t>();
@@ -563,7 +559,7 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                     occ, restaurantId, tableId);
             }
         } else {
-            tx->rollback();
+            tx.rollback();
             return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 400, "", false};
         }
 
@@ -606,11 +602,11 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                 "FROM menu_items WHERE restaurant_id = ? AND item_id = ? LIMIT 1",
                 restaurantId, lineReq.itemId);
             if (itemRows.empty()) {
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
             }
             if (itemRows[0]["availability_status"].as<std::string>() != "AVAILABLE") {
-                tx->rollback();
+                tx.rollback();
                 return {PublicOrderRepoStatus::ItemUnavailable, std::nullopt, 409, "", false};
             }
 
@@ -629,7 +625,7 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                     "LIMIT 1",
                     restaurantId, lineReq.itemId, *lineReq.variantId);
                 if (varRows.empty()) {
-                    tx->rollback();
+                    tx.rollback();
                     return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
                 }
                 line.variantId = *lineReq.variantId;
@@ -651,7 +647,7 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                     "LIMIT 1",
                     restaurantId, lineReq.itemId, addonId);
                 if (aoRows.empty()) {
-                    tx->rollback();
+                    tx.rollback();
                     return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
                 }
                 ComputedAddon ca;
@@ -734,12 +730,12 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
             }
         }
 
-        order_sql::createKitchenTicketForOrder(tx, restaurantId, orderId);
+        order_sql::createKitchenTicketForOrder(tx.tx(), restaurantId, orderId);
 
         const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
-            tx, restaurantId, orderId, statusPlaced, std::nullopt);
+            tx.tx(), restaurantId, orderId, statusPlaced, std::nullopt);
         if (!invRes.ok) {
-            tx->rollback();
+            tx.rollback();
             return {PublicOrderRepoStatus::ItemUnavailable, std::nullopt, 409, "", false};
         }
 
@@ -757,9 +753,9 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
             "VALUES (?, NULL, ?, ?, ?, JSON_OBJECT('orderNumber', ?, 'totalAmount', ?))",
             restaurantId, auditAction, auditEnt, auditEntId, generatedOrderNumber, totalDec);
 
-        auto hydrated = fetchOrderHydrated(tx, restaurantId, orderId);
+        auto hydrated = fetchOrderHydrated(tx.tx(), restaurantId, orderId);
         if (!hydrated.has_value()) {
-            tx->rollback();
+            tx.rollback();
             throw std::runtime_error("Failed to reload created order");
         }
 
@@ -773,10 +769,10 @@ PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
                 scope, *input.idempotencyKey, input.requestHash, status201, respJson);
         }
 
-        commitTx(tx);
+        tx.commit();
         return {PublicOrderRepoStatus::Ok, std::move(hydrated), 201, "", openedNewSession};
     } catch (...) {
-        tx->rollback();
+        tx.rollback();
         throw;
     }
 }

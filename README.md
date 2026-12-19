@@ -1,3 +1,4 @@
+
 # Multi-Restaurant SaaS Management & Kitchen Automation Platform
 
 A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL 8 (InnoDB)**, **REST APIs**, **authenticated WebSockets**, and **HTML5/CSS3/JavaScript** role-based dashboards.
