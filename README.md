@@ -25,7 +25,11 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
   - Task 18 — Reports & Analytics (`ReportRepository`, `ReportService`, `ReportsController`, `/api/v1/reports/*`, daily/weekly/monthly sales, top items, category sales, payment breakdown, cancelled orders, inventory consumption, and `frontend/reports/` BI UI)
   - Task 19 — Subscription Management (`SubscriptionRepository`, `SubscriptionService`, `SubscriptionController`, `/api/v1/subscription-plans`, `/api/v1/subscriptions/*`, live usage quotas, upgrades/downgrades, renewals, real-time expiry fallback, and `frontend/subscriptions/` UI)
   - Task 20 — Super Admin Dashboard (`PlatformAdminRepository`, `PlatformAdminService`, `PlatformAdminController`, `/api/v1/admin/*` & `/api/v1/platform/*` with isolated `SUPER_ADMIN` auth, tenant suspension/reactivation, plan catalog administration, audit logs, and `frontend/admin/` SPA)
-- See [TASK_STATUS.md](./TASK_STATUS.md) for the 24-task dependency-aware execution plan.
+  - Task 21 — Frontend Integration & Polish (Unified Portal Hub `/`, shared multi-workspace switcher `frontend/shared/workspace.js`, Owner Console `/owner/`, Kitchen Display `/kitchen/` + `/ws/kitchen`, Customer QR Ordering `/customer/`, and multi-workspace updates across all role SPAs)
+  - Task 22 — Testing & Security Audit (HTTP security headers, origin-restricted CORS + `Vary: Origin`, `tests/security/test_security_audit.cpp`, `tests/concurrency/test_concurrency_audit.cpp`, **50/50** `ctest`, and live MySQL 8 concurrency/security E2E)
+  - Task 23 — Deployment (`docker-compose.prod.yml`, `docker/nginx/` TLS 1.2/1.3 & `wss://` proxy with HTTP->HTTPS redirect and HSTS, plus atomic mode-0600 `scripts/backup.sh` and checksum-verified `scripts/restore.sh`)
+  - Task 24 — Final Documentation & 22-Step End-to-End Acceptance Verification (README, architecture/CN/OS/OOP/DBMS summary, synced feature/security/testing checklists, and full end-to-end SaaS acceptance run)
+- See [TASK_STATUS.md](./TASK_STATUS.md) for all **24/24** completed tasks.
 
 ## Repository Structure
 
@@ -33,11 +37,14 @@ A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL
 Restaurant/
 ├── CMakeLists.txt
 ├── .env.example
+├── .gitattributes
 ├── .gitignore
 ├── docker-compose.yml
+├── docker-compose.prod.yml
 ├── TASK_STATUS.md
 ├── docker/
-│   └── Dockerfile
+│   ├── Dockerfile
+│   └── nginx/             # Nginx TLS 1.2/1.3 & wss:// reverse proxy (nginx.conf, entrypoint.sh)
 ├── docs/                  # Architecture, DB schema, API spec, security & roadmap
 ├── include/
 │   ├── config/            # AppConfig
@@ -105,7 +112,19 @@ Restaurant/
    }
    ```
 
-### Option 2: Native Linux Build (Ubuntu / Debian with Drogon installed)
+### Option 2: Production Deployment with Nginx HTTPS/TLS & WebSockets
+
+1. Provide non-default secrets (`DB_PASSWORD`, `DB_ROOT_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `PAYMENT_WEBHOOK_SECRET`), set `FRONTEND_BASE_URL` / `CORS_ALLOWED_ORIGINS`, and mount CA certificates at `/etc/nginx/certs/server.{crt,key}` (or rely on the runtime self-signed fallback for local evaluation):
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+2. Backup and restore MySQL 8 safely using the provided scripts:
+   ```bash
+   DB_PASSWORD=... ./scripts/backup.sh backups/restaurant_saas.sql.gz
+   DB_PASSWORD=... ./scripts/restore.sh backups/restaurant_saas.sql.gz
+   ```
+
+### Option 3: Native Linux Build (Ubuntu / Debian with Drogon installed)
 
 1. Install dependencies: C++20 compiler (`g++` / `clang++`), `cmake` (>= 3.20), `ninja-build`, `libdrogon-dev` (or Drogon built from source), and `libgtest-dev`.
 2. Configure, build, and run tests:

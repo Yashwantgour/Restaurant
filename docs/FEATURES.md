@@ -36,35 +36,43 @@ server-side pricing and order status.
 Live ticket queue, accept/start/ready workflow, order history and
 reconnect synchronization.
 
-### POS and billing
+### POS, billing, and payment webhooks
 
-Waiter-assisted order entry, cashier queue, invoice generation, cash
-payment record and bill closing.
+Waiter-assisted POS order entry, cashier checkout queue, server-calculated
+invoices with discounts/GST, multi-method payment settlement (Cash, Card, UPI,
+Online), HMAC-SHA256 webhook verification (`X-Payment-Signature`), payment
+history, and full/partial void refunds.
+
+### Subscriptions and quotas
+
+Free starter plan provisioned automatically on owner signup, Starter/Pro plan
+catalog, live employee/table/menu usage tracking, atomic upgrades, downgrade
+quota checks, renewals, lazy expiry fallback, and cancellation to Free.
 
 ### Inventory
 
-Ingredients, recipes, stock movements, low-stock alerts and purchase
-records.
+Ingredients, recipe ingredient mapping, configurable order lifecycle stage
+deduction (`PLACED`/`ACCEPTED`/`PREPARING`/`READY`/`SERVED`/`COMPLETED`),
+duplicate-deduction guard, cancellation restoration, low-stock alerts,
+suppliers, purchase orders, and stock ledger history.
 
 ### Reports
 
-Daily/monthly sales, top items, order summaries and inventory reports.
+Daily/weekly/monthly sales trends, top items, category-wise sales, payment
+breakdowns, cancelled order tracking, and inventory consumption reports.
 
 ### Platform admin
 
-Restaurant counts, active/suspended tenants, plan management, audit logs
-and platform health.
+Restaurant counts, active/suspended tenants, plan catalog management,
+immutable audit logs, and platform health strictly gated by `SUPER_ADMIN`.
 
-## Advanced / later
+## Future Enhancements
 
--   Online payment gateway and refunds.
--   Station-specific kitchen tickets and preparation timers.
--   Email and in-app notifications.
--   Multi-branch restaurant organizations.
--   Advanced sales, waste and profitability analytics.
--   Paid SaaS plans and subscription billing.
--   Takeaway and delivery workflow.
--   Customer loyalty, coupons and points.
+-   Multi-branch restaurant organizations and centralized kitchen routing.
+-   Production SMTP/SMS provider delivery adapter (replacing dev log sender).
+-   Takeaway and delivery dispatch workflows.
+-   Customer loyalty, coupons, and reward points.
+-   Redis Pub/Sub adapter for multi-instance WebSocket scaling.
 
 ## Product principles
 

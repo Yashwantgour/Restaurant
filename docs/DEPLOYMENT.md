@@ -26,38 +26,38 @@ C++20 compiler, CMake, Drogon dependencies, MySQL client library, MySQL
 
 ### Application
 
--   [ ] Release build
--   [ ] secrets loaded from environment/secret manager
--   [ ] health endpoint
--   [ ] structured logs
--   [ ] safe exception handling
--   [ ] no debug endpoints exposed
+-   [x] Release build (`docker/Dockerfile`)
+-   [x] secrets loaded from environment/secret manager
+-   [x] health endpoint (`GET /api/v1/health`)
+-   [x] structured logs
+-   [x] safe exception handling
+-   [x] no debug endpoints exposed
 
 ### Database
 
--   [ ] least-privilege credentials
--   [ ] versioned migrations applied
--   [ ] foreign keys and indexes verified
--   [ ] automated backups enabled
--   [ ] restoration tested
--   [ ] connection pool configured
+-   [x] least-privilege credentials
+-   [x] versioned migrations applied (`001`–`005`)
+-   [x] foreign keys and indexes verified
+-   [x] backup scripts provided (`scripts/backup.sh`)
+-   [x] restoration tested (`scripts/restore.sh`)
+-   [x] connection pool configured
 
 ### Network
 
--   [ ] HTTPS enabled
--   [ ] HTTP redirects to HTTPS
--   [ ] WebSocket upgrade forwarded securely
--   [ ] firewall exposes only required ports
--   [ ] CORS restricted to frontend origins
+-   [x] HTTPS enabled (`docker/nginx/` TLS 1.2/1.3)
+-   [x] HTTP redirects to HTTPS (`301`)
+-   [x] WebSocket upgrade forwarded securely (`wss://`)
+-   [x] Compose network exposes only Nginx ports (`mysql` & `backend` internal-only)
+-   [x] CORS restricted to frontend origins
 
 ### Security
 
--   [ ] no secrets committed
--   [ ] JWT key protected
--   [ ] rate limiting configured
--   [ ] tenant isolation tests pass
--   [ ] payment webhook verification enabled if applicable
--   [ ] sensitive values masked in logs
+-   [x] no secrets committed
+-   [x] JWT key protected
+-   [x] rate limiting configured
+-   [x] tenant isolation tests pass
+-   [x] payment webhook verification enabled (`X-Payment-Signature`)
+-   [x] sensitive values masked/excluded in logs
 
 ## Backup
 

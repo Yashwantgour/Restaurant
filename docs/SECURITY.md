@@ -55,16 +55,16 @@ secrets in environment variables or a secret manager. Never commit
 
 ## Checklist
 
--   [ ] Argon2id configured
--   [ ] JWT validation and refresh rotation
--   [ ] email verification
--   [ ] active membership and RBAC checks
--   [ ] all tenant queries scoped
--   [ ] tenant-aware foreign keys reviewed
--   [ ] prepared statements used
--   [ ] rate limits and CORS configured
--   [ ] HTTPS enabled
--   [ ] QR token tests pass
--   [ ] payment/webhook verification tested if enabled
--   [ ] secrets excluded from Git and logs
--   [ ] backup restoration tested
+-   [x] Argon2id configured
+-   [x] JWT validation and refresh rotation
+-   [x] email verification
+-   [x] active membership and RBAC checks
+-   [x] all tenant queries scoped
+-   [x] tenant-aware foreign keys reviewed
+-   [x] prepared statements used
+-   [x] rate limits and CORS configured
+-   [x] HTTPS enabled (via `docker/nginx/` reverse proxy in `docker-compose.prod.yml`; mount CA certs in external production)
+-   [x] QR token tests pass
+-   [x] payment/webhook verification tested
+-   [x] secrets excluded from Git and logs
+-   [x] backup restoration tested

@@ -47,12 +47,17 @@ backend/
 
 ``` text
 frontend/
-  customer/
-  owner/
-  kitchen/
-  waiter/
-  cashier/
-  shared/
+  index.html         # Unified Portal Hub (Registration, Verify, Invite, Login, Launcher)
+  shared/            # workspace.js (Multi-workspace X-Restaurant-Id switcher & portal nav)
+  customer/          # QR Digital Menu, Cart & Live Order Tracker
+  owner/             # Restaurant Profile, Settings, Menu Builder, Staff, Tables/QR
+  kitchen/           # Live KDS (/ws/kitchen, SYNC recovery, elapsed timers)
+  waiter/            # Live Floor & Ready Orders (/ws/waiter)
+  cashier/           # POS Checkout, Invoices, Payments & Refunds
+  inventory/         # Ingredients, Recipes, Suppliers, Purchase Orders & Stock Ledger
+  reports/           # Daily/Weekly/Monthly Revenue & Inventory Analytics
+  subscriptions/     # Plan Quotas, Upgrades, Renewals & Billing Cycles
+  admin/             # Super Admin Control Plane (/api/v1/admin/*, /platform/*)
 ```
 
 ## Request flow
@@ -107,5 +112,11 @@ cross-process consistency.
 
 ## Deployment
 
-Browser → HTTPS/Nginx → Drogon API → MySQL. Use TLS, backups, monitoring
-and protected environment variables.
+Browser → HTTPS/Nginx (`TLS 1.2/1.3`, HSTS, `wss://`) → Drogon API (`APP_ENV=production`) → MySQL 8 (`InnoDB`). Use `docker-compose.prod.yml`, mode-0600 `scripts/backup.sh`/`scripts/restore.sh`, structured logging without secrets, and protected environment variables.
+
+## CS Engineering Principles Demonstrated
+
+- **Object-Oriented Programming (C++20):** Clean domain models (`include/models/`), pure-virtual repository contracts (`I*Repository`), service dependency injection, RAII (`std::lock_guard`, transactional rollback guards), `std::shared_ptr` ownership, and `const`-correct DTO serialization (`JsonSerializers`).
+- **Database Management Systems (MySQL 8 InnoDB):** Normalized 39-table relational schema (`migrations/001–005`), composite `(restaurant_id, id)` tenant foreign keys preventing cross-tenant pointers, `DECIMAL` monetary/quantity arithmetic, `CHECK (current_quantity >= 0)`, UTC timestamps, transactional owner onboarding, and `idempotency_keys` / `payment_events` replay safety.
+- **Computer Networks:** HTTP/HTTPS with TLS 1.2/1.3 (`!kRSA`), HTTP->HTTPS `301` redirects, RESTful JSON status/error contracts, CORS origin allowlisting (`Vary: Origin`), security headers, authenticated WebSocket upgrades (`/ws/kitchen`, `/ws/waiter`), heartbeat `PING`/`PONG` & `SYNC` recovery, and Docker runtime DNS re-resolution (`127.0.0.11`).
+- **Operating Systems & Concurrency:** Multi-threaded Drogon event loop (`APP_THREADS`), intra-process `std::mutex` synchronization (`Logger`, sliding-window `RateLimiter`, `KitchenEventHub`), graceful shutdown, and cross-connection deadlock prevention using ascending `ingredient_id` InnoDB `SELECT ... FOR UPDATE` row locks.

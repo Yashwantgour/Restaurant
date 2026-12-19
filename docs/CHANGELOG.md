@@ -2,6 +2,10 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Task 24: Final Documentation & 22-Step End-to-End Acceptance Verification
+- Synchronized `README.md`, `docs/ARCHITECTURE.md` (OOP, DBMS, Computer Networks, Operating Systems summary & updated portal map), `docs/FEATURES.md`, `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/TESTING_CHECKLIST.md`, `TASK_STATUS.md`, and `.planning/STATE.md` to match verified implementation across all 24 tasks.
+- Verified **50 / 50** `ctest` tests (`unit/`, `security/`, `concurrency/`) and the full **22-step** end-to-end acceptance workflow live against Docker MySQL 8 + Drogon + WebSockets (`docker compose down -v`).
+
 ## 2026-12-19 — Task 23: Production Deployment, Nginx TLS & Backup/Restore
 - Added `docker-compose.prod.yml` isolating `mysql:8.0` and `backend` (`APP_ENV=production`, required secrets enforced via `:?`) behind an Nginx TLS 1.2/1.3 reverse proxy (`docker/nginx/Dockerfile`, `nginx.conf`, `entrypoint.sh`).
 - Configured Nginx with `!kRSA` forward-secret cipher policy, HTTP->HTTPS `301` redirects preserving `PUBLIC_HTTPS_PORT`, `Strict-Transport-Security`, upstream header deduplication (`proxy_hide_header`), Docker DNS runtime re-resolution (`resolver 127.0.0.11`), and `wss://` WebSocket proxying.
