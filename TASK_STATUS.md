@@ -44,10 +44,10 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 
 ## Current Task Log
 
-- **Last Completed Task:** Task 20 — Super Admin Dashboard (2026-12-18)
-  - Build: Clean C++20 Docker build (`g++ 11.4.0 -std=c++20 -Wall -Wextra -Wpedantic`, 85 build targets, 0 errors).
-  - Unit Tests: `ctest` passed **42 / 42** tests (`0.71 sec`), including `SuperAdminDashboardTest.EnforcesPlatformAuthorizationSeparationTenantSuspensionAndPlanManagement`.
-  - Live E2E Tests: Verified Super Admin static UI (`/admin/index.html`, `styles.css`, `app.js`), platform role separation (Restaurant Owner denied `403` on `/admin/overview`, `/admin/restaurants`, `/platform/restaurants/*/status`, `/platform/plans`), `SUPER_ADMIN` overview counts & subscription breakdown, restaurant search & detail view, tenant suspension blocking Owner APIs (`403`) & reactivation restoring access (`200`), plan creation (`ENTERPRISE`) & updates, public plan visibility, and platform `audit_logs`.
-- **Next Task:** Task 21 — Frontend Integration & Polish (awaiting user approval)
+- **Last Completed Task:** Task 21 — Frontend Integration & Polish (2026-12-19)
+  - Build & Unit Tests: Clean C++20 Docker build + `ctest` passed **42 / 42** tests (`0.93 sec`).
+  - Frontend Surfaces Built & Polished: Unified SaaS Portal Hub (`/`), shared multi-workspace switcher & navigation (`frontend/shared/workspace.js`), Owner Console (`/owner/`), Kitchen Display System (`/kitchen/` + `/ws/kitchen`), Customer QR Ordering (`/customer/`), plus multi-workspace `X-Restaurant-Id` polish on `waiter/`, `cashier/`, `inventory/`, `reports/`, `subscriptions/`, and `admin/`.
+  - CodeRabbit Review & Live E2E: Resolved CodeRabbit findings (single-flight refresh coalescing, `authSessionVersion` & `reqRestaurantId` guards, lookup/order tracker generation guards, pending-cart preservation, per-checkout `Idempotency-Key` stability, focus-managed customization modal, and scoped `kds_*` logout). Verified all **34** static frontend HTTP routes (`200 OK`) and full live MySQL 8 + WebSocket E2E (`docker compose down -v`).
+- **Next Task:** Task 22 — Testing & Security Audit (awaiting user approval)
 
 
