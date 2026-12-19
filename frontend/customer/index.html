@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Menu &amp; Ordering — RestroCloud SaaS</title>
+  <link rel="stylesheet" href="/customer/styles.css" />
+</head>
+<body>
+  <div class="cust-shell">
+    <header class="cust-header">
+      <div class="brand-wrap">
+        <a href="/" class="back-pill">← Portal Hub</a>
+        <div>
+          <h1 id="restaurantNameHeading">Digital Restaurant Menu</h1>
+          <p id="tableContextSubtitle" class="muted">Scan a table QR code or enter a restaurant slug to start ordering</p>
+        </div>
+      </div>
+      <div id="tableBadge" class="table-badge hidden"></div>
+    </header>
+
+    <section id="lookupBar" class="card lookup-card">
+      <form id="lookupForm" class="lookup-form">
+        <input type="text" id="slugInput" placeholder="Restaurant slug (e.g. sharma-restaurant)" />
+        <input type="text" id="qrTokenInput" placeholder="Or Table QR Token" />
+        <button type="submit" class="btn btn-primary">Load Menu</button>
+      </form>
+    </section>
+
+    <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <div id="menuLayout" class="menu-layout hidden">
+      <div class="menu-pane">
+        <div class="filter-strip card">
+          <div id="categoryTabs" class="cat-tabs"></div>
+          <div class="filter-inputs">
+            <input type="search" id="menuSearchInput" placeholder="Search dishes..." />
+            <select id="dietFilterSelect">
+              <option value="">All Dietary</option>
+              <option value="VEG">Veg</option>
+              <option value="NON_VEG">Non-Veg</option>
+              <option value="VEGAN">Vegan</option>
+              <option value="EGG">Egg</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="menuItemsContainer" class="menu-sections"></div>
+      </div>
+
+      <aside class="cart-pane">
+        <section class="card cart-card">
+          <div class="cart-head">
+            <h3>Your Order Cart</h3>
+            <span id="cartCountBadge" class="count-pill">0 items</span>
+          </div>
+
+          <div id="cartItemsList" class="cart-items">
+            <p class="muted">Cart is empty. Tap any dish to customize and add.</p>
+          </div>
+
+          <div class="cart-totals">
+            <div><span>Subtotal</span><strong id="cartSubtotal">0.00</strong></div>
+            <div><span>Estimated Tax</span><strong id="cartTax">0.00</strong></div>
+            <div class="grand-total"><span>Total</span><strong id="cartTotal">0.00</strong></div>
+          </div>
+
+          <form id="checkoutForm" class="checkout-form">
+            <input type="text" id="custNameInput" placeholder="Your name (optional)" />
+            <input type="tel" id="custPhoneInput" placeholder="Phone (optional)" />
+            <input type="text" id="orderNotesInput" placeholder="Kitchen / allergy notes (optional)" />
+            <button type="submit" id="placeOrderBtn" class="btn btn-primary btn-full" disabled>Place Dine-In Order</button>
+          </form>
+        </section>
+
+        <section id="trackerCard" class="card tracker-card hidden">
+          <div class="cart-head">
+            <h3>Live Order Status</h3>
+            <button type="button" id="refreshTrackBtn" class="btn btn-sm btn-secondary">Refresh</button>
+          </div>
+          <div id="trackerSummary"></div>
+          <div id="trackerSteps" class="status-steps"></div>
+          <ul id="trackerHistory" class="history-list"></ul>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <div id="itemModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalItemTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalItemTitle">Customize Dish</h3>
+        <button type="button" id="closeModalBtn" class="btn btn-sm btn-secondary">Close</button>
+      </div>
+      <p id="modalItemDesc" class="muted"></p>
+
+      <div id="modalVariantsBlock" class="modal-group hidden">
+        <h4>Select Variant</h4>
+        <div id="modalVariantsList" class="option-list"></div>
+      </div>
+
+      <div id="modalAddonsBlock" class="modal-group hidden">
+        <h4>Extra Add-ons</h4>
+        <div id="modalAddonsList" class="option-list"></div>
+      </div>
+
+      <div class="modal-group">
+        <label>
+          Special Instructions (optional)
+          <input type="text" id="modalNotesInput" placeholder="Less spicy, no onions..." />
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <div class="qty-box">
+          <button type="button" id="modalQtyMinus" class="btn btn-sm btn-secondary">-</button>
+          <span id="modalQtyValue">1</span>
+          <button type="button" id="modalQtyPlus" class="btn btn-sm btn-secondary">+</button>
+        </div>
+        <button type="button" id="modalAddCartBtn" class="btn btn-primary">Add to Cart • <span id="modalPricePreview">0.00</span></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/customer/app.js"></script>
+</body>
+</html>

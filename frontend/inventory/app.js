@@ -2,6 +2,7 @@
   const state = {
     accessToken: sessionStorage.getItem('invAccessToken') || '',
     user: JSON.parse(sessionStorage.getItem('invUser') || 'null'),
+    memberships: JSON.parse(sessionStorage.getItem('invMemberships') || '[]'),
     ingredients: [],
     menuItems: [],
     suppliers: [],
@@ -20,6 +21,7 @@
     emailInput: document.getElementById('emailInput'),
     passwordInput: document.getElementById('passwordInput'),
     restaurantBadge: document.getElementById('restaurantBadge'),
+    workspaceSwitcher: document.getElementById('workspaceSwitcher'),
     userChip: document.getElementById('userChip'),
     refreshAllBtn: document.getElementById('refreshAllBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
@@ -60,6 +62,9 @@
     const headers = { ...(options.headers || {}) };
     if (state.accessToken) {
       headers.Authorization = `Bearer ${state.accessToken}`;
+    }
+    if (state.user?.restaurantId) {
+      headers['X-Restaurant-Id'] = String(state.user.restaurantId);
     }
     if (options.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
@@ -315,10 +320,28 @@
       els.restaurantBadge.textContent = state.user.restaurantName || `Workspace #${state.user.restaurantId}`;
       els.userChip.textContent = `${state.user.name || state.user.email} (${state.user.role})`;
       els.userChip.classList.remove('hidden');
+      if (window.WorkspacePortal && els.workspaceSwitcher) {
+        window.WorkspacePortal.mountWorkspaceSwitcher({
+          container: els.workspaceSwitcher,
+          memberships: state.memberships,
+          activeRestaurantId: state.user.restaurantId,
+          onSwitch: (chosen) => {
+            state.user = {
+              ...state.user,
+              role: chosen.role || 'STAFF',
+              restaurantId: chosen.restaurantId,
+              restaurantName: chosen.restaurantName,
+            };
+            sessionStorage.setItem('invUser', JSON.stringify(state.user));
+            applyAuthUi();
+          },
+        });
+      }
       refreshAll();
     } else {
       els.restaurantBadge.textContent = 'Not signed in';
       els.userChip.classList.add('hidden');
+      if (els.workspaceSwitcher) els.workspaceSwitcher.classList.add('hidden');
     }
   }
 
@@ -334,7 +357,10 @@
         }),
       });
       state.accessToken = data.accessToken;
-      const membership = (data.memberships && data.memberships[0]) || {};
+      state.memberships = data.memberships || [];
+      const membership = window.WorkspacePortal
+        ? window.WorkspacePortal.resolveInitialMembership(state.memberships) || {}
+        : state.memberships.find((m) => m.status === 'ACTIVE') || state.memberships[0] || {};
       state.user = {
         name: data.user?.name,
         email: data.user?.email,
@@ -344,6 +370,7 @@
       };
       sessionStorage.setItem('invAccessToken', state.accessToken);
       sessionStorage.setItem('invUser', JSON.stringify(state.user));
+      sessionStorage.setItem('invMemberships', JSON.stringify(state.memberships));
       applyAuthUi();
     } catch (err) {
       els.loginError.textContent = err.message;

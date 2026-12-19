@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner Console — Multi-Restaurant SaaS</title>
+  <link rel="stylesheet" href="/owner/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">OWN</span>
+        <div>
+          <h1>Owner Console</h1>
+          <p id="restaurantBadge">Not signed in</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Owner sections">
+        <a href="#overviewSection" class="nav-item active">Overview &amp; Orders</a>
+        <a href="#profileSection" class="nav-item">Profile &amp; Settings</a>
+        <a href="#menuSection" class="nav-item">Menu Builder</a>
+        <a href="#employeesSection" class="nav-item">Team &amp; Roles</a>
+        <a href="#tablesSection" class="nav-item">Tables &amp; QR Codes</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="refreshAllBtn" class="btn btn-secondary btn-full" disabled>Refresh Workspace</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>Restaurant Operations &amp; Configuration</h2>
+          <p class="subtitle">Manage menu, pricing, team permissions, QR tables, settings, and live orders</p>
+        </div>
+        <div class="topbar-actions">
+          <div id="workspaceSwitcher" class="workspace-switcher hidden"></div>
+          <div id="userChip" class="user-chip hidden"></div>
+        </div>
+      </header>
+
+      <section id="loginPanel" class="card login-card">
+        <h3>Owner / Manager Sign In</h3>
+        <p class="muted">Authenticate with a Restaurant Owner or Manager workspace account.</p>
+        <form id="loginForm" class="login-form">
+          <label>
+            Email
+            <input type="email" id="emailInput" required placeholder="owner@restaurant.com" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="passwordInput" required placeholder="Enter password" />
+          </label>
+          <button type="submit" class="btn btn-primary">Sign In to Workspace</button>
+        </form>
+        <div id="loginError" class="alert-error hidden"></div>
+      </section>
+
+      <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <div id="workspace" class="workspace hidden">
+        <section id="overviewSection" class="section-block">
+          <div class="stats-grid">
+            <article class="stat-card">
+              <span class="stat-label">Orders (Recent)</span>
+              <strong id="kpiOrders" class="stat-value">0</strong>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">Paid / Order Total</span>
+              <strong id="kpiRevenue" class="stat-value">0.00</strong>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">Tables</span>
+              <strong id="kpiTables" class="stat-value">0</strong>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">Menu Items</span>
+              <strong id="kpiMenuItems" class="stat-value">0</strong>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">Employees</span>
+              <strong id="kpiEmployees" class="stat-value">0</strong>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">Subscription Plan</span>
+              <strong id="kpiPlan" class="stat-value">—</strong>
+            </article>
+          </div>
+
+          <section class="card section-card">
+            <div class="section-header">
+              <h3>Recent Workspace Orders</h3>
+              <a id="publicMenuLink" href="/customer/" class="btn btn-sm btn-secondary" target="_blank" rel="noopener">Preview Customer Menu</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order #</th>
+                    <th>Table</th>
+                    <th>Source</th>
+                    <th>Status</th>
+                    <th>Payment</th>
+                    <th>Total</th>
+                    <th>Created</th>
+                  </tr>
+                </thead>
+                <tbody id="recentOrdersBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section id="profileSection" class="card section-card">
+          <div class="section-header">
+            <h3>Restaurant Profile &amp; Operational Settings</h3>
+            <span id="slugBadge" class="badge">slug: —</span>
+          </div>
+          <div class="grid-two">
+            <form id="profileForm" class="stack-form">
+              <h4>Business Profile</h4>
+              <label>
+                Restaurant Name
+                <input type="text" id="profName" required />
+              </label>
+              <div class="grid-two">
+                <label>
+                  Currency (3-letter)
+                  <input type="text" id="profCurrency" maxlength="3" required />
+                </label>
+                <label>
+                  Tax Rate (%)
+                  <input type="number" step="0.01" min="0" max="100" id="profTax" required />
+                </label>
+              </div>
+              <div class="grid-two">
+                <label>
+                  Phone
+                  <input type="text" id="profPhone" />
+                </label>
+                <label>
+                  Email
+                  <input type="email" id="profEmail" />
+                </label>
+              </div>
+              <label>
+                Address
+                <input type="text" id="profAddress" />
+              </label>
+              <label>
+                Timezone
+                <input type="text" id="profTimezone" />
+              </label>
+              <button type="submit" class="btn btn-primary">Save Restaurant Profile</button>
+            </form>
+
+            <div class="stack-form">
+              <h4>Operational Settings (Key-Value)</h4>
+              <form id="settingForm" class="stack-form">
+                <label>
+                  Inventory Deduction Stage
+                  <select id="setDeductionStage">
+                    <option value="ACCEPTED">ACCEPTED</option>
+                    <option value="PREPARING">PREPARING</option>
+                    <option value="READY">READY</option>
+                    <option value="SERVED">SERVED</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="PLACED">PLACED</option>
+                    <option value="DISABLED">DISABLED</option>
+                  </select>
+                </label>
+                <label>
+                  Allow Self-Service QR Ordering
+                  <select id="setQrOrdering">
+                    <option value="true">Enabled (true)</option>
+                    <option value="false">Disabled (false)</option>
+                  </select>
+                </label>
+                <label>
+                  Receipt Footer Note
+                  <input type="text" id="setReceiptFooter" placeholder="Thank you for dining with us!" />
+                </label>
+                <button type="submit" class="btn btn-secondary">Update Settings</button>
+              </form>
+              <div id="settingsList" class="settings-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="menuSection" class="card section-card">
+          <div class="section-header">
+            <h3>Menu Builder (Categories, Items, Variants &amp; Add-ons)</h3>
+          </div>
+          <div class="grid-three">
+            <form id="createCategoryForm" class="subcard stack-form">
+              <h4>1. Add Category</h4>
+              <label>
+                Category Name
+                <input type="text" id="catNameInput" required placeholder="Pizza" />
+              </label>
+              <label>
+                Display Order
+                <input type="number" id="catOrderInput" value="1" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm">Add Category</button>
+            </form>
+
+            <form id="createItemForm" class="subcard stack-form">
+              <h4>2. Add Menu Item</h4>
+              <label>
+                Category
+                <select id="itemCatSelect" required></select>
+              </label>
+              <label>
+                Item Name
+                <input type="text" id="itemNameInput" required placeholder="Paneer Pizza" />
+              </label>
+              <div class="grid-two">
+                <label>
+                  Price
+                  <input type="number" step="0.01" min="0" id="itemPriceInput" required placeholder="299.00" />
+                </label>
+                <label>
+                  Dietary
+                  <select id="itemDietarySelect">
+                    <option value="VEG">VEG</option>
+                    <option value="NON_VEG">NON_VEG</option>
+                    <option value="VEGAN">VEGAN</option>
+                    <option value="EGG">EGG</option>
+                    <option value="OTHER">OTHER</option>
+                  </select>
+                </label>
+              </div>
+              <label>
+                Description
+                <input type="text" id="itemDescInput" placeholder="Tandoori paneer, mozzarella, basil" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm">Add Menu Item</button>
+            </form>
+
+            <form id="createAddOnForm" class="subcard stack-form">
+              <h4>3. Global Add-on &amp; Variant</h4>
+              <label>
+                Add-on Name
+                <input type="text" id="addonNameInput" required placeholder="Extra Cheese" />
+              </label>
+              <label>
+                Add-on Price
+                <input type="number" step="0.01" min="0" id="addonPriceInput" required placeholder="49.00" />
+              </label>
+              <button type="submit" class="btn btn-secondary btn-sm">Create Add-on</button>
+              <hr class="divider" />
+              <div class="grid-two">
+                <input type="text" id="variantNameInput" placeholder="Variant (Large)" />
+                <input type="number" step="0.01" id="variantDeltaInput" placeholder="+100.00" />
+              </div>
+              <div class="row-actions">
+                <select id="variantItemSelect"></select>
+                <button type="button" id="addVariantBtn" class="btn btn-secondary btn-sm">Add Variant</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="grid-two" style="margin-top: 14px">
+            <div>
+              <h4>Categories</h4>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Order</th>
+                      <th>Active</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="categoriesBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h4>Add-ons &amp; Attach to Item</h4>
+              <div class="row-actions" style="margin-bottom:8px">
+                <select id="attachItemSelect"></select>
+                <select id="attachAddonSelect"></select>
+                <button type="button" id="attachAddonBtn" class="btn btn-sm btn-secondary">Attach</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Add-on</th>
+                      <th>Price</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="addonsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <h4 style="margin-top: 14px">Menu Items</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Category</th>
+                  <th>Dietary</th>
+                  <th>Price</th>
+                  <th>Variants / Add-ons</th>
+                  <th>Availability</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="menuItemsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="employeesSection" class="card section-card">
+          <div class="section-header">
+            <h3>Employee &amp; Role Management</h3>
+          </div>
+          <form id="inviteEmployeeForm" class="inline-form">
+            <input type="text" id="empNameInput" required placeholder="Full name" />
+            <input type="email" id="empEmailInput" required placeholder="staff@restaurant.com" />
+            <select id="empRoleSelect">
+              <option value="WAITER">WAITER</option>
+              <option value="CHEF">CHEF</option>
+              <option value="CASHIER">CASHIER</option>
+              <option value="MANAGER">MANAGER</option>
+              <option value="INVENTORY_MANAGER">INVENTORY_MANAGER</option>
+              <option value="OWNER">OWNER</option>
+            </select>
+            <input type="password" id="empPasswordInput" minlength="8" placeholder="Password (optional)" />
+            <button type="submit" class="btn btn-primary btn-sm">Add / Invite Staff</button>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="employeesBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="tablesSection" class="card section-card">
+          <div class="section-header">
+            <h3>Dining Tables &amp; QR Codes</h3>
+          </div>
+          <form id="createTableForm" class="inline-form">
+            <input type="text" id="tableNameInput" required placeholder="Table name (e.g. T-01)" />
+            <input type="number" id="tableCapInput" min="1" max="100" value="4" required />
+            <select id="tableStatusSelect">
+              <option value="AVAILABLE">AVAILABLE</option>
+              <option value="RESERVED">RESERVED</option>
+              <option value="OCCUPIED">OCCUPIED</option>
+              <option value="INACTIVE">INACTIVE</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">Create Dining Table</button>
+          </form>
+
+          <div id="qrPreviewBanner" class="qr-preview hidden"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Table</th>
+                  <th>Capacity</th>
+                  <th>Status</th>
+                  <th>QR Status</th>
+                  <th>Open Sessions</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tablesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/shared/workspace.js"></script>
+  <script src="/owner/app.js"></script>
+</body>
+</html>

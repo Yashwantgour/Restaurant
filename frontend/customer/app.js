@@ -1,0 +1,574 @@
+(() => {
+  const esc = (s) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const state = {
+    slug: "",
+    qrToken: "",
+    sessionToken: "",
+    restaurant: null,
+    categories: [],
+    selectedCatId: "ALL",
+    cart: [],
+    pendingIdempotencyKey: "",
+    isCheckingOut: false,
+    modalItem: null,
+    modalQty: 1,
+    modalOpener: null,
+    activeOrderId: null,
+    trackTimer: null,
+    lookupGen: 0,
+  };
+
+  const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "READY", "SERVED", "COMPLETED"];
+
+  function showToast(msg, isError = false) {
+    const el = document.getElementById("toastBanner");
+    el.textContent = msg;
+    el.className = isError ? "toast error" : "toast";
+    el.classList.remove("hidden");
+    window.setTimeout(() => el.classList.add("hidden"), 5000);
+  }
+
+  async function api(path, options = {}) {
+    const headers = { Accept: "application/json", ...(options.headers || {}) };
+    if (options.body !== undefined && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+    const resp = await fetch(`/api/v1${path}`, {
+      method: options.method || "GET",
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data?.error?.message || `Request failed (${resp.status})`);
+    }
+    return data;
+  }
+
+  function newIdempotencyKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "ord-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+  }
+
+  function resetRestaurantContext(keepSlug = "") {
+    window.clearInterval(state.trackTimer);
+    state.trackTimer = null;
+    if (state.slug !== keepSlug) {
+      state.cart = [];
+      state.pendingIdempotencyKey = "";
+    }
+    state.selectedCatId = "ALL";
+    state.modalItem = null;
+    state.activeOrderId = null;
+    closeItemModal(false);
+    document.getElementById("trackerCard").classList.add("hidden");
+    document.getElementById("trackerSummary").innerHTML = "";
+    document.getElementById("trackerSteps").innerHTML = "";
+    document.getElementById("trackerHistory").innerHTML = "";
+    document.getElementById("tableBadge").classList.add("hidden");
+  }
+
+  async function loadByParams({ slug, qr }) {
+    const gen = ++state.lookupGen;
+    try {
+      let resolvedSlug = slug;
+      let validatedTable = null;
+      let validatedRestName = "";
+
+      if (qr) {
+        const val = await api(`/public/qr/validate?token=${encodeURIComponent(qr)}`);
+        if (gen !== state.lookupGen) return;
+        resolvedSlug = val.restaurant?.slug || resolvedSlug;
+        validatedTable = val.table || null;
+        validatedRestName = val.restaurant?.restaurantName || resolvedSlug;
+      }
+      if (!resolvedSlug) {
+        showToast("Please provide a restaurant slug or valid QR token.", true);
+        return;
+      }
+
+      const menuData = await api(`/public/restaurants/${encodeURIComponent(resolvedSlug)}/menu`);
+      if (gen !== state.lookupGen) return;
+
+      const sameRestaurantAndQr = state.slug === resolvedSlug && state.qrToken === (qr || "");
+      if (!sameRestaurantAndQr) {
+        resetRestaurantContext(resolvedSlug);
+        state.qrToken = qr || "";
+        state.sessionToken = "";
+      }
+
+      state.slug = resolvedSlug;
+      state.restaurant = menuData.restaurant || {
+        slug: resolvedSlug,
+        restaurantName: resolvedSlug,
+        currency: "INR",
+        taxRatePercent: "0.00",
+      };
+      state.categories = menuData.categories || [];
+      document.getElementById("slugInput").value = resolvedSlug;
+      document.getElementById("restaurantNameHeading").textContent =
+        state.restaurant.restaurantName || resolvedSlug;
+
+      if (validatedTable) {
+        const badge = document.getElementById("tableBadge");
+        badge.textContent = `Table ${validatedTable.tableName || ""} (${validatedTable.capacity || ""} seats)`;
+        badge.classList.remove("hidden");
+        document.getElementById("tableContextSubtitle").textContent =
+          `Dining at ${validatedRestName} • Table ${validatedTable.tableName || ""}`;
+      } else {
+        document.getElementById("tableBadge").classList.add("hidden");
+        document.getElementById("tableContextSubtitle").textContent =
+          `Ordering menu • Tax ${state.restaurant.taxRatePercent || "0"}% • Currency ${state.restaurant.currency || "INR"}`;
+      }
+
+      if (state.qrToken && !state.sessionToken) {
+        try {
+          const sess = await api(`/public/restaurants/${encodeURIComponent(resolvedSlug)}/table-session`, {
+            method: "POST",
+            body: { qrToken: state.qrToken },
+          });
+          if (gen !== state.lookupGen) return;
+          state.sessionToken = sess.sessionToken || "";
+        } catch {
+          // Session can also be opened seamlessly at order placement time
+        }
+      }
+
+      if (gen !== state.lookupGen) return;
+      document.getElementById("menuLayout").classList.remove("hidden");
+      renderCategories();
+      renderMenuItems();
+      renderCart();
+    } catch (err) {
+      if (gen === state.lookupGen) {
+        showToast(err.message, true);
+      }
+    }
+  }
+
+  function renderCategories() {
+    const tabs = document.getElementById("categoryTabs");
+    const buttons = [
+      `<button type="button" class="cat-pill ${state.selectedCatId === "ALL" ? "active" : ""}" data-cat="ALL">All</button>`,
+      ...state.categories.map(
+        (c) =>
+          `<button type="button" class="cat-pill ${String(state.selectedCatId) === String(c.categoryId) ? "active" : ""}" data-cat="${c.categoryId}">${esc(c.name)}</button>`
+      ),
+    ];
+    tabs.innerHTML = buttons.join("");
+  }
+
+  function findItemById(itemId) {
+    for (const c of state.categories) {
+      const hit = (c.items || []).find((i) => Number(i.itemId) === Number(itemId));
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function renderMenuItems() {
+    const search = document.getElementById("menuSearchInput").value.trim().toLowerCase();
+    const diet = document.getElementById("dietFilterSelect").value;
+    const currency = state.restaurant?.currency || "INR";
+
+    const filteredCats = state.categories
+      .filter((c) => state.selectedCatId === "ALL" || String(c.categoryId) === String(state.selectedCatId))
+      .map((c) => ({
+        ...c,
+        items: (c.items || []).filter((it) => {
+          const matchDiet = !diet || it.dietaryLabel === diet;
+          const matchSearch =
+            !search ||
+            (it.name || "").toLowerCase().includes(search) ||
+            (it.description || "").toLowerCase().includes(search);
+          return matchDiet && matchSearch;
+        }),
+      }))
+      .filter((c) => c.items.length > 0);
+
+    const container = document.getElementById("menuItemsContainer");
+    if (!filteredCats.length) {
+      container.innerHTML = `<div class="card"><p class="muted">No dishes match your filter.</p></div>`;
+      return;
+    }
+
+    container.innerHTML = filteredCats
+      .map(
+        (cat) => `
+          <section class="cat-section">
+            <h3>${esc(cat.name)}</h3>
+            <div class="items-grid">
+              ${cat.items
+                .map((it) => {
+                  const avail = it.availabilityStatus === "AVAILABLE";
+                  return `
+                    <article class="dish-card">
+                      <div>
+                        <div class="dish-top">
+                          <strong>${esc(it.name)}</strong>
+                          <span class="diet-tag diet-${esc(it.dietaryLabel)}">${esc(it.dietaryLabel)}</span>
+                        </div>
+                        <p class="muted">${esc(it.description || "")}</p>
+                      </div>
+                      <div class="dish-foot">
+                        <span class="price-tag">${esc(currency)} ${esc(it.price)}</span>
+                        <button type="button" class="btn btn-sm btn-primary" data-pick-item="${it.itemId}" ${avail ? "" : "disabled"}>
+                          ${avail ? "Customize / Add" : esc(it.availabilityStatus)}
+                        </button>
+                      </div>
+                    </article>
+                  `;
+                })
+                .join("")}
+            </div>
+          </section>
+        `
+      )
+      .join("");
+  }
+
+  function closeItemModal(restoreFocus = true) {
+    const modal = document.getElementById("itemModal");
+    modal.classList.add("hidden");
+    state.modalItem = null;
+    if (restoreFocus && state.modalOpener && typeof state.modalOpener.focus === "function") {
+      state.modalOpener.focus();
+    }
+    state.modalOpener = null;
+  }
+
+  function openItemModal(item, openerEl) {
+    state.modalItem = item;
+    state.modalQty = 1;
+    state.modalOpener = openerEl || document.activeElement;
+    document.getElementById("modalItemTitle").textContent = item.name;
+    document.getElementById("modalItemDesc").textContent = item.description || "";
+    document.getElementById("modalNotesInput").value = "";
+    document.getElementById("modalQtyValue").textContent = "1";
+
+    const varBlock = document.getElementById("modalVariantsBlock");
+    const varList = document.getElementById("modalVariantsList");
+    const variants = item.variants || [];
+    if (variants.length) {
+      varList.innerHTML = variants
+        .map(
+          (v, idx) => `
+            <label class="option-row">
+              <span><input type="radio" name="modalVariant" value="${v.variantId}" data-delta="${esc(v.priceDelta)}" data-name="${esc(v.name)}" ${idx === 0 ? "checked" : ""} />${esc(v.name)}</span>
+              <span>+${esc(v.priceDelta)}</span>
+            </label>
+          `
+        )
+        .join("");
+      varBlock.classList.remove("hidden");
+    } else {
+      varList.innerHTML = "";
+      varBlock.classList.add("hidden");
+    }
+
+    const addBlock = document.getElementById("modalAddonsBlock");
+    const addList = document.getElementById("modalAddonsList");
+    const addOns = item.addOns || [];
+    if (addOns.length) {
+      addList.innerHTML = addOns
+        .map(
+          (a) => `
+            <label class="option-row">
+              <span><input type="checkbox" name="modalAddon" value="${a.addonId}" data-price="${esc(a.price)}" data-name="${esc(a.name)}" />${esc(a.name)}</span>
+              <span>+${esc(a.price)}</span>
+            </label>
+          `
+        )
+        .join("");
+      addBlock.classList.remove("hidden");
+    } else {
+      addList.innerHTML = "";
+      addBlock.classList.add("hidden");
+    }
+
+    updateModalPrice();
+    document.getElementById("itemModal").classList.remove("hidden");
+    document.getElementById("closeModalBtn").focus();
+  }
+
+  function updateModalPrice() {
+    if (!state.modalItem) return;
+    let unit = parseFloat(state.modalItem.price || "0");
+    const checkedVar = document.querySelector('input[name="modalVariant"]:checked');
+    if (checkedVar) unit += parseFloat(checkedVar.getAttribute("data-delta") || "0");
+    document.querySelectorAll('input[name="modalAddon"]:checked').forEach((chk) => {
+      unit += parseFloat(chk.getAttribute("data-price") || "0");
+    });
+    const currency = state.restaurant?.currency || "INR";
+    document.getElementById("modalPricePreview").textContent = `${currency} ${(unit * state.modalQty).toFixed(2)}`;
+  }
+
+  function renderCart() {
+    const list = document.getElementById("cartItemsList");
+    const currency = state.restaurant?.currency || "INR";
+    const totalCount = state.cart.reduce((acc, c) => acc + c.quantity, 0);
+    document.getElementById("cartCountBadge").textContent = `${totalCount} items`;
+    document.getElementById("placeOrderBtn").disabled = state.cart.length === 0 || state.isCheckingOut;
+
+    if (!state.cart.length) {
+      list.innerHTML = `<p class="muted">Cart is empty. Tap any dish to customize and add.</p>`;
+    } else {
+      list.innerHTML = state.cart
+        .map(
+          (c, idx) => `
+            <div class="cart-row">
+              <div>
+                <strong>${esc(c.quantity)}x ${esc(c.name)}</strong>
+                ${c.variantName ? `<div class="muted">${esc(c.variantName)}</div>` : ""}
+                ${c.addonNames.length ? `<div class="muted">+ ${esc(c.addonNames.join(", "))}</div>` : ""}
+                ${c.notes ? `<div class="muted">Note: ${esc(c.notes)}</div>` : ""}
+              </div>
+              <div style="text-align:right">
+                <div><strong>${esc(currency)} ${(c.unitPrice * c.quantity).toFixed(2)}</strong></div>
+                <button type="button" class="btn btn-sm btn-secondary" data-remove-cart="${idx}">Remove</button>
+              </div>
+            </div>
+          `
+        )
+        .join("");
+    }
+
+    const subtotal = state.cart.reduce((acc, c) => acc + c.unitPrice * c.quantity, 0);
+    const taxRate = parseFloat(state.restaurant?.taxRatePercent || "0") / 100;
+    const tax = subtotal * taxRate;
+    document.getElementById("cartSubtotal").textContent = `${currency} ${subtotal.toFixed(2)}`;
+    document.getElementById("cartTax").textContent = `${currency} ${tax.toFixed(2)}`;
+    document.getElementById("cartTotal").textContent = `${currency} ${(subtotal + tax).toFixed(2)}`;
+  }
+
+  function renderOrderTracker(order) {
+    if (!order) return;
+    document.getElementById("trackerCard").classList.remove("hidden");
+    document.getElementById("trackerSummary").innerHTML = `
+      <p><strong>${esc(order.orderNumber)}</strong> • ${esc(order.currency)} ${esc(order.totalAmount)}</p>
+      <p class="muted">Table: ${esc(order.tableName || "Walk-in / Counter")} • Status: <strong>${esc(order.status)}</strong></p>
+    `;
+    const activeIdx = ORDER_STEPS.indexOf(order.status);
+    document.getElementById("trackerSteps").innerHTML = ORDER_STEPS.map((st, idx) => {
+      const cls = idx < activeIdx ? "done" : idx === activeIdx ? "active" : "";
+      return `<span class="step-chip ${cls}">${esc(st)}</span>`;
+    }).join("");
+    document.getElementById("trackerHistory").innerHTML = (order.statusHistory || [])
+      .map((h) => `<li>${esc(h.newStatus)} — ${esc(h.createdAt)}</li>`)
+      .join("");
+  }
+
+  async function refreshTrackedOrder() {
+    if (!state.slug || !state.activeOrderId) return;
+    const snapSlug = state.slug;
+    const snapSession = state.sessionToken;
+    const snapOrderId = state.activeOrderId;
+    const snapLookupGen = state.lookupGen;
+    try {
+      const q = snapSession ? `?sessionToken=${encodeURIComponent(snapSession)}` : "";
+      const data = await api(
+        `/public/restaurants/${encodeURIComponent(snapSlug)}/orders/${snapOrderId}${q}`
+      );
+      if (
+        snapLookupGen !== state.lookupGen ||
+        state.slug !== snapSlug ||
+        state.sessionToken !== snapSession ||
+        state.activeOrderId !== snapOrderId
+      ) {
+        return;
+      }
+      if (data.order) renderOrderTracker(data.order);
+    } catch {}
+  }
+
+  document.getElementById("lookupForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    loadByParams({
+      slug: document.getElementById("slugInput").value.trim(),
+      qr: document.getElementById("qrTokenInput").value.trim(),
+    });
+  });
+
+  document.getElementById("categoryTabs").addEventListener("click", (e) => {
+    const cat = e.target.getAttribute("data-cat");
+    if (!cat) return;
+    state.selectedCatId = cat;
+    renderCategories();
+    renderMenuItems();
+  });
+
+  document.getElementById("menuSearchInput").addEventListener("input", renderMenuItems);
+  document.getElementById("dietFilterSelect").addEventListener("change", renderMenuItems);
+
+  document.getElementById("menuItemsContainer").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-pick-item]");
+    if (!btn) return;
+    const item = findItemById(btn.getAttribute("data-pick-item"));
+    if (item) openItemModal(item, btn);
+  });
+
+  const modalEl = document.getElementById("itemModal");
+  modalEl.addEventListener("keydown", (e) => {
+    if (modalEl.classList.contains("hidden")) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeItemModal(true);
+      return;
+    }
+    if (e.key === "Tab") {
+      const focusables = modalEl.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  document.getElementById("closeModalBtn").addEventListener("click", () => closeItemModal(true));
+  document.getElementById("modalQtyMinus").addEventListener("click", () => {
+    state.modalQty = Math.max(1, state.modalQty - 1);
+    document.getElementById("modalQtyValue").textContent = String(state.modalQty);
+    updateModalPrice();
+  });
+  document.getElementById("modalQtyPlus").addEventListener("click", () => {
+    state.modalQty += 1;
+    document.getElementById("modalQtyValue").textContent = String(state.modalQty);
+    updateModalPrice();
+  });
+  modalEl.addEventListener("change", updateModalPrice);
+
+  document.getElementById("modalAddCartBtn").addEventListener("click", () => {
+    if (!state.modalItem) return;
+    let unitPrice = parseFloat(state.modalItem.price || "0");
+    const checkedVar = document.querySelector('input[name="modalVariant"]:checked');
+    const variantId = checkedVar ? Number(checkedVar.value) : null;
+    const variantName = checkedVar ? checkedVar.getAttribute("data-name") || "" : "";
+    if (checkedVar) unitPrice += parseFloat(checkedVar.getAttribute("data-delta") || "0");
+
+    const addonIds = [];
+    const addonNames = [];
+    document.querySelectorAll('input[name="modalAddon"]:checked').forEach((chk) => {
+      addonIds.push(Number(chk.value));
+      addonNames.push(chk.getAttribute("data-name") || "");
+      unitPrice += parseFloat(chk.getAttribute("data-price") || "0");
+    });
+
+    state.cart.push({
+      itemId: state.modalItem.itemId,
+      name: state.modalItem.name,
+      variantId,
+      variantName,
+      addonIds,
+      addonNames,
+      notes: document.getElementById("modalNotesInput").value.trim(),
+      quantity: state.modalQty,
+      unitPrice,
+    });
+    state.pendingIdempotencyKey = "";
+    closeItemModal(true);
+    renderCart();
+  });
+
+  document.getElementById("cartItemsList").addEventListener("click", (e) => {
+    const idx = e.target.getAttribute("data-remove-cart");
+    if (idx === null) return;
+    state.cart.splice(Number(idx), 1);
+    state.pendingIdempotencyKey = "";
+    renderCart();
+  });
+
+  document.getElementById("checkoutForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.slug || !state.cart.length || state.isCheckingOut) return;
+
+    const snapSlug = state.slug;
+    const snapLookupGen = state.lookupGen;
+    const submittedEntries = state.cart.slice();
+    if (!state.pendingIdempotencyKey) {
+      state.pendingIdempotencyKey = newIdempotencyKey();
+    }
+    const idemKey = state.pendingIdempotencyKey;
+
+    state.isCheckingOut = true;
+    renderCart();
+    try {
+      const payload = {
+        items: submittedEntries.map((c) => {
+          const entry = { itemId: c.itemId, quantity: c.quantity };
+          if (c.variantId) entry.variantId = c.variantId;
+          if (c.addonIds.length) entry.addonIds = c.addonIds;
+          if (c.notes) entry.notes = c.notes;
+          return entry;
+        }),
+      };
+      if (state.qrToken) payload.qrToken = state.qrToken;
+      if (state.sessionToken) payload.sessionToken = state.sessionToken;
+      const notes = document.getElementById("orderNotesInput").value.trim();
+      if (notes) payload.notes = notes;
+
+      const cname = document.getElementById("custNameInput").value.trim();
+      const cphone = document.getElementById("custPhoneInput").value.trim();
+      if (cname || cphone) {
+        payload.customer = {};
+        if (cname) payload.customer.name = cname;
+        if (cphone) payload.customer.phone = cphone;
+      }
+
+      const data = await api(`/public/restaurants/${encodeURIComponent(snapSlug)}/orders`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idemKey },
+        body: payload,
+      });
+
+      if (snapLookupGen !== state.lookupGen || state.slug !== snapSlug) {
+        return;
+      }
+
+      const submittedSet = new Set(submittedEntries);
+      state.cart = state.cart.filter((c) => !submittedSet.has(c));
+      state.pendingIdempotencyKey = "";
+
+      if (data.sessionToken) state.sessionToken = data.sessionToken;
+      state.activeOrderId = data.order?.orderId || null;
+      renderCart();
+      renderOrderTracker(data.order);
+      showToast(`Order ${data.order?.orderNumber || ""} placed!`);
+
+      window.clearInterval(state.trackTimer);
+      state.trackTimer = window.setInterval(refreshTrackedOrder, 5000);
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      state.isCheckingOut = false;
+      renderCart();
+    }
+  });
+
+  document.getElementById("refreshTrackBtn").addEventListener("click", refreshTrackedOrder);
+
+  const params = new URLSearchParams(window.location.search);
+  const initSlug = params.get("slug") || "";
+  const initQr = params.get("qr") || params.get("token") || "";
+  if (initSlug || initQr) {
+    document.getElementById("slugInput").value = initSlug;
+    document.getElementById("qrTokenInput").value = initQr;
+    loadByParams({ slug: initSlug, qr: initQr });
+  }
+})();

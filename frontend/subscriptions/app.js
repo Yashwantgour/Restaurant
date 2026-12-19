@@ -2,6 +2,7 @@
   const state = {
     accessToken: sessionStorage.getItem('subAccessToken') || '',
     user: JSON.parse(sessionStorage.getItem('subUser') || 'null'),
+    memberships: JSON.parse(sessionStorage.getItem('subMemberships') || '[]'),
     generation: 0,
     authAttempt: 0,
   };
@@ -14,6 +15,7 @@
     emailInput: document.getElementById('emailInput'),
     passwordInput: document.getElementById('passwordInput'),
     restaurantBadge: document.getElementById('restaurantBadge'),
+    workspaceSwitcher: document.getElementById('workspaceSwitcher'),
     userChip: document.getElementById('userChip'),
     refreshBtn: document.getElementById('refreshBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
@@ -180,10 +182,28 @@
       els.restaurantBadge.textContent = state.user.restaurantName || `Workspace #${state.user.restaurantId}`;
       els.userChip.textContent = `${state.user.name || state.user.email} (${state.user.role})`;
       els.userChip.classList.remove('hidden');
+      if (window.WorkspacePortal && els.workspaceSwitcher) {
+        window.WorkspacePortal.mountWorkspaceSwitcher({
+          container: els.workspaceSwitcher,
+          memberships: state.memberships,
+          activeRestaurantId: state.user.restaurantId,
+          onSwitch: (chosen) => {
+            state.user = {
+              ...state.user,
+              role: chosen.role || 'STAFF',
+              restaurantId: chosen.restaurantId,
+              restaurantName: chosen.restaurantName,
+            };
+            sessionStorage.setItem('subUser', JSON.stringify(state.user));
+            applyAuthUi();
+          },
+        });
+      }
       loadCurrent();
     } else {
       els.restaurantBadge.textContent = 'Not signed in';
       els.userChip.classList.add('hidden');
+      if (els.workspaceSwitcher) els.workspaceSwitcher.classList.add('hidden');
     }
   }
 
@@ -202,7 +222,10 @@
       });
       if (attempt !== state.authAttempt) return;
       state.accessToken = data.accessToken;
-      const membership = (data.memberships && data.memberships[0]) || {};
+      state.memberships = data.memberships || [];
+      const membership = window.WorkspacePortal
+        ? window.WorkspacePortal.resolveInitialMembership(state.memberships) || {}
+        : state.memberships.find((m) => m.status === 'ACTIVE') || state.memberships[0] || {};
       state.user = {
         name: data.user?.name,
         email: data.user?.email,
@@ -212,6 +235,7 @@
       };
       sessionStorage.setItem('subAccessToken', state.accessToken);
       sessionStorage.setItem('subUser', JSON.stringify(state.user));
+      sessionStorage.setItem('subMemberships', JSON.stringify(state.memberships));
       applyAuthUi();
     } catch (err) {
       if (attempt !== state.authAttempt) return;
@@ -233,35 +257,50 @@
   els.plansGrid.addEventListener('click', async (e) => {
     const planCode = e.target.getAttribute('data-select-plan');
     if (!planCode) return;
+    const snapGen = state.generation;
+    const snapRestId = state.user?.restaurantId;
     try {
       await api('/subscriptions/upgrade', {
         method: 'POST',
         body: JSON.stringify({ planCode }),
       });
+      if (snapGen !== state.generation || state.user?.restaurantId !== snapRestId) return;
       showToast(`Switched workspace plan to ${planCode}`);
       await loadCurrent();
     } catch (err) {
-      showToast(err.message, true);
+      if (snapGen === state.generation && state.user?.restaurantId === snapRestId) {
+        showToast(err.message, true);
+      }
     }
   });
 
   els.renewBtn.addEventListener('click', async () => {
+    const snapGen = state.generation;
+    const snapRestId = state.user?.restaurantId;
     try {
       await api('/subscriptions/renew', { method: 'POST', body: JSON.stringify({}) });
+      if (snapGen !== state.generation || state.user?.restaurantId !== snapRestId) return;
       showToast('Paid subscription renewed cleanly');
       await loadCurrent();
     } catch (err) {
-      showToast(err.message, true);
+      if (snapGen === state.generation && state.user?.restaurantId === snapRestId) {
+        showToast(err.message, true);
+      }
     }
   });
 
   els.cancelBtn.addEventListener('click', async () => {
+    const snapGen = state.generation;
+    const snapRestId = state.user?.restaurantId;
     try {
       await api('/subscriptions/cancel', { method: 'POST', body: JSON.stringify({}) });
+      if (snapGen !== state.generation || state.user?.restaurantId !== snapRestId) return;
       showToast('Subscription cancelled and reverted to Free plan');
       await loadCurrent();
     } catch (err) {
-      showToast(err.message, true);
+      if (snapGen === state.generation && state.user?.restaurantId === snapRestId) {
+        showToast(err.message, true);
+      }
     }
   });
 

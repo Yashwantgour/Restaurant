@@ -1,0 +1,219 @@
+(() => {
+  const els = {
+    healthBadge: document.getElementById("healthBadge"),
+    authNotice: document.getElementById("authNotice"),
+    authError: document.getElementById("authError"),
+    registerTab: document.getElementById("registerTab"),
+    loginTab: document.getElementById("loginTab"),
+    verifyTab: document.getElementById("verifyTab"),
+    loginSessionResult: document.getElementById("loginSessionResult"),
+    verifyEmailForm: document.getElementById("verifyEmailForm"),
+    acceptInviteForm: document.getElementById("acceptInviteForm"),
+    customerLaunchForm: document.getElementById("customerLaunchForm"),
+  };
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showNotice(msg) {
+    els.authError.classList.add("hidden");
+    els.authNotice.textContent = msg;
+    els.authNotice.classList.remove("hidden");
+  }
+
+  function showError(msg) {
+    els.authNotice.classList.add("hidden");
+    els.authError.textContent = msg;
+    els.authError.classList.remove("hidden");
+  }
+
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+    const resp = await fetch(`/api/v1${path}`, { ...options, headers });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data?.error?.message || `Request failed (${resp.status})`);
+    }
+    return data;
+  }
+
+  async function checkHealth() {
+    try {
+      const resp = await fetch("/api/v1/health");
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok) {
+        els.healthBadge.textContent = `Backend Online • ${data.status || "OK"}`;
+        els.healthBadge.className = "status-pill ok";
+      } else {
+        els.healthBadge.textContent = `Backend Degraded (${resp.status})`;
+        els.healthBadge.className = "status-pill err";
+      }
+    } catch {
+      els.healthBadge.textContent = "Backend Unreachable";
+      els.healthBadge.className = "status-pill err";
+    }
+  }
+
+  document.getElementById("heroRegisterBtn")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    const regTabBtn = document.querySelector('.tab-btn[data-tab="registerTab"]');
+    if (regTabBtn) regTabBtn.click();
+    const nameInput = document.getElementById("regName");
+    if (nameInput) {
+      nameInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      nameInput.focus();
+    }
+  });
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const target = btn.getAttribute("data-tab");
+      [els.registerTab, els.loginTab, els.verifyTab].forEach((panel) => {
+        panel.classList.toggle("hidden", panel.id !== target);
+      });
+      els.authError.classList.add("hidden");
+      els.authNotice.classList.add("hidden");
+    });
+  });
+
+  els.registerTab.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const payload = {
+        name: document.getElementById("regName").value.trim(),
+        email: document.getElementById("regEmail").value.trim(),
+        password: document.getElementById("regPassword").value,
+        restaurantName: document.getElementById("regRestaurantName").value.trim(),
+        currency: document.getElementById("regCurrency").value.trim().toUpperCase() || "INR",
+        timezone: document.getElementById("regTimezone").value.trim() || "UTC",
+      };
+      const phone = document.getElementById("regPhone").value.trim();
+      const slug = document.getElementById("regRestaurantSlug").value.trim();
+      if (phone) payload.phone = phone;
+      if (slug) payload.restaurantSlug = slug;
+
+      const data = await api("/auth/register", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const rName = data.restaurant?.restaurantName || payload.restaurantName;
+      const rSlug = data.restaurant?.slug || "";
+      els.registerTab.reset();
+      showNotice(
+        `Workspace "${rName}" (${rSlug}) created on Free plan! Verify email before signing in.`
+      );
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  els.loginTab.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: document.getElementById("loginEmail").value.trim(),
+          password: document.getElementById("loginPassword").value,
+        }),
+      });
+      const memberships = data.memberships || [];
+      const first = memberships.find((m) => m.status === "ACTIVE") || memberships[0];
+      sessionStorage.removeItem("owner_access_token");
+      sessionStorage.removeItem("owner_refresh_token");
+      sessionStorage.removeItem("owner_user");
+      sessionStorage.removeItem("owner_memberships");
+      sessionStorage.removeItem("owner_restaurant_id");
+      if (first) {
+        sessionStorage.setItem("owner_access_token", data.accessToken || "");
+        sessionStorage.setItem("owner_refresh_token", data.refreshToken || "");
+        sessionStorage.setItem("owner_user", JSON.stringify(data.user || {}));
+        sessionStorage.setItem("owner_memberships", JSON.stringify(memberships));
+        sessionStorage.setItem("owner_restaurant_id", String(first.restaurantId));
+      }
+      const listHtml = memberships.length
+        ? memberships
+            .map(
+              (m) =>
+                `<li><strong>${escapeHtml(m.restaurantName)}</strong> (<code>${escapeHtml(
+                  m.restaurantSlug
+                )}</code>) — ${escapeHtml(m.role)} [${escapeHtml(m.status)}]</li>`
+            )
+            .join("")
+        : "<li>Platform-level account (no restaurant memberships)</li>";
+      els.loginSessionResult.innerHTML = `
+        <p><strong>Signed in as:</strong> ${escapeHtml(data.user?.name || data.user?.email)}</p>
+        <ul style="margin:6px 0 10px 18px">${listHtml}</ul>
+        ${
+          first
+            ? '<a href="/owner/" class="btn btn-primary btn-full">Launch Owner Dashboard →</a>'
+            : '<a href="/admin/" class="btn btn-secondary btn-full">Open Super Admin Console →</a>'
+        }
+      `;
+      els.loginSessionResult.classList.remove("hidden");
+      showNotice(
+        first
+          ? "Authenticated successfully. Your Owner Console session is primed."
+          : "Authenticated without restaurant memberships."
+      );
+    } catch (err) {
+      els.loginSessionResult.classList.add("hidden");
+      showError(err.message);
+    }
+  });
+
+  els.verifyEmailForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const token = document.getElementById("verifyTokenInput").value.trim();
+      const data = await api("/auth/verify-email", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      });
+      els.verifyEmailForm.reset();
+      showNotice(data.message || "Email verified! You can now sign in.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  els.acceptInviteForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api("/employees/accept-invite", {
+        method: "POST",
+        body: JSON.stringify({
+          token: document.getElementById("inviteTokenInput").value.trim(),
+          password: document.getElementById("invitePasswordInput").value,
+        }),
+      });
+      els.acceptInviteForm.reset();
+      showNotice(data.message || "Invitation accepted! Sign in from your role portal.");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  els.customerLaunchForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const slug = document.getElementById("launchSlugInput").value.trim();
+    const qr = document.getElementById("launchQrInput").value.trim();
+    const params = new URLSearchParams();
+    if (slug) params.set("slug", slug);
+    if (qr) params.set("qr", qr);
+    window.location.href = "/customer/" + (params.toString() ? `?${params.toString()}` : "");
+  });
+
+  checkHealth();
+})();

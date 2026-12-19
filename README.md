@@ -50,9 +50,14 @@ Restaurant/
 │   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
 │   └── validators/        # AuthValidator, RestaurantValidator, MenuValidator
 ├── frontend/
+│   ├── index.html         # Unified SaaS Landing Hub, Registration & Portal Directory
+│   ├── shared/            # Shared multi-workspace switcher & portal navigation (workspace.js)
 │   ├── admin/             # Responsive Super Admin Platform Console SPA (HTML5/CSS3/JS)
 │   ├── cashier/           # Responsive Cashier POS & Billing SPA (HTML5/CSS3/JS)
+│   ├── customer/          # Responsive Public QR Digital Menu & Order Tracker SPA (HTML5/CSS3/JS)
 │   ├── inventory/         # Responsive Inventory & Stock Control SPA (HTML5/CSS3/JS)
+│   ├── kitchen/           # Responsive Kitchen Display System SPA (HTML5/CSS3/JS + WebSockets)
+│   ├── owner/             # Responsive Restaurant Owner Console SPA (HTML5/CSS3/JS)
 │   ├── reports/           # Responsive Reports & Analytics BI SPA (HTML5/CSS3/JS)
 │   ├── subscriptions/     # Responsive Subscription Plans & Quotas SPA (HTML5/CSS3/JS)
 │   └── waiter/            # Responsive Waiter Dashboard SPA (HTML5/CSS3/JS + WebSockets)

@@ -35,8 +35,8 @@ Tracks incremental, dependency-aware implementation using the Ralph Loop workflo
 - [x] **Task 20: Super Admin Dashboard** *(COMPLETED 2026-12-18)* — `PlatformAdmin.h`, `IPlatformAdminRepository` / `MySqlPlatformAdminRepository`, `PlatformAdminService`, `PlatformAdminController` (`/api/v1/admin/*`, `/api/v1/platform/overview`, `/platform/restaurants*`, `/platform/plans*`, `/platform/audit-logs`) strictly gated by isolated `PlatformAuthMiddleware` (`SUPER_ADMIN`), responsive `frontend/admin/` Platform Console SPA, 42/42 unit tests, and live MySQL 8 E2E checks.
 
 ### Phase 6 — Final Application
-- [ ] **Task 21: Frontend Integration & Polish** *(NEXT — Depends on: Task 14–20)* — Full responsive SaaS UI polish across Customer, Owner, Kitchen, Waiter, Cashier, and Super Admin surfaces.
-- [ ] **Task 22: Testing & Security Audit** *(Depends on: Task 21)* — Full GoogleTest unit, integration, security, and concurrency suites; CodeRabbit / static analysis audit.
+- [x] **Task 21: Frontend Integration & Polish** *(COMPLETED 2026-12-19)* — `frontend/index.html` + `app.js` + `styles.css` (Unified SaaS Portal Hub, Owner Registration, Email Verification, Invite Acceptance, QR Launcher), `frontend/shared/workspace.js` (Multi-Workspace Selector & Portal Navigation), `frontend/owner/` (Owner Console SPA), `frontend/kitchen/` (Kitchen Display System SPA + `/ws/kitchen`), `frontend/customer/` (Public QR Digital Menu & Idempotent Order Tracker SPA), and multi-workspace polish on `waiter/`, `cashier/`, `inventory/`, `reports/`, `subscriptions/`, `admin/`.
+- [ ] **Task 22: Testing & Security Audit** *(NEXT — Depends on: Task 21)* — Full GoogleTest unit, integration, security, and concurrency suites; CodeRabbit / static analysis audit.
 - [ ] **Task 23: Deployment** *(Depends on: Task 22)* — Production Dockerfile, Nginx reverse proxy with HTTPS/TLS & WebSocket upgrade, backup/restore verification.
 - [ ] **Task 24: Final Documentation** *(Depends on: Task 23)* — Finalize README, API docs, CN/OS/OOP/DBMS architecture notes, changelog, and end-to-end acceptance walkthrough.
 

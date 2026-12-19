@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Subscription &amp; Plans — Multi-Restaurant SaaS</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/subscriptions/styles.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -35,7 +35,10 @@
           <h2>Workspace Subscription, Entitlements &amp; Resource Quotas</h2>
           <p class="subtitle">Monitor live employee, dining table, and menu item usage across plans and manage upgrades or renewals</p>
         </div>
-        <div id="userChip" class="user-chip hidden"></div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div id="workspaceSwitcher" class="workspace-switcher hidden"></div>
+          <div id="userChip" class="user-chip hidden"></div>
+        </div>
       </header>
 
       <section id="loginPanel" class="card login-card">
@@ -106,6 +109,7 @@
       </div>
     </main>
   </div>
-  <script src="app.js" defer></script>
+  <script src="/shared/workspace.js" defer></script>
+  <script src="/subscriptions/app.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RestroCloud SaaS — Multi-Restaurant Management &amp; Kitchen Automation</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="hub-page">
+    <header class="hub-hero">
+      <div class="hero-top">
+        <div class="brand">
+          <span class="brand-mark">RC</span>
+          <div>
+            <strong>RestroCloud SaaS</strong>
+            <span>Multi-Tenant Restaurant &amp; Kitchen Platform</span>
+          </div>
+        </div>
+        <div class="hero-badges">
+          <span id="healthBadge" class="status-pill">Checking backend health...</span>
+        </div>
+      </div>
+
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">C++20 • Drogon • MySQL 8 • Real-Time WebSockets</span>
+          <h1>Launch and run your restaurant workspace in seconds.</h1>
+          <p class="hero-sub">
+            Every restaurant receives an isolated tenant workspace, transactional menu &amp; inventory control,
+            QR table ordering, live Kitchen Display System (KDS), waiter &amp; POS billing, and SaaS analytics.
+          </p>
+          <div class="hero-actions">
+            <a href="#registerTab" id="heroRegisterBtn" class="btn btn-primary">Register Restaurant</a>
+            <a href="#portalsSection" class="btn btn-secondary">Explore Role Dashboards</a>
+            <a href="#customerLaunchSection" class="btn btn-outline">Customer QR Menu</a>
+          </div>
+        </div>
+
+        <div class="card auth-box">
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="registerTab">Owner Register</button>
+            <button type="button" class="tab-btn" data-tab="loginTab">Staff Sign In</button>
+            <button type="button" class="tab-btn" data-tab="verifyTab">Verify / Invite</button>
+          </div>
+
+          <div id="authNotice" class="toast hidden"></div>
+          <div id="authError" class="alert-error hidden"></div>
+
+          <form id="registerTab" class="stack-form">
+            <div class="grid-two">
+              <label>
+                Owner Full Name
+                <input type="text" id="regName" required placeholder="Aarav Sharma" />
+              </label>
+              <label>
+                Phone (optional)
+                <input type="text" id="regPhone" placeholder="+91 9876543210" />
+              </label>
+            </div>
+            <label>
+              Work Email
+              <input type="email" id="regEmail" required placeholder="owner@sharmakitchen.com" />
+            </label>
+            <div class="grid-two">
+              <label>
+                Restaurant Name
+                <input type="text" id="regRestaurantName" required placeholder="Sharma Restaurant" />
+              </label>
+              <label>
+                URL Slug (optional)
+                <input type="text" id="regRestaurantSlug" placeholder="sharma-restaurant" />
+              </label>
+            </div>
+            <div class="grid-three">
+              <label>
+                Currency
+                <input type="text" id="regCurrency" value="INR" maxlength="3" required />
+              </label>
+              <label>
+                Timezone
+                <input type="text" id="regTimezone" value="Asia/Kolkata" required />
+              </label>
+              <label>
+                Password (min 8 chars)
+                <input type="password" id="regPassword" required minlength="8" placeholder="StrongPass!123" />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary btn-full">Create Workspace (Atomic)</button>
+          </form>
+
+          <form id="loginTab" class="stack-form hidden">
+            <label>
+              Email
+              <input type="email" id="loginEmail" required placeholder="owner@restaurant.com" />
+            </label>
+            <label>
+              Password
+              <input type="password" id="loginPassword" required placeholder="Enter password" />
+            </label>
+            <button type="submit" class="btn btn-primary btn-full">Inspect Memberships &amp; Launch</button>
+            <div id="loginSessionResult" class="session-box hidden"></div>
+          </form>
+
+          <div id="verifyTab" class="stack-form hidden">
+            <form id="verifyEmailForm" class="stack-form">
+              <label>
+                Email Verification Token
+                <input type="text" id="verifyTokenInput" required placeholder="Paste verification token" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-full">Verify Owner Email</button>
+            </form>
+            <hr class="divider" />
+            <form id="acceptInviteForm" class="stack-form">
+              <label>
+                Employee Invite Token
+                <input type="text" id="inviteTokenInput" required placeholder="Paste employee invite token" />
+              </label>
+              <label>
+                Set Password
+                <input type="password" id="invitePasswordInput" required minlength="8" placeholder="New password" />
+              </label>
+              <button type="submit" class="btn btn-secondary btn-full">Accept Employee Invitation</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="hub-main">
+      <section id="customerLaunchSection" class="card qr-launcher">
+        <div>
+          <h2>Customer QR Ordering Quick Launch</h2>
+          <p class="muted">Enter a restaurant URL slug (e.g., <code>sharma-restaurant</code>) or scanned table QR token to open the live customer digital menu.</p>
+        </div>
+        <form id="customerLaunchForm" class="launcher-form">
+          <input type="text" id="launchSlugInput" placeholder="Restaurant slug (optional)" />
+          <input type="text" id="launchQrInput" placeholder="Table QR token (optional)" />
+          <button type="submit" class="btn btn-primary">Open Digital Menu</button>
+        </form>
+      </section>
+
+      <section id="portalsSection" class="section-block">
+        <div class="section-heading">
+          <h2>Role-Based Workspaces &amp; Consoles</h2>
+          <p class="muted">Each console enforces backend JWT + RBAC + tenant isolation (<code>X-Restaurant-Id</code>).</p>
+        </div>
+        <div class="portal-cards">
+          <a href="/owner/" class="portal-card">
+            <span class="portal-tag">OWNER / MANAGER</span>
+            <h3>Restaurant Owner Dashboard</h3>
+            <p>Profile, tax &amp; currency settings, categories/items/variants/add-ons, employees, dining tables &amp; QR rotation.</p>
+            <span class="portal-cta">Open Owner Console →</span>
+          </a>
+          <a href="/kitchen/" class="portal-card">
+            <span class="portal-tag">CHEF / KITCHEN</span>
+            <h3>Kitchen Display System (KDS)</h3>
+            <p>Authenticated <code>/ws/kitchen</code> WebSocket stream, elapsed prep timers, and one-click PREPARING / READY actions.</p>
+            <span class="portal-cta">Open Kitchen KDS →</span>
+          </a>
+          <a href="/waiter/" class="portal-card">
+            <span class="portal-tag">WAITER / FLOOR</span>
+            <h3>Waiter Floor Console</h3>
+            <p>Live <code>/ws/waiter</code> ready-order alerts, table occupancy transitions, and served tracking.</p>
+            <span class="portal-cta">Open Waiter Console →</span>
+          </a>
+          <a href="/cashier/" class="portal-card">
+            <span class="portal-tag">CASHIER / POS</span>
+            <h3>POS &amp; Billing Console</h3>
+            <p>Unpaid checkout queue, server-calculated GST &amp; discounts, receipts, multi-method payments, and refunds.</p>
+            <span class="portal-cta">Open Cashier POS →</span>
+          </a>
+          <a href="/customer/" class="portal-card">
+            <span class="portal-tag">CUSTOMER / PUBLIC</span>
+            <h3>QR Digital Menu &amp; Ordering</h3>
+            <p>Browse menu, pick variants &amp; add-ons, submit idempotent dine-in orders, and track kitchen progress.</p>
+            <span class="portal-cta">Open Customer Menu →</span>
+          </a>
+          <a href="/inventory/" class="portal-card">
+            <span class="portal-tag">INVENTORY MANAGER</span>
+            <h3>Inventory &amp; Recipe Stock</h3>
+            <p>Ingredients, low-stock alerts, recipe deduction stage policy, suppliers, purchase orders, and stock ledger.</p>
+            <span class="portal-cta">Open Inventory →</span>
+          </a>
+          <a href="/reports/" class="portal-card">
+            <span class="portal-tag">ANALYTICS BI</span>
+            <h3>Reports &amp; Sales Analytics</h3>
+            <p>Daily/weekly/monthly revenue trends, popular dishes, category mix, payments, and wastage analytics.</p>
+            <span class="portal-cta">Open Reports →</span>
+          </a>
+          <a href="/subscriptions/" class="portal-card">
+            <span class="portal-tag">SAAS BILLING</span>
+            <h3>Plans &amp; Quota Usage</h3>
+            <p>Track live employee, dining table, and menu quotas across Free, Starter, and Pro plans.</p>
+            <span class="portal-cta">Open Plans →</span>
+          </a>
+          <a href="/admin/" class="portal-card admin-card">
+            <span class="portal-tag">PLATFORM OPERATOR</span>
+            <h3>Super Admin Control Plane</h3>
+            <p>Platform-wide tenant oversight, suspension/reactivation, global plan catalog, and immutable audit logs.</p>
+            <span class="portal-cta">Open Super Admin →</span>
+          </a>
+        </div>
+      </section>
+
+      <section id="onboardingSection" class="card info-strip">
+        <div>
+          <h3>End-to-End Flow Highlights</h3>
+          <p class="muted">
+            Register an owner workspace -> verify email -> sign in to Owner Console to configure menu &amp; QR table ->
+            place a public QR order in Customer Menu -> prepare in Kitchen KDS -> serve in Waiter -> bill in Cashier POS.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

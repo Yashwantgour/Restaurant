@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kitchen Display System (KDS) — Multi-Restaurant SaaS</title>
+  <link rel="stylesheet" href="/kitchen/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">KDS</span>
+        <div>
+          <h1>Kitchen Display</h1>
+          <p id="restaurantBadge">Not signed in</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Kitchen views">
+        <a href="#boardSection" class="nav-item active">Live Prep Board</a>
+        <a href="#boardSection" class="nav-item" id="filterAllLink">All Active Tickets</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="ws-status" id="wsBadge">
+          <span class="dot offline" id="wsDot"></span>
+          <span id="wsLabel">WebSocket: Disconnected</span>
+        </div>
+        <button id="syncBtn" class="btn btn-secondary btn-full" disabled>Sync Live Tickets</button>
+        <button id="refreshBtn" class="btn btn-secondary btn-full" disabled>Refresh HTTP</button>
+        <button id="logoutBtn" class="btn btn-ghost btn-full hidden">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>Kitchen Automation &amp; Order Tickets</h2>
+          <p class="subtitle">Authenticated <code>/ws/kitchen</code> stream with live timers, prep controls, and reconnect state sync</p>
+        </div>
+        <div class="topbar-actions">
+          <div id="workspaceSwitcher" class="workspace-switcher hidden"></div>
+          <div id="userChip" class="user-chip hidden"></div>
+        </div>
+      </header>
+
+      <section id="loginPanel" class="card login-card">
+        <h3>Chef / Kitchen Sign In</h3>
+        <p class="muted">Authenticate with a Chef, Manager, or Restaurant Owner workspace account.</p>
+        <form id="loginForm" class="login-form">
+          <label>
+            Email
+            <input type="email" id="emailInput" required placeholder="chef@restaurant.com" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="passwordInput" required placeholder="Enter password" />
+          </label>
+          <button type="submit" class="btn btn-primary">Open Kitchen Board</button>
+        </form>
+        <div id="loginError" class="alert-error hidden"></div>
+      </section>
+
+      <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <div id="workspace" class="workspace hidden">
+        <section class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label">New (Pending)</span>
+            <strong id="kpiPending" class="kpi-value accent-blue">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Accepted</span>
+            <strong id="kpiAccepted" class="kpi-value">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Preparing</span>
+            <strong id="kpiPreparing" class="kpi-value accent-amber">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Ready for Pickup</span>
+            <strong id="kpiReady" class="kpi-value accent-green">0</strong>
+          </article>
+        </section>
+
+        <section id="boardSection" class="kds-columns">
+          <div class="kds-col">
+            <div class="col-head col-new">
+              <h3>New / Pending</h3>
+              <span id="cntPending" class="col-count">0</span>
+            </div>
+            <div id="colPending" class="ticket-list"></div>
+          </div>
+
+          <div class="kds-col">
+            <div class="col-head col-acc">
+              <h3>Accepted</h3>
+              <span id="cntAccepted" class="col-count">0</span>
+            </div>
+            <div id="colAccepted" class="ticket-list"></div>
+          </div>
+
+          <div class="kds-col">
+            <div class="col-head col-prep">
+              <h3>Preparing</h3>
+              <span id="cntPreparing" class="col-count">0</span>
+            </div>
+            <div id="colPreparing" class="ticket-list"></div>
+          </div>
+
+          <div class="kds-col">
+            <div class="col-head col-ready">
+              <h3>Ready</h3>
+              <span id="cntReady" class="col-count">0</span>
+            </div>
+            <div id="colReady" class="ticket-list"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/shared/workspace.js"></script>
+  <script src="/kitchen/app.js"></script>
+</body>
+</html>

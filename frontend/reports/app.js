@@ -2,6 +2,7 @@
   const state = {
     accessToken: sessionStorage.getItem('rptAccessToken') || '',
     user: JSON.parse(sessionStorage.getItem('rptUser') || 'null'),
+    memberships: JSON.parse(sessionStorage.getItem('rptMemberships') || '[]'),
     generation: 0,
     authAttempt: 0,
   };
@@ -14,6 +15,7 @@
     emailInput: document.getElementById('emailInput'),
     passwordInput: document.getElementById('passwordInput'),
     restaurantBadge: document.getElementById('restaurantBadge'),
+    workspaceSwitcher: document.getElementById('workspaceSwitcher'),
     userChip: document.getElementById('userChip'),
     refreshBtn: document.getElementById('refreshBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
@@ -250,10 +252,28 @@
       els.restaurantBadge.textContent = state.user.restaurantName || `Workspace #${state.user.restaurantId}`;
       els.userChip.textContent = `${state.user.name || state.user.email} (${state.user.role})`;
       els.userChip.classList.remove('hidden');
+      if (window.WorkspacePortal && els.workspaceSwitcher) {
+        window.WorkspacePortal.mountWorkspaceSwitcher({
+          container: els.workspaceSwitcher,
+          memberships: state.memberships,
+          activeRestaurantId: state.user.restaurantId,
+          onSwitch: (chosen) => {
+            state.user = {
+              ...state.user,
+              role: chosen.role || 'STAFF',
+              restaurantId: chosen.restaurantId,
+              restaurantName: chosen.restaurantName,
+            };
+            sessionStorage.setItem('rptUser', JSON.stringify(state.user));
+            applyAuthUi();
+          },
+        });
+      }
       loadReports();
     } else {
       els.restaurantBadge.textContent = 'Not signed in';
       els.userChip.classList.add('hidden');
+      if (els.workspaceSwitcher) els.workspaceSwitcher.classList.add('hidden');
     }
   }
 
@@ -272,7 +292,10 @@
       });
       if (attempt !== state.authAttempt) return;
       state.accessToken = data.accessToken;
-      const membership = (data.memberships && data.memberships[0]) || {};
+      state.memberships = data.memberships || [];
+      const membership = window.WorkspacePortal
+        ? window.WorkspacePortal.resolveInitialMembership(state.memberships) || {}
+        : state.memberships.find((m) => m.status === 'ACTIVE') || state.memberships[0] || {};
       state.user = {
         name: data.user?.name,
         email: data.user?.email,
@@ -282,6 +305,7 @@
       };
       sessionStorage.setItem('rptAccessToken', state.accessToken);
       sessionStorage.setItem('rptUser', JSON.stringify(state.user));
+      sessionStorage.setItem('rptMemberships', JSON.stringify(state.memberships));
       applyAuthUi();
     } catch (err) {
       if (attempt !== state.authAttempt) return;

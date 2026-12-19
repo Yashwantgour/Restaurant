@@ -2,6 +2,14 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Task 21: Frontend Integration & Polish
+- Built unified SaaS Portal Hub (`frontend/index.html`, `styles.css`, `app.js`) with atomic Restaurant Owner Registration (`POST /api/v1/auth/register`), Email Verification (`/auth/verify-email`), Employee Invite Acceptance (`/employees/accept-invite`), Customer QR/Slug Quick Launch, live `/api/v1/health` badge, and Role Portal cards.
+- Built shared multi-workspace portal navigation & workspace switcher (`frontend/shared/workspace.js`) and integrated it across all staff consoles (`/owner/`, `/kitchen/`, `/waiter/`, `/cashier/`, `/inventory/`, `/reports/`, `/subscriptions/`, `/admin/`).
+- Built Restaurant Owner Console (`frontend/owner/`), Kitchen Display System (`frontend/kitchen/` with authenticated `/ws/kitchen` WebSocket streaming, reconnect/SYNC recovery, and elapsed prep timers), and Customer QR Ordering SPA (`frontend/customer/` with QR validation, dietary/category filtering, variant & add-on customization, idempotent checkout, and live order status tracker).
+- Updated `inventory/app.js`, `reports/app.js`, and `subscriptions/app.js` to support active-membership resolution and dynamic multi-workspace `X-Restaurant-Id` switching.
+- Resolved all CodeRabbit review findings (single-flight refresh coalescing, `authSessionVersion` & `reqRestaurantId` retry guards, lookup/order tracker generation guards, pending-cart preservation & idempotency-key reuse, keyboard focus trap & scrollable dialog, workspace-switch state resets, and `kds_*`-scoped session logout).
+- Verified **42 / 42** `ctest` tests, all **34** frontend HTTP routes (`200`), and full live MySQL 8 + WebSocket E2E (`docker compose down -v` cleanup).
+
 ## Initial documentation baseline
 
 Created documentation for: - project identity and requirements - C++

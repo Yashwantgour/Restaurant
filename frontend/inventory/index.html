@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Inventory &amp; Stock Control — Multi-Restaurant SaaS</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/inventory/styles.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -36,7 +36,10 @@
           <h2>Ingredients, Recipes, Suppliers &amp; Purchase Orders</h2>
           <p class="subtitle">Transactional stock movements, automated recipe deductions, and supplier restocking</p>
         </div>
-        <div id="userChip" class="user-chip hidden"></div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div id="workspaceSwitcher" class="workspace-switcher hidden"></div>
+          <div id="userChip" class="user-chip hidden"></div>
+        </div>
       </header>
 
       <section id="loginPanel" class="card login-card">
@@ -246,6 +249,7 @@
       </div>
     </main>
   </div>
-  <script src="app.js" defer></script>
+  <script src="/shared/workspace.js" defer></script>
+  <script src="/inventory/app.js" defer></script>
 </body>
 </html>
