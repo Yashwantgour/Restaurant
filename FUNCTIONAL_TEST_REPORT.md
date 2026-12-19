@@ -5,7 +5,7 @@
 **Browser Verification:** Chrome DevTools MCP (`1280×800` desktop + `390×844` mobile emulation)  
 **Test Scope:** Functional, Database, API/Network, Concurrency, Security, and Responsive UI QA across Phases 1–13 (zero source-code modifications; zero deletion of existing database records).
 
-> **Production-Readiness Verdict:** **Stabilization in progress** — Phase 3 Task 1 (`TransactionScope` synchronous `COMMIT` across 12 repositories) addressed `OWN-01`, `OWN-02`, and `DB-03` (pending consolidated Phase 3 report verification), and Phase 3 Task 2 resolved **Medium-severity** `SEC-02` menu input validation (`MenuValidator`). Remaining open defects are **Medium-severity** mobile table overflow (`UI-03`, Task 3) and **Low-severity** Waiter/Cashier frontend polish (`WAIT-03`, `POS-03`, Task 4).
+> **Production-Readiness Verdict:** **Stabilization in progress** — Phase 3 Task 1 (`TransactionScope` synchronous `COMMIT` across 12 repositories) addressed `OWN-01`, `OWN-02`, and `DB-03` (pending consolidated Phase 3 report verification), Phase 3 Task 2 resolved **Medium-severity** `SEC-02` menu input validation (`MenuValidator`), and Phase 3 Task 3 resolved **Medium-severity** `UI-03` mobile horizontal overflow on `/reports/` and `/subscriptions/`. Remaining open defects are **Low-severity** Waiter/Cashier frontend polish (`WAIT-03`, `POS-03`, Task 4).
 
 ---
 
@@ -14,13 +14,13 @@
 | Metric | Value |
 |---|---|
 | **Total Test Cases** | **59** |
-| **Passed (`PASS`)** | **47** |
-| **Failed (`FAIL`)** | **6** |
+| **Passed (`PASS`)** | **48** |
+| **Failed (`FAIL`)** | **5** |
 | **Blocked (`BLOCKED`)** | **2** |
 | **Not Implemented (`NOT IMPLEMENTED`)** | **3** |
 | **Not Tested (`NOT TESTED`)** | **1** |
-| **Overall Pass Percentage (All 59 Cases)** | **79.7%** (`47 / 59`) |
-| **Executed Applicable Pass Rate (`47 / 53`)** | **88.7%** |
+| **Overall Pass Percentage (All 59 Cases)** | **81.4%** (`48 / 59`) |
+| **Executed Applicable Pass Rate (`48 / 53`)** | **90.6%** |
 
 *(Baseline C++ test suite reference: `ctest` `50 / 50` unit, security, and concurrency tests passed prior to this live functional QA phase.)*
 
@@ -87,7 +87,7 @@
 | SEC-02 | Security | Reject `<script>alert(1)</script>`, HTML tags & script payloads in menu APIs (`MenuValidator`) | HTTP `400` validation rejection + safe escaped UI rendering | Fixed in Phase 3 Task 2 (`SECURITY_FIX_REPORT.md`): `19 / 19` unsafe/control payloads rejected `400` (`0` DB rows); `9 / 9` Unicode/punctuation names accepted `201`; `0` Chrome XSS execution | PASS |
 | UI-01 | Responsive | Desktop `1280×800` across `/`, `/admin/`, `/kitchen/`, `/owner/`, `/waiter/`, `/cashier/`, `/inventory/`, `/reports/`, `/subscriptions/`, `/customer/` | Zero horizontal overflow, `/favicon.ico` `200`, zero JS errors | All 10 routes passed `scrollWidth <= innerWidth`, `/favicon.ico` `200`, `0` runtime errors | PASS |
 | UI-02 | Responsive | Mobile `390×844` on `/`, `/admin/`, `/kitchen/`, `/owner/`, `/cashier/`, `/inventory/` | Zero horizontal overflow (`scrollWidth === 390`) | All 6 routes measured `scrollWidth === 390` (`overflow: false`) | PASS |
-| UI-03 | Responsive | Mobile `390×844` on active authenticated `/reports/` & `/subscriptions/` | Zero horizontal overflow (`scrollWidth <= 390`) | Active `/reports/` overflowed to `660px`; active `/subscriptions/` overflowed (`502px` / `bodyWidth 390.4`) | FAIL |
+| UI-03 | Responsive | Mobile `390×844` & `360×800` on active authenticated `/reports/` & `/subscriptions/` | Zero horizontal overflow (`scrollWidth <= clientWidth`), tables contained | Fixed in Phase 3 Task 3 (`RESPONSIVE_FIX_REPORT.md`): `390/390` & `360/360` on both routes, controlled `.table-wrap` scrolling, `0` console errors | PASS |
 | UI-04 | Responsive | Mobile `390×844` `evaluate_script` overflow check on `/waiter/` | Verify `scrollWidth <= 390` on mobile viewport | `evaluate_script` timed out awaiting tool permission prompt | BLOCKED |
 
 ---
@@ -172,19 +172,10 @@
 - **Relevant file or API endpoint:** [frontend/cashier/app.js](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/cashier/app.js#L185-L225)
 - **Recommended fix:** Track `hasInvoice` / handle un-invoiced selection without calling `/invoice` eagerly (or catch gracefully without noise), fetch/pass `receipt_footer`, and hydrate `#restaurantBadge` on reload.
 
-### 7. `UI-03` — Mobile Horizontal Overflow (`390×844`) on Active `/reports/` and `/subscriptions/`
+### 7. `UI-03` — Mobile Horizontal Overflow (`390×844`) on Active `/reports/` and `/subscriptions/` *(RESOLVED — Phase 3 Task 3)*
 - **Test ID:** `UI-03`
 - **Module:** Responsive UI (`/reports/`, `/subscriptions/`)
-- **Problem description:** In authenticated active state on a `390×844` mobile viewport, wide multi-column data tables overflow horizontally past `390px`.
-- **Steps to reproduce:**
-  1. Sign in as Owner on `/reports/` and `/subscriptions/`.
-  2. Emulate mobile viewport `390×844`.
-- **Expected result:** Document width fits cleanly within `390px` (`scrollWidth <= 390`), with wide tables scrolling inside `.table-wrap`.
-- **Actual result:** `/reports/` (`Sales Trend` & `Inventory Usage`) expanded to `660px` (`scrollWidth: 660`); `/subscriptions/` (`Subscription History`) overflowed (`scrollWidth: 502`, `bodyWidth: 390.4`, `overflow390: true`).
-- **Severity:** **Medium**
-- **Likely root cause:** Grid/card parents on `/reports/` and `/subscriptions/` allow `.table-wrap` or `.app-shell > main` to expand beyond `100%` without `min-width: 0` on flex/grid containers and `overflow-x: auto` containment on `.table-wrap`.
-- **Relevant file or API endpoint:** [frontend/reports/styles.css](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/reports/styles.css), [frontend/subscriptions/styles.css](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/subscriptions/styles.css)
-- **Recommended fix:** Add `min-width: 0` to `.main-content`, `.card`, and `.section-card`, and ensure `.table-wrap { max-width: 100%; overflow-x: auto; }` on both stylesheets.
+- **Resolution Summary:** Fixed in [frontend/reports/styles.css](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/reports/styles.css) and [frontend/subscriptions/styles.css](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/subscriptions/styles.css) using `minmax(0, 1fr)` grid tracks, `min-width: 0` on ancestor containers, controlled `.table-wrap` horizontal scrolling, and mobile card/control breakpoints (`<= 960px`, `<= 640px`). Verified via Chrome DevTools MCP across `1280×800`, `768×1024`, `390×844` (`scrollWidth === 390`), and `360×800` (`scrollWidth === 360`) with `0` console errors and `0` failed requests. See [RESPONSIVE_FIX_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/RESPONSIVE_FIX_REPORT.md).
 
 ---
 
@@ -203,7 +194,7 @@
 ### Frontend Issues
 - **Waiter `Orders Tracker` `Items: 0` display** (`WAIT-03`).
 - **Cashier pre-invoice `404` fetch, missing `receipt_footer`, and reload badge reset** (`POS-03`).
-- **Mobile `390×844` table overflow** on active `/reports/` and `/subscriptions/` (`UI-03`).
+- **Mobile `390×844` & `360×800` table overflow** on active `/reports/` and `/subscriptions/` (`UI-03` — **RESOLVED** in Phase 3 Task 3).
 - **DevTools `[issue]` notices** reported missing `name`/`id` attributes on dynamic/unlabeled sub-controls (`30` on `/owner/`, `8` on `/waiter/`).
 
 ### Not Implemented Features
@@ -237,6 +228,6 @@
 ## Recommended Next Development Phase (Stabilization Sprint)
 
 1. **P0 — Fix Synchronous MySQL `COMMIT` Consistency Across All Repositories:** Add `tx->execSqlSync("COMMIT");` before returning in `RestaurantRepository`, `EmployeeRepository`, `AuthRepository`, `BillingRepository`, `InventoryRepository`, `KitchenRepository`, `OrderRepository`, `PlatformAdminRepository`, and `SubscriptionRepository` (eliminates `OWN-01`, `OWN-02`, and `DB-03` races).
-2. **P1 — Fix Mobile Table Overflow (`UI-03`):** (`SEC-02` menu validation completed in Phase 3 Task 2.) Add `min-width: 0` + scrollable `.table-wrap` containment on `/reports/` and `/subscriptions/` (also re-verify `/waiter/` active mobile layout `UI-04`).
+2. **P1 — Menu Validation (`SEC-02`) & Mobile Table Overflow (`UI-03`) *(COMPLETED in Phase 3 Tasks 2 & 3)*:** Only active mobile re-verification on `/waiter/` (`UI-04`) remains from `BLOCKED` responsive checks.
 3. **P2 — Frontend UX Polish & Remaining Features:** Fix Waiter `Items: 0` count (`WAIT-03`), Cashier pre-invoice `404` / receipt footer / reload badge (`POS-03`), and optionally add Waiter POS order-create UI + Inventory edit-ingredient UI if required for evaluation.
 4. **P3 — Super Admin & Email/Payment Integration Testing:** Document/seed a dev-only `SUPER_ADMIN` onboarding script for live `/admin/` UI QA (`AUTHZ-03`) and test password-reset / payment gateway callbacks when external keys are connected.

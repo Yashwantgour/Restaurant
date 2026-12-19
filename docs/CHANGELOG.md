@@ -2,6 +2,11 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Phase 3 Task 3: Responsive Mobile Table Containment (`UI-03`)
+- Fixed horizontal mobile overflow on `/reports/` (`frontend/reports/styles.css`) and `/subscriptions/` (`frontend/subscriptions/styles.css`) caused by CSS Grid `1fr` tracks (`minmax(auto, 1fr)`) and `min-width: auto` grid/card ancestors expanding around wide tables.
+- Applied `minmax(0, 1fr)` tracks, `min-width: 0` on `.sidebar`, `.main-content`, `.workspace`, `.card`, `.grid-two`, `.usage-grid`, `.plans-grid`, and `.table-wrap`, controlled `overflow-x: auto` scrolling with `white-space: nowrap` cells inside `.table-wrap`, wrapping `.topbar`/`.nav-links`/`.workspace-switcher`, and compact `<= 640px` mobile layouts.
+- Verified in Chrome DevTools MCP across `1280×800`, `768×1024`, `390×844` (`scrollWidth === 390`), and `360×800` (`scrollWidth === 360`) on both routes with working filters/refresh, `0` console errors, and `0` failed requests; published `RESPONSIVE_FIX_REPORT.md`.
+
 ## 2026-12-19 — Phase 3 Task 2: Menu Input Validation & XSS Security Hardening (`SEC-02`)
 - Hardened `MenuValidator` (`src/validators/MenuValidator.cpp`) with `containsUnsafeMarkupOrScript()`, `hasMeaningfulText()`, and stricter Unicode control checks (C1 controls `U+0080..U+009F`, Bidi overrides `U+202A..U+202E`/`U+2066..U+2069`) across category names, item names, variant/add-on option names, and item descriptions.
 - Rejected HTML angle brackets (`<`, `>`, fullwidth `U+FF1C`/`U+FF1E`), encoded bracket entities (`&lt;`, `&gt;`, `&#...;`), obfuscated script URI schemes (`javascript:`, `vbscript:`, `data:text/html`), inline DOM event handlers (`onerror=`, `onload=`, etc.), and DOM sinks (`eval(`, `document.cookie`), while preserving legitimate Unicode, spaces, numbers, apostrophes, and ampersands.
