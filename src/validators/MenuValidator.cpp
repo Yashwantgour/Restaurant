@@ -3,6 +3,8 @@
 #include "validators/AuthValidator.h"
 #include "validators/RestaurantValidator.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iomanip>
@@ -14,6 +16,21 @@ namespace {
 
 constexpr bool isAsciiDigit(unsigned char ch) noexcept {
     return ch >= '0' && ch <= '9';
+}
+
+constexpr bool isAsciiHexDigit(unsigned char ch) noexcept {
+    return isAsciiDigit(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+}
+
+constexpr bool isAsciiAlnum(unsigned char ch) noexcept {
+    return isAsciiDigit(ch) || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+}
+
+constexpr char toLowerAscii(unsigned char ch) noexcept {
+    if (ch >= 'A' && ch <= 'Z') {
+        return static_cast<char>(ch - 'A' + 'a');
+    }
+    return static_cast<char>(ch);
 }
 
 bool isValidUtf8Text(std::string_view text, bool allowNewlinesAndTabs) noexcept {
@@ -65,9 +82,144 @@ bool isValidUtf8Text(std::string_view text, bool allowNewlinesAndTabs) noexcept 
         if (cp < minCp || (cp >= 0xD800U && cp <= 0xDFFFU) || cp > 0x10FFFFU) {
             return false;
         }
+        // Reject C1 control characters and Unicode bidirectional override controls.
+        if ((cp >= 0x80U && cp <= 0x9FU) || (cp >= 0x202AU && cp <= 0x202EU) ||
+            (cp >= 0x2066U && cp <= 0x2069U)) {
+            return false;
+        }
+        if (!allowNewlinesAndTabs && (cp == 0x2028U || cp == 0x2029U)) {
+            return false;
+        }
         i += seqLen;
     }
     return true;
+}
+
+bool hasMeaningfulText(std::string_view text) noexcept {
+    for (const unsigned char ch : text) {
+        if (isAsciiAlnum(ch) || ch >= 0x80U) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isWordBoundaryBefore(std::string_view text, std::size_t pos) noexcept {
+    if (pos == 0) {
+        return true;
+    }
+    const auto prev = static_cast<unsigned char>(text[pos - 1]);
+    return !isAsciiAlnum(prev) && prev != '_';
+}
+
+bool startsWithWordCall(std::string_view lower, std::string_view word) noexcept {
+    std::size_t pos = 0;
+    while ((pos = lower.find(word, pos)) != std::string_view::npos) {
+        if (isWordBoundaryBefore(lower, pos)) {
+            std::size_t after = pos + word.size();
+            while (after < lower.size() &&
+                   (lower[after] == ' ' || lower[after] == '\t')) {
+                ++after;
+            }
+            if (after < lower.size() && lower[after] == '(') {
+                return true;
+            }
+        }
+        ++pos;
+    }
+    return false;
+}
+
+bool containsUnsafeMarkupOrScript(std::string_view text) {
+    // 1. Direct angle brackets or fullwidth angle brackets (<, >, U+FF1C, U+FF1E).
+    if (text.find('<') != std::string_view::npos || text.find('>') != std::string_view::npos ||
+        text.find("\xEF\xBC\x9C") != std::string_view::npos ||
+        text.find("\xEF\xBC\x9E") != std::string_view::npos) {
+        return true;
+    }
+
+    std::string lower;
+    lower.reserve(text.size());
+    std::string compactLower;
+    compactLower.reserve(text.size());
+    for (const unsigned char ch : text) {
+        const char lc = toLowerAscii(ch);
+        lower.push_back(lc);
+        if (ch > ' ' && ch != 0x7FU) {
+            compactLower.push_back(lc);
+        }
+    }
+
+    // 2. HTML entity forms used to smuggle angle brackets (&lt;, &gt;, &#60;, &#x3c;).
+    if (lower.find("&lt;") != std::string::npos || lower.find("&gt;") != std::string::npos) {
+        return true;
+    }
+    std::size_t ampPos = 0;
+    while ((ampPos = lower.find("&#", ampPos)) != std::string::npos) {
+        std::size_t p = ampPos + 2;
+        if (p < lower.size() && lower[p] == 'x') {
+            ++p;
+            if (p < lower.size() && isAsciiHexDigit(static_cast<unsigned char>(lower[p]))) {
+                return true;
+            }
+        } else if (p < lower.size() && isAsciiDigit(static_cast<unsigned char>(lower[p]))) {
+            return true;
+        }
+        ampPos += 2;
+    }
+
+    // 3. Dangerous URI schemes even when obfuscated with whitespace (e.g., "java script:").
+    static constexpr std::array<std::string_view, 6> kDangerousSchemes = {
+        "javascript:", "vbscript:", "data:text/html",
+        "data:text/javascript", "data:application/xhtml", "data:image/svg+xml"};
+    for (const auto scheme : kDangerousSchemes) {
+        if (compactLower.find(scheme) != std::string::npos) {
+            return true;
+        }
+    }
+
+    // 4. Inline DOM event handlers (e.g., onerror=..., onload = ...).
+    static constexpr std::array<std::string_view, 40> kDomEventHandlers = {
+        "onabort",         "onanimationend",  "onanimationstart", "onauxclick",
+        "onbeforeunload",  "onblur",          "onchange",         "onclick",
+        "oncontextmenu",   "oncopy",          "ondblclick",       "ondrag",
+        "ondrop",          "onerror",         "onfocus",          "onfocusin",
+        "onhashchange",    "oninput",         "oninvalid",        "onkeydown",
+        "onkeypress",      "onkeyup",         "onload",           "onloadeddata",
+        "onmessage",       "onmousedown",     "onmouseenter",     "onmousemove",
+        "onmouseout",      "onmouseover",     "onmouseup",        "onpageshow",
+        "onpaste",         "onpointerover",   "onreset",          "onresize",
+        "onscroll",        "onsubmit",        "ontoggle",         "ontransitionend"};
+    for (const auto handler : kDomEventHandlers) {
+        std::size_t pos = 0;
+        while ((pos = lower.find(handler, pos)) != std::string::npos) {
+            if (isWordBoundaryBefore(lower, pos)) {
+                std::size_t after = pos + handler.size();
+                while (after < lower.size() &&
+                       (lower[after] == ' ' || lower[after] == '\t')) {
+                    ++after;
+                }
+                if (after < lower.size() && lower[after] == '=') {
+                    return true;
+                }
+            }
+            ++pos;
+        }
+    }
+
+    // 5. Common script execution sinks in attribute/expression payloads.
+    if (startsWithWordCall(lower, "eval") || startsWithWordCall(lower, "expression")) {
+        return true;
+    }
+    static constexpr std::array<std::string_view, 4> kDomSinks = {
+        "document.cookie", "document.write", "document.domain", "window.location"};
+    for (const auto sink : kDomSinks) {
+        if (compactLower.find(sink) != std::string::npos) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool validateBoundedTitle(std::string_view raw,
@@ -84,6 +236,14 @@ bool validateBoundedTitle(std::string_view raw,
     }
     if (!isValidUtf8Text(cleaned, false)) {
         errorMessage = charErr;
+        return false;
+    }
+    if (!hasMeaningfulText(cleaned)) {
+        errorMessage = charErr;
+        return false;
+    }
+    if (containsUnsafeMarkupOrScript(cleaned)) {
+        errorMessage = "Input must not contain HTML tags or script expressions";
         return false;
     }
     return true;
@@ -117,6 +277,10 @@ bool MenuValidator::isValidDescription(std::string_view description, std::string
     }
     if (!isValidUtf8Text(description, true)) {
         errorMessage = "Description contains invalid characters";
+        return false;
+    }
+    if (containsUnsafeMarkupOrScript(description)) {
+        errorMessage = "Description must not contain HTML tags or script expressions";
         return false;
     }
     return true;

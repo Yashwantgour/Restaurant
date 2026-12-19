@@ -5,7 +5,7 @@
 **Browser Verification:** Chrome DevTools MCP (`1280×800` desktop + `390×844` mobile emulation)  
 **Test Scope:** Functional, Database, API/Network, Concurrency, Security, and Responsive UI QA across Phases 1–13 (zero source-code modifications; zero deletion of existing database records).
 
-> **Production-Readiness Verdict:** **Not ready for production deployment as-is** due to confirmed **High-severity** asynchronous transaction commit race conditions (`OWN-01`, `OWN-02`, `DB-03`) causing stale read-after-write behavior and immediate post-creation employee login `401` failures, plus **Medium-severity** backend HTML-tag acceptance on menu names (`SEC-02`) and active-table mobile overflow (`UI-03`).
+> **Production-Readiness Verdict:** **Stabilization in progress** — Phase 3 Task 1 (`TransactionScope` synchronous `COMMIT` across 12 repositories) addressed `OWN-01`, `OWN-02`, and `DB-03` (pending consolidated Phase 3 report verification), and Phase 3 Task 2 resolved **Medium-severity** `SEC-02` menu input validation (`MenuValidator`). Remaining open defects are **Medium-severity** mobile table overflow (`UI-03`, Task 3) and **Low-severity** Waiter/Cashier frontend polish (`WAIT-03`, `POS-03`, Task 4).
 
 ---
 
@@ -14,13 +14,13 @@
 | Metric | Value |
 |---|---|
 | **Total Test Cases** | **59** |
-| **Passed (`PASS`)** | **46** |
-| **Failed (`FAIL`)** | **7** |
+| **Passed (`PASS`)** | **47** |
+| **Failed (`FAIL`)** | **6** |
 | **Blocked (`BLOCKED`)** | **2** |
 | **Not Implemented (`NOT IMPLEMENTED`)** | **3** |
 | **Not Tested (`NOT TESTED`)** | **1** |
-| **Overall Pass Percentage (All 59 Cases)** | **78.0%** (`46 / 59`) |
-| **Executed Applicable Pass Rate (`46 / 53`)** | **86.8%** |
+| **Overall Pass Percentage (All 59 Cases)** | **79.7%** (`47 / 59`) |
+| **Executed Applicable Pass Rate (`47 / 53`)** | **88.7%** |
 
 *(Baseline C++ test suite reference: `ctest` `50 / 50` unit, security, and concurrency tests passed prior to this live functional QA phase.)*
 
@@ -84,7 +84,7 @@
 | NET-02 | Network | Authenticated `/ws/kitchen` & `/ws/waiter` upgrades over TCP | Authenticated clients receive live frames; unauth rejected | Connected & synced events on both WebSocket channels | PASS |
 | OS-01 | OS/Concurrency | 5 parallel duplicate idempotent QR order submissions | Single `orderId` created, zero HTTP `500` errors | `Codes=[201,201,201,201,201]`, `UniqueOrderIds=[9]` (`1` order row) | PASS |
 | SEC-01 | Security | Reject `alg:none` JWT, tampered JWT, SQLi login & verify log hygiene | All rejected (`401`); no secrets/tokens in backend logs | `AlgNone=401`, `Tamper=401`, `SQLi=401`, `SecretLeak=False` | PASS |
-| SEC-02 | Security | Reject or strip `<script>alert(1)</script>` XSS payload in menu category API | HTTP `400` validation rejection (or HTML-stripped storage) | `POST /api/v1/menu/categories` returned HTTP `201` storing `<script>` verbatim | FAIL |
+| SEC-02 | Security | Reject `<script>alert(1)</script>`, HTML tags & script payloads in menu APIs (`MenuValidator`) | HTTP `400` validation rejection + safe escaped UI rendering | Fixed in Phase 3 Task 2 (`SECURITY_FIX_REPORT.md`): `19 / 19` unsafe/control payloads rejected `400` (`0` DB rows); `9 / 9` Unicode/punctuation names accepted `201`; `0` Chrome XSS execution | PASS |
 | UI-01 | Responsive | Desktop `1280×800` across `/`, `/admin/`, `/kitchen/`, `/owner/`, `/waiter/`, `/cashier/`, `/inventory/`, `/reports/`, `/subscriptions/`, `/customer/` | Zero horizontal overflow, `/favicon.ico` `200`, zero JS errors | All 10 routes passed `scrollWidth <= innerWidth`, `/favicon.ico` `200`, `0` runtime errors | PASS |
 | UI-02 | Responsive | Mobile `390×844` on `/`, `/admin/`, `/kitchen/`, `/owner/`, `/cashier/`, `/inventory/` | Zero horizontal overflow (`scrollWidth === 390`) | All 6 routes measured `scrollWidth === 390` (`overflow: false`) | PASS |
 | UI-03 | Responsive | Mobile `390×844` on active authenticated `/reports/` & `/subscriptions/` | Zero horizontal overflow (`scrollWidth <= 390`) | Active `/reports/` overflowed to `660px`; active `/subscriptions/` overflowed (`502px` / `bodyWidth 390.4`) | FAIL |
@@ -138,19 +138,10 @@
 - **Relevant file or API endpoint:** [src/repositories/EmployeeRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/EmployeeRepository.cpp#L108-L249), `POST /api/v1/employees`, `POST /api/v1/auth/login`
 - **Recommended fix:** Add explicit `tx->execSqlSync("COMMIT");` before every non-rollback `return` in `EmployeeRepository` and the other transactional repositories.
 
-### 4. `SEC-02` — Menu Category Endpoint Accepts `<script>` HTML Payload
+### 4. `SEC-02` — Menu Category Endpoint Accepts `<script>` HTML Payload *(RESOLVED — Phase 3 Task 2)*
 - **Test ID:** `SEC-02`
 - **Module:** Security / Menu Input Validation (`MenuValidator`)
-- **Problem description:** `POST /api/v1/menu/categories` accepts raw HTML/script tags (`"<script>alert(1)</script>"`) and returns `201 Created`. *(Frontend SPAs escape via `escapeHtml`, preventing execution in current UI, but third-party/API consumers remain exposed to stored XSS payloads.)*
-- **Steps to reproduce:**
-  1. Authenticate as restaurant Owner.
-  2. Send `POST /api/v1/menu/categories` with `{"name": "<script>alert(1)</script>", "displayOrder": 99}`.
-- **Expected result:** HTTP `400 VALIDATION_ERROR` rejecting HTML angle brackets / script markup.
-- **Actual result:** Returned HTTP `201 Created` and persisted `<script>alert(1)</script>`.
-- **Severity:** **Medium**
-- **Likely root cause:** `MenuValidator::isValidUtf8Text` ([src/validators/MenuValidator.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/validators/MenuValidator.cpp#L19-L71)) validates UTF-8 encoding and control bytes (`< 0x20`, `0x7F`), without rejecting `<` or `>`.
-- **Relevant file or API endpoint:** [src/validators/MenuValidator.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/validators/MenuValidator.cpp#L19-L90), `POST /api/v1/menu/categories`
-- **Recommended fix:** Reject `<` and `>` (or dangerous HTML/script patterns) in `validateBoundedTitle` for menu category/item/variant/add-on names.
+- **Resolution Summary:** Fixed in [src/validators/MenuValidator.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/validators/MenuValidator.cpp) (`containsUnsafeMarkupOrScript`, `hasMeaningfulText`, Unicode C1/Bidi rejection) and verified via `50 / 50` `ctest` tests, live `POST`/`PATCH`/`GET` API + MySQL persistence checks (`19 / 19` unsafe payloads -> `400`, `0` unsafe DB rows; `9 / 9` Unicode/punctuation categories -> `201`), and Chrome DevTools MCP (`0` alert dialogs, `0` script execution, escaped `&amp;` UI rendering). See [SECURITY_FIX_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/SECURITY_FIX_REPORT.md).
 
 ### 5. `WAIT-03` — Waiter Dashboard Displays `Items: 0` in Orders Tracker
 - **Test ID:** `WAIT-03`
@@ -200,8 +191,7 @@
 ## Summary of Issues, Gaps & Risk Areas
 
 ### Critical Security Issues
-- **None found (`0` Critical).** JWT validation (`alg:none`/tampered), Argon2id password hashing, cross-tenant `X-Restaurant-Id` + URL isolation, `SUPER_ADMIN` separation (`403`), rate limiting (`429`), CORS origin enforcement, SQL injection resistance (`400`/`401`), and log secret hygiene all passed.
-- **1 Medium Security Validation Gap:** `SEC-02` — `MenuValidator` allows `<script>` tags to be stored via `POST /api/v1/menu/categories` (`201`). Mitigated in the bundled UI by `escapeHtml`, but should be rejected/sanitized at the validator boundary.
+- **None found (`0` Critical, `SEC-02` Resolved).** JWT validation (`alg:none`/tampered), Argon2id password hashing, cross-tenant `X-Restaurant-Id` + URL isolation, `SUPER_ADMIN` separation (`403`), rate limiting (`429`), CORS origin enforcement, SQL injection resistance (`400`/`401`), log secret hygiene, and menu HTML/script input validation (`SEC-02`) all passed.
 
 ### Database Issues
 - **Async Transaction `COMMIT` Race (`OWN-01`, `OWN-02`, `DB-03` — High):** While schema constraints (`39 PK`, `51 FK`, `39 UNIQUE`, `10 CHECK`), `ROLLBACK`, `NOT NULL`, and `idempotency_keys` concurrency are solid, `RestaurantRepository`, `EmployeeRepository`, and 7 sibling repositories do not call `tx->execSqlSync("COMMIT")` before returning. Immediate cross-connection reads can observe stale data or fail login (`401`).
@@ -247,6 +237,6 @@
 ## Recommended Next Development Phase (Stabilization Sprint)
 
 1. **P0 — Fix Synchronous MySQL `COMMIT` Consistency Across All Repositories:** Add `tx->execSqlSync("COMMIT");` before returning in `RestaurantRepository`, `EmployeeRepository`, `AuthRepository`, `BillingRepository`, `InventoryRepository`, `KitchenRepository`, `OrderRepository`, `PlatformAdminRepository`, and `SubscriptionRepository` (eliminates `OWN-01`, `OWN-02`, and `DB-03` races).
-2. **P1 — Harden Menu Text Validation (`SEC-02`) & Fix Mobile Table Overflow (`UI-03`):** Reject `<` / `>` in `MenuValidator` and add `min-width: 0` + scrollable `.table-wrap` containment on `/reports/` and `/subscriptions/` (also re-verify `/waiter/` active mobile layout `UI-04`).
+2. **P1 — Fix Mobile Table Overflow (`UI-03`):** (`SEC-02` menu validation completed in Phase 3 Task 2.) Add `min-width: 0` + scrollable `.table-wrap` containment on `/reports/` and `/subscriptions/` (also re-verify `/waiter/` active mobile layout `UI-04`).
 3. **P2 — Frontend UX Polish & Remaining Features:** Fix Waiter `Items: 0` count (`WAIT-03`), Cashier pre-invoice `404` / receipt footer / reload badge (`POS-03`), and optionally add Waiter POS order-create UI + Inventory edit-ingredient UI if required for evaluation.
 4. **P3 — Super Admin & Email/Payment Integration Testing:** Document/seed a dev-only `SUPER_ADMIN` onboarding script for live `/admin/` UI QA (`AUTHZ-03`) and test password-reset / payment gateway callbacks when external keys are connected.

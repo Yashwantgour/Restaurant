@@ -2,6 +2,11 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Phase 3 Task 2: Menu Input Validation & XSS Security Hardening (`SEC-02`)
+- Hardened `MenuValidator` (`src/validators/MenuValidator.cpp`) with `containsUnsafeMarkupOrScript()`, `hasMeaningfulText()`, and stricter Unicode control checks (C1 controls `U+0080..U+009F`, Bidi overrides `U+202A..U+202E`/`U+2066..U+2069`) across category names, item names, variant/add-on option names, and item descriptions.
+- Rejected HTML angle brackets (`<`, `>`, fullwidth `U+FF1C`/`U+FF1E`), encoded bracket entities (`&lt;`, `&gt;`, `&#...;`), obfuscated script URI schemes (`javascript:`, `vbscript:`, `data:text/html`), inline DOM event handlers (`onerror=`, `onload=`, etc.), and DOM sinks (`eval(`, `document.cookie`), while preserving legitimate Unicode, spaces, numbers, apostrophes, and ampersands.
+- Expanded `tests/unit/test_menu.cpp` (`MenuValidatorTest` & `MenuControllerTest`), rebuilt Docker backend (`50 / 50` `ctest` tests passing), verified live `POST`/`PATCH`/`GET` API + MySQL persistence (`19 / 19` unsafe/boundary payloads rejected `400`, `9 / 9` legitimate categories persisted `201`), verified Chrome DevTools MCP escaping on `/owner/` and `/customer/` (`0` console errors, `0` JS execution), and published `SECURITY_FIX_REPORT.md`.
+
 ## 2026-12-19 — Task 24: Final Documentation & 22-Step End-to-End Acceptance Verification
 - Synchronized `README.md`, `docs/ARCHITECTURE.md` (OOP, DBMS, Computer Networks, Operating Systems summary & updated portal map), `docs/FEATURES.md`, `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/TESTING_CHECKLIST.md`, `TASK_STATUS.md`, and `.planning/STATE.md` to match verified implementation across all 24 tasks.
 - Verified **50 / 50** `ctest` tests (`unit/`, `security/`, `concurrency/`) and the full **22-step** end-to-end acceptance workflow live against Docker MySQL 8 + Drogon + WebSockets (`docker compose down -v`).

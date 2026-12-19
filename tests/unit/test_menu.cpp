@@ -515,8 +515,56 @@ TEST(MenuValidatorTest, ValidatesNamesDecimalMoneyDietaryAndUrls) {
     std::string err;
 
     EXPECT_TRUE(MenuValidator::isValidCategoryName("Wood-Fired Pizzas", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("Main Course", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("Appetizers & Sides", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("Chef's Specials", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("24/7 Combos", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("Thali #1 (Veg)", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("Allergy Alert (Nuts)", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("Café & Crêpes", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("बिरयानी & कबाब", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("寿司 & Ramen", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName("AB", err));
+    EXPECT_TRUE(MenuValidator::isValidCategoryName(std::string(120, 'A'), err));
+
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("   ", err));
     EXPECT_FALSE(MenuValidator::isValidCategoryName("A", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName(std::string(121, 'A'), err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("---", err));
     EXPECT_FALSE(MenuValidator::isValidCategoryName("Bad\nCat", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("Bad\tCat", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("Bad\x7F" "Cat", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("Invalid\xFF\xFE", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("Trunc\xC3", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("Ctrl\xC2\x85Name", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("Bidi\xE2\x80\xAEName", err));
+
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("<script>alert(1)</script>", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("<b>Pizza</b>", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("<img src=x onerror=alert(1)>", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("<svg/onload=alert(1)>", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("\xEF\xBC\x9Cscript\xEF\xBC\x9E", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("&lt;script&gt;alert(1)&lt;/script&gt;", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("&#60;script&#62;", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("&#x3c;script&#x3e;", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("javascript:alert(1)", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("JaVa ScRiPt:alert(1)", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("vbscript:msgbox(1)", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("data:text/html,<script>alert(1)</script>", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("data:text/html;base64,PHNjcmlwdD4=", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("onerror=alert(1)", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("onload = alert(1)", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("eval(document.cookie)", err));
+    EXPECT_FALSE(MenuValidator::isValidCategoryName("document.cookie", err));
+
+    EXPECT_TRUE(MenuValidator::isValidItemName("Paneer & Herb Calzone", err));
+    EXPECT_FALSE(MenuValidator::isValidItemName("<script>alert(1)</script>", err));
+    EXPECT_TRUE(MenuValidator::isValidOptionName("Extra Cheese & Jalapeños", err));
+    EXPECT_FALSE(MenuValidator::isValidOptionName("onload=alert(1)", err));
+    EXPECT_TRUE(MenuValidator::isValidDescription("Stone-baked pizza with mozzarella & basil.\nServed hot.", err));
+    EXPECT_FALSE(MenuValidator::isValidDescription("<img src=x onerror=alert(1)>", err));
+    EXPECT_FALSE(MenuValidator::isValidDescription("javascript:alert(1)", err));
 
     EXPECT_TRUE(MenuValidator::normalizeDecimalMoney("249", false, norm, err));
     EXPECT_EQ(norm, "249.00");
@@ -572,6 +620,32 @@ TEST(MenuControllerTest, CategoriesItemsVariantsAddOnsPlanLimitsRbacAndTenantIso
     ASSERT_EQ(resp->statusCode(), drogon::k201Created);
     const std::string catId =
         std::to_string((*resp->getJsonObject())["category"]["categoryId"].asUInt64());
+
+    // 2b. XSS / HTML / script payloads rejected on category create & update with 400
+    ctrl.createCategory(
+        makeJsonReq(drogon::Post, ownerA, R"({"name":"<script>alert(1)</script>"})"),
+        [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
+    ASSERT_NE(resp, nullptr);
+    EXPECT_EQ(resp->statusCode(), drogon::k400BadRequest);
+    EXPECT_EQ(menuRepo->listCategories(1).size(), 1U);
+
+    ctrl.updateCategory(
+        makeJsonReq(drogon::Patch, ownerA, R"({"name":"<img src=x onerror=alert(1)>"})"),
+        [&resp](const drogon::HttpResponsePtr& r) { resp = r; }, catId);
+    ASSERT_NE(resp, nullptr);
+    EXPECT_EQ(resp->statusCode(), drogon::k400BadRequest);
+
+    ctrl.updateCategory(
+        makeJsonReq(drogon::Patch, ownerA, R"({"name":"Wood-Fired Pizzas & Sides"})"),
+        [&resp](const drogon::HttpResponsePtr& r) { resp = r; }, catId);
+    ASSERT_NE(resp, nullptr);
+    EXPECT_EQ(resp->statusCode(), drogon::k200OK);
+
+    // Revert back to Pizza for duplicate test below
+    ctrl.updateCategory(
+        makeJsonReq(drogon::Patch, ownerA, R"({"name":"Pizza"})"),
+        [&resp](const drogon::HttpResponsePtr& r) { resp = r; }, catId);
+    ASSERT_EQ(resp->statusCode(), drogon::k200OK);
 
     // 3. Duplicate category rejected -> 409
     ctrl.createCategory(
