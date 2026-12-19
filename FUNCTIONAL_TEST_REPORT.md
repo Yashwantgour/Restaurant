@@ -5,7 +5,7 @@
 **Browser Verification:** Chrome DevTools MCP (`1280×800` desktop + `390×844` mobile emulation)  
 **Test Scope:** Functional, Database, API/Network, Concurrency, Security, and Responsive UI QA across Phases 1–13 (zero source-code modifications; zero deletion of existing database records).
 
-> **Production-Readiness Verdict:** **Stabilization in progress** — Phase 3 Task 1 (`TransactionScope` synchronous `COMMIT` across 12 repositories) addressed `OWN-01`, `OWN-02`, and `DB-03` (pending consolidated Phase 3 report verification), Phase 3 Task 2 resolved **Medium-severity** `SEC-02` menu input validation (`MenuValidator`), and Phase 3 Task 3 resolved **Medium-severity** `UI-03` mobile horizontal overflow on `/reports/` and `/subscriptions/`. Remaining open defects are **Low-severity** Waiter/Cashier frontend polish (`WAIT-03`, `POS-03`, Task 4).
+> **Production-Readiness Verdict:** **Core defects resolved; ready for final consolidated Task 5 regression sign-off** — Phase 3 Task 1 (`TransactionScope` synchronous `COMMIT` across 12 repositories) addressed `OWN-01`, `OWN-02`, and `DB-03` (pending consolidated Phase 3 report verification), Task 2 resolved `SEC-02` menu input validation, Task 3 resolved `UI-03` mobile overflow on `/reports/` and `/subscriptions/`, and Task 4 resolved `WAIT-03`, `POS-03`, and active mobile `UI-04` (`/waiter/` & `/cashier/`).
 
 ---
 
@@ -14,13 +14,13 @@
 | Metric | Value |
 |---|---|
 | **Total Test Cases** | **59** |
-| **Passed (`PASS`)** | **48** |
-| **Failed (`FAIL`)** | **5** |
-| **Blocked (`BLOCKED`)** | **2** |
+| **Passed (`PASS`)** | **51** |
+| **Failed (`FAIL`)** | **3** |
+| **Blocked (`BLOCKED`)** | **1** |
 | **Not Implemented (`NOT IMPLEMENTED`)** | **3** |
 | **Not Tested (`NOT TESTED`)** | **1** |
-| **Overall Pass Percentage (All 59 Cases)** | **81.4%** (`48 / 59`) |
-| **Executed Applicable Pass Rate (`48 / 53`)** | **90.6%** |
+| **Overall Pass Percentage (All 59 Cases)** | **86.4%** (`51 / 59`) |
+| **Executed Applicable Pass Rate (`51 / 54`)** | **94.4%** |
 
 *(Baseline C++ test suite reference: `ctest` `50 / 50` unit, security, and concurrency tests passed prior to this live functional QA phase.)*
 
@@ -64,11 +64,11 @@
 | KDS-02 | Kitchen | Multi-order handling & WebSocket sync to Waiter (`/ws/waiter`) & Customer | Multiple tickets tracked; `ORDER_READY` pushed in real time | `T1` & `T2` created, `/ws/kitchen` & `/ws/waiter` received live pushes (`ORDER_READY=True`) | PASS |
 | WAIT-01 | Waiter | Waiter login, `/ws/waiter`, `Ready for Pickup`, table status change, `Serve`, backward guard | Status transitions `200`, `READY -> SERVED`, table updates, backward jump `400` | `UI-T2` toggled `AVAILABLE <-> OCCUPIED`, order `#13` marked `SERVED`, `PLACED` jump rejected (`400`) | PASS |
 | WAIT-02 | Waiter/API | Staff POS order creation (`POST /api/v1/orders` `WAITER_POS`) & invalid jump `PLACED->COMPLETED` | Order created `201`; invalid jump rejected `400`/`409` | `PosOrd=201`, `PLACED->COMPLETED` rejected (`400`) | PASS |
-| WAIT-03 | Waiter UI | `Orders Tracker` displays accurate item count per order | Order `ORD-1797671366953-89E863` (2 items) shows `2` (non-zero) | `Orders Tracker` row displayed `Items: 0` | FAIL |
+| WAIT-03 | Waiter UI | `Orders Tracker` displays accurate item count per order | Order items count/quantity renders accurately (`0` only when empty) | Fixed in Phase 3 Task 4 (`WAITER_CASHIER_FIX_REPORT.md`): batch-hydrated `order_items` in `MySqlOrderRepository::listOrders`, shows `1`, `2 (1 item)`, `5 (2 items)` & persists on reload | PASS |
 | WAIT-04 | Waiter UI | In-UI Waiter POS order creator (create order, add/edit/remove items directly on `/waiter/`) | Interactive order composer form on `/waiter/` | Feature absent in `/waiter/` UI (only Ready Pickup, Tables, and Tracker exist) | NOT IMPLEMENTED |
 | POS-01 | Cashier | Pending bills, invoice with discount + GST tax, `CASH` payment, dup-pay block, receipt & reload | Exact math (`400 - 20 + 19 = 399.00`), `SUCCEEDED`, dup `409`, persists after reload | UI invoice `INR 399.00`, `Payment #3 SUCCEEDED`, dup `409`, persisted after reload | PASS |
 | POS-02 | Cashier | Refund settled payment (`POST /api/v1/payments/:id/refund`) | HTTP `200` and status transitions to `REFUNDED` | HTTP `200`, `status=REFUNDED` | PASS |
-| POS-03 | Cashier UI | Pre-invoice select lookup, receipt footer display & reload badge state | Clean lookup without 404 console error, shows `receipt_footer`, preserves sidebar badge | Clicking `Select` triggered `GET .../invoice [404]`; `receipt_footer` omitted; reload reset sidebar subtitle to `"Not signed in"` | FAIL |
+| POS-03 | Cashier UI | Pre-invoice select lookup, receipt footer display & reload badge state | Zero `404` on un-invoiced select, renders `receipt_footer`, preserves sidebar badge & clears on expiry | Fixed in Phase 3 Task 4 (`WAITER_CASHIER_FIX_REPORT.md`): `hasInvoice` skips un-invoiced GET (`0` `404`s), safe `.receipt-footer`, `/auth/me` badge persistence & expiry reset | PASS |
 | POS-04 | Cashier | Live external online payment gateway (`ONLINE` Razorpay/Stripe checkout) | Real gateway payment settlement | Deferred gateway integration (`ONLINE` remains gateway-pending; only `CASH` tested per QA scope) | NOT IMPLEMENTED |
 | INV-01 | Inventory | Add ingredient, low-stock filter, stock-in, stock-out, negative guard (`-999`), ledger | All succeed cleanly; negative stock blocked (`409`); ledger updated | `Tomato Sauce` created, low-stock filtered, `+5.000`/`-1.000` OK, `-999.000` blocked (`409`), ledger showed all txns | PASS |
 | INV-02 | Inventory | Suppliers, PO create/receive, recipe deduction (`ACCEPTED`) & `ACCEPTED->CANCELLED` restore | Stock deducts on accept and restores cleanly on eligible cancellation | PO received (`+1.000`); `10.000 -> 8.000` on UI order (`2x1.000`), `10.000 -> 9.000 -> 10.000` on `ACCEPTED -> CANCELLED` | PASS |
@@ -88,7 +88,7 @@
 | UI-01 | Responsive | Desktop `1280×800` across `/`, `/admin/`, `/kitchen/`, `/owner/`, `/waiter/`, `/cashier/`, `/inventory/`, `/reports/`, `/subscriptions/`, `/customer/` | Zero horizontal overflow, `/favicon.ico` `200`, zero JS errors | All 10 routes passed `scrollWidth <= innerWidth`, `/favicon.ico` `200`, `0` runtime errors | PASS |
 | UI-02 | Responsive | Mobile `390×844` on `/`, `/admin/`, `/kitchen/`, `/owner/`, `/cashier/`, `/inventory/` | Zero horizontal overflow (`scrollWidth === 390`) | All 6 routes measured `scrollWidth === 390` (`overflow: false`) | PASS |
 | UI-03 | Responsive | Mobile `390×844` & `360×800` on active authenticated `/reports/` & `/subscriptions/` | Zero horizontal overflow (`scrollWidth <= clientWidth`), tables contained | Fixed in Phase 3 Task 3 (`RESPONSIVE_FIX_REPORT.md`): `390/390` & `360/360` on both routes, controlled `.table-wrap` scrolling, `0` console errors | PASS |
-| UI-04 | Responsive | Mobile `390×844` `evaluate_script` overflow check on `/waiter/` | Verify `scrollWidth <= 390` on mobile viewport | `evaluate_script` timed out awaiting tool permission prompt | BLOCKED |
+| UI-04 | Responsive | Mobile `390×844` `evaluate_script` overflow check on `/waiter/` | Verify `scrollWidth <= 390` on mobile viewport | Fixed & verified in Phase 3 Task 4 (`waiter/styles.css`): `scrollWidth=390`, `clientWidth=390`, `body.scrollWidth=390`, controlled `.table-wrap` scroll | PASS |
 
 ---
 
@@ -143,34 +143,15 @@
 - **Module:** Security / Menu Input Validation (`MenuValidator`)
 - **Resolution Summary:** Fixed in [src/validators/MenuValidator.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/validators/MenuValidator.cpp) (`containsUnsafeMarkupOrScript`, `hasMeaningfulText`, Unicode C1/Bidi rejection) and verified via `50 / 50` `ctest` tests, live `POST`/`PATCH`/`GET` API + MySQL persistence checks (`19 / 19` unsafe payloads -> `400`, `0` unsafe DB rows; `9 / 9` Unicode/punctuation categories -> `201`), and Chrome DevTools MCP (`0` alert dialogs, `0` script execution, escaped `&amp;` UI rendering). See [SECURITY_FIX_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/SECURITY_FIX_REPORT.md).
 
-### 5. `WAIT-03` — Waiter Dashboard Displays `Items: 0` in Orders Tracker
+### 5. `WAIT-03` — Waiter Dashboard Displays `Items: 0` in Orders Tracker *(RESOLVED — Phase 3 Task 4)*
 - **Test ID:** `WAIT-03`
-- **Module:** Waiter Frontend (`/waiter/`)
-- **Problem description:** Waiter Console `Orders Tracker` table shows `0` under the `Items` column for active/served orders that contain items.
-- **Steps to reproduce:**
-  1. Place an order with 2 items (`2x UI Paneer Roll`), mark ready in `/kitchen/`, and mark served in `/waiter/`.
-  2. Inspect the `Orders Tracker` table on `/waiter/`.
-- **Expected result:** `Items` column displays `2` (or item count `1` line / `2` qty).
-- **Actual result:** `Orders Tracker` row for `ORD-1797671366953-89E863` displayed `Items: 0`.
-- **Severity:** **Low**
-- **Likely root cause:** [frontend/waiter/app.js](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/waiter/app.js#L188) computes `String((o.items || []).length)`, while `/api/v1/waiter/dashboard` order summaries either omit `items` or use an alternate summary count field.
-- **Relevant file or API endpoint:** [frontend/waiter/app.js](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/waiter/app.js#L182-L197), `GET /api/v1/waiter/dashboard`
-- **Recommended fix:** Include `items` (or `itemCount`) in `WaiterService` summary payloads and render the matching property in `frontend/waiter/app.js`.
+- **Module:** Waiter Frontend (`/waiter/`) & Order Repository
+- **Resolution Summary:** Added batch hydration of `order_items` and `order_item_addons` in `MySqlOrderRepository::listOrders()` ([src/repositories/OrderRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/OrderRepository.cpp)) and defensive quantity/line-item formatting `formatOrderItemsCount()` in [frontend/waiter/app.js](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/waiter/app.js). Verified with `51 / 51` `ctest` tests, live API hydration, edge-case harness, and Chrome DevTools MCP (`1`, `2 (1 item)`, `5 (2 items)` persisted across reloads). See [WAITER_CASHIER_FIX_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/WAITER_CASHIER_FIX_REPORT.md).
 
-### 6. `POS-03` — Cashier UI Pre-Invoice `404`, Missing Receipt Footer & Reload Sidebar Label Reset
+### 6. `POS-03` — Cashier UI Pre-Invoice `404`, Missing Receipt Footer & Reload Sidebar Label Reset *(RESOLVED — Phase 3 Task 4)*
 - **Test ID:** `POS-03`
-- **Module:** Cashier Frontend (`/cashier/`)
-- **Problem description:** Clicking `Select` on an un-invoiced order triggers an unguarded `404` network/console error; `Invoice Receipt` omits the restaurant's configured `receipt_footer`; and reloading `/cashier/` resets the sidebar restaurant badge to `"Not signed in"` even when authenticated.
-- **Steps to reproduce:**
-  1. Open `/cashier/`, sign in, and click `Select` on an `UNPAID` order before generating its invoice.
-  2. Generate an invoice (`receipt_footer` configured in Owner settings) and observe the `Invoice Receipt` pane.
-  3. Reload `/cashier/` in the browser.
-- **Expected result:** No `404` console error when selecting an un-invoiced order; receipt footer shown if configured; sidebar badge shows signed-in workspace after reload.
-- **Actual result:** `GET /api/v1/billing/orders/13/invoice` logged `404`; `receipt_footer` not displayed; sidebar subtitle reverted to `"Not signed in"` after reload while `Payment #3` data loaded.
-- **Severity:** **Low**
-- **Likely root cause:** [frontend/cashier/app.js](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/cashier/app.js#L185-L224) calls `loadExistingInvoice(orderId)` unconditionally on select and `renderReceipt` renders only line items + totals without fetching settings or updating `#restaurantBadge` from restored `sessionStorage` state.
-- **Relevant file or API endpoint:** [frontend/cashier/app.js](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/cashier/app.js#L185-L225)
-- **Recommended fix:** Track `hasInvoice` / handle un-invoiced selection without calling `/invoice` eagerly (or catch gracefully without noise), fetch/pass `receipt_footer`, and hydrate `#restaurantBadge` on reload.
+- **Module:** Cashier Frontend (`/cashier/`) & Billing Repository/DTO
+- **Resolution Summary:** Added `hasInvoice` to `OrderRecord` / `orderToJson()` ([src/repositories/OrderRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/OrderRepository.cpp), [src/dto/JsonSerializers.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/dto/JsonSerializers.cpp)), added `receiptFooter` (`restaurant_settings.setting_key = 'receipt_footer'`) to `fetchInvoiceHydrated()` / `invoiceToJson()` ([src/repositories/BillingRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/BillingRepository.cpp)), updated [frontend/cashier/app.js](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/frontend/cashier/app.js) to skip `GET .../invoice` when `hasInvoice === false`, safely render `.receipt-footer` via `.textContent`, restore `#restaurantBadge` via `/auth/me`, and reset cleanly on expired tokens or logout. Verified in Chrome DevTools MCP with `0` `404`s and `0` console errors. See [WAITER_CASHIER_FIX_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/WAITER_CASHIER_FIX_REPORT.md).
 
 ### 7. `UI-03` — Mobile Horizontal Overflow (`390×844`) on Active `/reports/` and `/subscriptions/` *(RESOLVED — Phase 3 Task 3)*
 - **Test ID:** `UI-03`
@@ -188,14 +169,11 @@
 - **Async Transaction `COMMIT` Race (`OWN-01`, `OWN-02`, `DB-03` — High):** While schema constraints (`39 PK`, `51 FK`, `39 UNIQUE`, `10 CHECK`), `ROLLBACK`, `NOT NULL`, and `idempotency_keys` concurrency are solid, `RestaurantRepository`, `EmployeeRepository`, and 7 sibling repositories do not call `tx->execSqlSync("COMMIT")` before returning. Immediate cross-connection reads can observe stale data or fail login (`401`).
 
 ### Backend Issues
-- No crashes, deadlocks, or HTTP `500` errors occurred in any test or under 5-way concurrent duplicate order stress.
-- `WaiterService` dashboard order summary omits item line arrays needed by `/waiter/`'s `Orders Tracker` `Items` column (`WAIT-03`).
+- No crashes, deadlocks, or HTTP `500` errors occurred in any test or under 5-way concurrent duplicate order stress. (`MySqlOrderRepository::listOrders` item/addon hydration fixed in Phase 3 Task 4.)
 
 ### Frontend Issues
-- **Waiter `Orders Tracker` `Items: 0` display** (`WAIT-03`).
-- **Cashier pre-invoice `404` fetch, missing `receipt_footer`, and reload badge reset** (`POS-03`).
-- **Mobile `390×844` & `360×800` table overflow** on active `/reports/` and `/subscriptions/` (`UI-03` — **RESOLVED** in Phase 3 Task 3).
-- **DevTools `[issue]` notices** reported missing `name`/`id` attributes on dynamic/unlabeled sub-controls (`30` on `/owner/`, `8` on `/waiter/`).
+- **`WAIT-03` (`Orders Tracker` `Items: 0`), `POS-03` (Cashier `404` / receipt footer / reload badge), `UI-03`, and `UI-04` (`/waiter/` & `/cashier/` mobile `390×844`):** **RESOLVED** in Phase 3 Tasks 3 & 4.
+- **DevTools `[issue]` notices** reported missing `name`/`id` attributes on dynamic/unlabeled sub-controls (`30` on `/owner/`, `8` on `/waiter/` initially, `1` observed on `/waiter/`).
 
 ### Not Implemented Features
 1. **Waiter In-UI Order Composer (`WAIT-POS-UI`):** `/waiter/` UI lacks interactive order creation / item add-edit-remove controls (supported only via backend `POST /api/v1/orders` and customer `/customer/` UI).
@@ -204,8 +182,7 @@
 
 ### Blocked / Not Tested Items
 1. **`AUTHZ-03` (`BLOCKED`):** Authenticated Super Admin dashboard UI/API checks require a provisioned `SUPER_ADMIN` user (`platform_roles` count = `0` by design).
-2. **`UI-04` (`BLOCKED`):** `/waiter/` active mobile `390×844` JS overflow measurement timed out waiting for Chrome DevTools permission prompt.
-3. **`AUTHZ-04` (`NOT TESTED`):** End-to-end SMTP/API password-reset email delivery (`EMAIL_PROVIDER_API_KEY` not configured in dev stack).
+2. **`AUTHZ-04` (`NOT TESTED`):** End-to-end SMTP/API password-reset email delivery (`EMAIL_PROVIDER_API_KEY` not configured in dev stack).
 
 ---
 
@@ -228,6 +205,6 @@
 ## Recommended Next Development Phase (Stabilization Sprint)
 
 1. **P0 — Fix Synchronous MySQL `COMMIT` Consistency Across All Repositories:** Add `tx->execSqlSync("COMMIT");` before returning in `RestaurantRepository`, `EmployeeRepository`, `AuthRepository`, `BillingRepository`, `InventoryRepository`, `KitchenRepository`, `OrderRepository`, `PlatformAdminRepository`, and `SubscriptionRepository` (eliminates `OWN-01`, `OWN-02`, and `DB-03` races).
-2. **P1 — Menu Validation (`SEC-02`) & Mobile Table Overflow (`UI-03`) *(COMPLETED in Phase 3 Tasks 2 & 3)*:** Only active mobile re-verification on `/waiter/` (`UI-04`) remains from `BLOCKED` responsive checks.
-3. **P2 — Frontend UX Polish & Remaining Features:** Fix Waiter `Items: 0` count (`WAIT-03`), Cashier pre-invoice `404` / receipt footer / reload badge (`POS-03`), and optionally add Waiter POS order-create UI + Inventory edit-ingredient UI if required for evaluation.
+2. **P1 — Menu Validation (`SEC-02`), Mobile Overflow (`UI-03`, `UI-04`), & Task 4 Waiter/Cashier (`WAIT-03`, `POS-03`) *(COMPLETED in Phase 3 Tasks 2–4)*:** Proceed to Task 5 consolidated build, regression verification, and `BUG_FIX_REPORT.md` sign-off.
+3. **P2 — Optional Features:** Waiter POS order-create UI (`WAIT-04`), Inventory edit-ingredient UI (`INV-04`), and external online payment gateway (`POS-04`).
 4. **P3 — Super Admin & Email/Payment Integration Testing:** Document/seed a dev-only `SUPER_ADMIN` onboarding script for live `/admin/` UI QA (`AUTHZ-03`) and test password-reset / payment gateway callbacks when external keys are connected.

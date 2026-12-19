@@ -1,4 +1,5 @@
 #include "controllers/BillingController.h"
+#include "dto/JsonSerializers.h"
 #include "middleware/Rbac.h"
 #include "middleware/TenantContext.h"
 #include "middleware/TenantMiddleware.h"
@@ -553,6 +554,36 @@ TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefun
     ctrl.webhook(goodWhReq, [&](const drogon::HttpResponsePtr& r) { replayWhResp = r; });
     ASSERT_EQ(replayWhResp->getStatusCode(), drogon::k200OK);
     EXPECT_TRUE((*replayWhResp->getJsonObject())["idempotentReplay"].asBool());
+}
+
+TEST(BillingSerializationTest, SerializesHasInvoiceFlagAndReceiptFooter) {
+    OrderRecord uninvoiced;
+    uninvoiced.orderId = 50;
+    uninvoiced.restaurantId = 1;
+    uninvoiced.orderNumber = "ORD-50";
+    uninvoiced.hasInvoice = false;
+    EXPECT_FALSE(restaurant::dto::orderToJson(uninvoiced)["hasInvoice"].asBool());
+
+    OrderRecord invoiced = uninvoiced;
+    invoiced.hasInvoice = true;
+    EXPECT_TRUE(restaurant::dto::orderToJson(invoiced)["hasInvoice"].asBool());
+
+    InvoiceRecord inv;
+    inv.invoiceId = 9;
+    inv.restaurantId = 1;
+    inv.orderId = 50;
+    inv.orderNumber = "ORD-50";
+    inv.invoiceNumber = "INV-9";
+    inv.issuedAt = "2026-12-19T11:00:00Z";
+    EXPECT_FALSE(restaurant::dto::invoiceToJson(inv).isMember("receiptFooter"));
+
+    inv.receiptFooter = "";
+    EXPECT_FALSE(restaurant::dto::invoiceToJson(inv).isMember("receiptFooter"));
+
+    inv.receiptFooter = "Thank you & visit again • Café <No HTML>";
+    const auto out = restaurant::dto::invoiceToJson(inv);
+    ASSERT_TRUE(out.isMember("receiptFooter"));
+    EXPECT_EQ(out["receiptFooter"].asString(), "Thank you & visit again • Café <No HTML>");
 }
 
 }  // namespace

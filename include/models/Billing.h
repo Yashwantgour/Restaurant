@@ -25,6 +25,7 @@ struct InvoiceRecord {
     std::string currency{"INR"};
     std::string status{"ISSUED"};
     std::string issuedAt;
+    std::optional<std::string> receiptFooter;
     std::vector<OrderItemRecord> items;
 };
 

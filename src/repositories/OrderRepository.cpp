@@ -2,8 +2,10 @@
 
 #include "repositories/OrderSqlHelper.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 namespace restaurant::repositories {
@@ -54,6 +56,7 @@ std::vector<models::OrderRecord> MySqlOrderRepository::listOrders(
     const auto rows = client->execSqlSync(
         "SELECT o.order_id, o.restaurant_id, o.customer_id, o.table_id, rt.table_name, "
         "o.session_id, o.order_number, o.order_source, o.status, o.payment_status, "
+        "inv.invoice_id, "
         "CAST(o.subtotal AS CHAR) AS subtotal, CAST(o.tax_amount AS CHAR) AS tax_amount, "
         "CAST(o.discount_amount AS CHAR) AS discount_amount, "
         "CAST(o.total_amount AS CHAR) AS total_amount, r.currency, o.notes, "
@@ -62,6 +65,7 @@ std::vector<models::OrderRecord> MySqlOrderRepository::listOrders(
         "FROM orders o "
         "INNER JOIN restaurants r ON r.restaurant_id = o.restaurant_id "
         "LEFT JOIN restaurant_tables rt ON rt.restaurant_id = o.restaurant_id AND rt.table_id = o.table_id "
+        "LEFT JOIN invoices inv ON inv.restaurant_id = o.restaurant_id AND inv.order_id = o.order_id "
         "WHERE o.restaurant_id = ? "
         "  AND (? = '' OR o.status = ?) "
         "  AND (? = 0 OR o.table_id = ?) "
@@ -70,6 +74,11 @@ std::vector<models::OrderRecord> MySqlOrderRepository::listOrders(
 
     std::vector<models::OrderRecord> out;
     out.reserve(rows.size());
+    std::unordered_map<std::uint64_t, std::size_t> orderIdxById;
+    orderIdxById.reserve(rows.size());
+    std::uint64_t minOrderId = 0;
+    std::uint64_t maxOrderId = 0;
+
     for (const auto& r : rows) {
         models::OrderRecord ord;
         ord.orderId = r["order_id"].as<std::uint64_t>();
@@ -90,6 +99,7 @@ std::vector<models::OrderRecord> MySqlOrderRepository::listOrders(
         ord.orderSource = r["order_source"].as<std::string>();
         ord.status = r["status"].as<std::string>();
         ord.paymentStatus = r["payment_status"].as<std::string>();
+        ord.hasInvoice = !r["invoice_id"].isNull();
         ord.subtotal = r["subtotal"].as<std::string>();
         ord.taxAmount = r["tax_amount"].as<std::string>();
         ord.discountAmount = r["discount_amount"].as<std::string>();
@@ -100,7 +110,82 @@ std::vector<models::OrderRecord> MySqlOrderRepository::listOrders(
         }
         ord.createdAt = r["created_at"].as<std::string>();
         ord.updatedAt = r["updated_at"].as<std::string>();
+
+        if (minOrderId == 0 || ord.orderId < minOrderId) {
+            minOrderId = ord.orderId;
+        }
+        maxOrderId = std::max(maxOrderId, ord.orderId);
+        orderIdxById[ord.orderId] = out.size();
         out.push_back(std::move(ord));
+    }
+
+    if (!out.empty()) {
+        const auto itemRows = client->execSqlSync(
+            "SELECT order_id, order_item_id, item_id, variant_id, item_name_snapshot, "
+            "variant_name_snapshot, CAST(unit_price_snapshot AS CHAR) AS unit_price_snapshot, "
+            "quantity, CAST(line_total AS CHAR) AS line_total, notes "
+            "FROM order_items "
+            "WHERE restaurant_id = ? AND order_id BETWEEN ? AND ? "
+            "ORDER BY order_item_id ASC",
+            restaurantId, minOrderId, maxOrderId);
+
+        std::unordered_map<std::uint64_t, std::pair<std::size_t, std::size_t>> itemLocById;
+        itemLocById.reserve(itemRows.size());
+        for (const auto& ir : itemRows) {
+            const auto oid = ir["order_id"].as<std::uint64_t>();
+            const auto oIt = orderIdxById.find(oid);
+            if (oIt == orderIdxById.end()) {
+                continue;
+            }
+            models::OrderItemRecord item;
+            item.orderItemId = ir["order_item_id"].as<std::uint64_t>();
+            item.itemId = ir["item_id"].as<std::uint64_t>();
+            if (!ir["variant_id"].isNull()) {
+                item.variantId = ir["variant_id"].as<std::uint64_t>();
+            }
+            item.itemNameSnapshot = ir["item_name_snapshot"].as<std::string>();
+            if (!ir["variant_name_snapshot"].isNull()) {
+                item.variantNameSnapshot = ir["variant_name_snapshot"].as<std::string>();
+            }
+            item.unitPriceSnapshot = ir["unit_price_snapshot"].as<std::string>();
+            item.quantity = ir["quantity"].as<std::uint32_t>();
+            item.lineTotal = ir["line_total"].as<std::string>();
+            if (!ir["notes"].isNull()) {
+                item.notes = ir["notes"].as<std::string>();
+            }
+            const std::size_t ordIdx = oIt->second;
+            const std::size_t itemIdx = out[ordIdx].items.size();
+            itemLocById[item.orderItemId] = {ordIdx, itemIdx};
+            out[ordIdx].items.push_back(std::move(item));
+        }
+
+        if (!itemLocById.empty()) {
+            const auto addonRows = client->execSqlSync(
+                "SELECT oia.order_item_addon_id, oia.order_item_id, oia.addon_id, "
+                "oia.addon_name_snapshot, CAST(oia.price_snapshot AS CHAR) AS price_snapshot "
+                "FROM order_item_addons oia "
+                "INNER JOIN order_items oi ON oi.restaurant_id = oia.restaurant_id "
+                "  AND oi.order_item_id = oia.order_item_id "
+                "WHERE oia.restaurant_id = ? AND oi.order_id BETWEEN ? AND ? "
+                "ORDER BY oia.order_item_addon_id ASC",
+                restaurantId, minOrderId, maxOrderId);
+            for (const auto& ar : addonRows) {
+                const auto oiId = ar["order_item_id"].as<std::uint64_t>();
+                const auto locIt = itemLocById.find(oiId);
+                if (locIt == itemLocById.end()) {
+                    continue;
+                }
+                models::OrderItemAddonSnapshot snap;
+                snap.orderItemAddonId = ar["order_item_addon_id"].as<std::uint64_t>();
+                if (!ar["addon_id"].isNull()) {
+                    snap.addonId = ar["addon_id"].as<std::uint64_t>();
+                }
+                snap.addonNameSnapshot = ar["addon_name_snapshot"].as<std::string>();
+                snap.priceSnapshot = ar["price_snapshot"].as<std::string>();
+                out[locIt->second.first].items[locIt->second.second].addons.push_back(
+                    std::move(snap));
+            }
+        }
     }
     return out;
 }

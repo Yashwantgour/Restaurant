@@ -33,11 +33,12 @@ body {
 
 .app-shell {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 260px minmax(0, 1fr);
   min-height: 100vh;
 }
 
 .sidebar {
+  min-width: 0;
   background: var(--sidebar);
   color: #f8fafc;
   padding: 24px 18px;
@@ -100,7 +101,16 @@ body {
 }
 
 .main-content {
+  min-width: 0;
+  width: 100%;
   padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+#workspaceContent {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -110,6 +120,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 16px;
 }
 
@@ -126,11 +137,14 @@ body {
   padding: 6px 14px;
   font-size: 0.85rem;
   font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .card,
 .panel,
 .kpi-card {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -151,17 +165,19 @@ body {
 
 .row-two {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
 .grid-two {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 20px;
+  min-width: 0;
 }
 
 .card-sub {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 16px;
@@ -187,6 +203,8 @@ label {
 
 input,
 select {
+  min-width: 0;
+  max-width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -295,12 +313,17 @@ select {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   margin-bottom: 14px;
   gap: 12px;
 }
 
 .table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -314,6 +337,11 @@ select {
   text-align: left;
   padding: 10px 8px;
   border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.receipt-footer {
+  overflow-wrap: anywhere;
 }
 
 .action-row {
@@ -324,7 +352,33 @@ select {
 @media (max-width: 900px) {
   .app-shell,
   .grid-two {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    padding: 18px 16px;
+    gap: 16px;
+  }
+  .nav-links {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .main-content {
+    padding: 18px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .main-content {
+    padding: 16px 14px;
+  }
+  .card,
+  .panel,
+  .kpi-card,
+  .card-sub {
+    padding: 14px;
+  }
+  .row-two {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

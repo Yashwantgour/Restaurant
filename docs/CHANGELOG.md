@@ -2,6 +2,13 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Phase 3 Task 4: Waiter Orders Tracker Hydration & Cashier POS Fixes (`WAIT-03`, `POS-03`, `UI-04`)
+- Hydrated `order_items` and `order_item_addons` via tenant-scoped batch queries in `MySqlOrderRepository::listOrders` (`src/repositories/OrderRepository.cpp`) and added `formatOrderItemsCount()` in `frontend/waiter/app.js` to display accurate unit counts and line counts across single-item, multi-item, multi-quantity, empty, and missing-item orders (`1`, `2 (1 item)`, `5 (2 items)`).
+- Added `hasInvoice` (`LEFT JOIN invoices`) on `OrderRecord` / `dto::orderToJson()` and updated `frontend/cashier/app.js` to skip `GET /api/v1/billing/orders/{id}/invoice` for un-invoiced orders (`0` `404` requests).
+- Joined `restaurant_settings` (`setting_key = 'receipt_footer'`) in `fetchInvoiceHydrated` (`src/repositories/BillingRepository.cpp`), serialized `receiptFooter` in `dto::invoiceToJson()`, and rendered `.receipt-footer` safely using `.textContent` in `frontend/cashier/app.js`.
+- Added `/api/v1/auth/me` session restoration (`restoreSession`), scoped `sessionStorage` badge state (`cashier_restaurant_name` / `waiter_restaurant_name`), and `401` expired-session UI resets in `frontend/cashier/app.js` and `frontend/waiter/app.js`, plus mobile `minmax(0, 1fr)` / `.table-wrap` scroll containment (`390×844` `scrollWidth === 390`) in `frontend/waiter/styles.css` and `frontend/cashier/styles.css`.
+- Added unit tests in `tests/unit/test_waiter.cpp` & `tests/unit/test_billing.cpp`, verified `51 / 51` `ctest` tests, live API/DB checks, edge-case harness, and Chrome DevTools MCP (`1280×800` & `390×844`), and published `WAITER_CASHIER_FIX_REPORT.md`.
+
 ## 2026-12-19 — Phase 3 Task 3: Responsive Mobile Table Containment (`UI-03`)
 - Fixed horizontal mobile overflow on `/reports/` (`frontend/reports/styles.css`) and `/subscriptions/` (`frontend/subscriptions/styles.css`) caused by CSS Grid `1fr` tracks (`minmax(auto, 1fr)`) and `min-width: auto` grid/card ancestors expanding around wide tables.
 - Applied `minmax(0, 1fr)` tracks, `min-width: 0` on `.sidebar`, `.main-content`, `.workspace`, `.card`, `.grid-two`, `.usage-grid`, `.plans-grid`, and `.table-wrap`, controlled `overflow-x: auto` scrolling with `white-space: nowrap` cells inside `.table-wrap`, wrapping `.topbar`/`.nav-links`/`.workspace-switcher`, and compact `<= 640px` mobile layouts.

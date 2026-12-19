@@ -445,6 +445,7 @@ std::optional<models::OrderRecord> fetchOrderHydrated(const drogon::orm::DbClien
     const auto rows = client->execSqlSync(
         "SELECT o.order_id, o.restaurant_id, o.customer_id, o.table_id, rt.table_name, "
         "o.session_id, o.order_number, o.order_source, o.status, o.payment_status, "
+        "inv.invoice_id, "
         "CAST(o.subtotal AS CHAR) AS subtotal, CAST(o.tax_amount AS CHAR) AS tax_amount, "
         "CAST(o.discount_amount AS CHAR) AS discount_amount, "
         "CAST(o.total_amount AS CHAR) AS total_amount, r.currency, o.notes, "
@@ -453,6 +454,7 @@ std::optional<models::OrderRecord> fetchOrderHydrated(const drogon::orm::DbClien
         "FROM orders o "
         "INNER JOIN restaurants r ON r.restaurant_id = o.restaurant_id "
         "LEFT JOIN restaurant_tables rt ON rt.restaurant_id = o.restaurant_id AND rt.table_id = o.table_id "
+        "LEFT JOIN invoices inv ON inv.restaurant_id = o.restaurant_id AND inv.order_id = o.order_id "
         "WHERE o.restaurant_id = ? AND o.order_id = ? LIMIT 1",
         restaurantId, orderId);
     if (rows.empty()) {
@@ -479,6 +481,7 @@ std::optional<models::OrderRecord> fetchOrderHydrated(const drogon::orm::DbClien
     ord.orderSource = r["order_source"].as<std::string>();
     ord.status = r["status"].as<std::string>();
     ord.paymentStatus = r["payment_status"].as<std::string>();
+    ord.hasInvoice = !r["invoice_id"].isNull();
     ord.subtotal = r["subtotal"].as<std::string>();
     ord.taxAmount = r["tax_amount"].as<std::string>();
     ord.discountAmount = r["discount_amount"].as<std::string>();

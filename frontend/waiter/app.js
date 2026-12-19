@@ -3,6 +3,7 @@
   const state = {
     token: sessionStorage.getItem("waiter_access_token") || "",
     restaurantId: sessionStorage.getItem("waiter_restaurant_id") || "",
+    restaurantName: sessionStorage.getItem("waiter_restaurant_name") || "",
     userLabel: sessionStorage.getItem("waiter_user_label") || "",
     dashboard: { tables: [], activeOrders: [], readyOrders: [], servedOrders: [] },
     ws: null,
@@ -53,6 +54,10 @@
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
     const data = await resp.json().catch(() => ({}));
+    if (resp.status === 401 && state.token && !path.startsWith("/auth/login")) {
+      logout("Session expired. Please sign in again.");
+      throw new Error((data && data.error && data.error.message) || "Session expired");
+    }
     if (!resp.ok) {
       const msg = (data && data.error && data.error.message) || `Request failed (${resp.status})`;
       throw new Error(msg);
@@ -153,6 +158,21 @@
     });
   }
 
+  function formatOrderItemsCount(order) {
+    const rawItems = Array.isArray(order && order.items) ? order.items : [];
+    const activeItems = rawItems.filter((it) => {
+      if (!it || it.isCancelled || it.deletedAt) return false;
+      if (String(it.status || "").toUpperCase() === "CANCELLED") return false;
+      return Number(it.quantity) > 0;
+    });
+    if (activeItems.length === 0) return "0";
+    const totalQty = activeItems.reduce((sum, it) => sum + Math.trunc(Number(it.quantity)), 0);
+    if (totalQty === activeItems.length) {
+      return String(totalQty);
+    }
+    return `${totalQty} (${activeItems.length} ${activeItems.length === 1 ? "item" : "items"})`;
+  }
+
   function renderOrdersTable() {
     const tbody = el("ordersBody");
     clearChildren(tbody);
@@ -185,7 +205,7 @@
         o.orderNumber,
         o.tableName || "Counter",
         o.orderSource,
-        String((o.items || []).length),
+        formatOrderItemsCount(o),
         `${o.currency} ${o.totalAmount}`,
         o.status,
       ];
@@ -320,17 +340,23 @@
     el("loginPanel").classList.add("hidden");
     el("workspaceContent").classList.remove("hidden");
     el("logoutBtn").classList.remove("hidden");
+    el("restaurantBadge").textContent =
+      state.restaurantName || (state.restaurantId ? `Workspace #${state.restaurantId}` : "Workspace");
     el("userChip").textContent = state.userLabel || "Waiter";
     el("userChip").classList.remove("hidden");
     refreshDashboard();
     connectWebSocket();
   }
 
-  function logout() {
+  function logout(notice = "") {
     state.token = "";
     state.restaurantId = "";
+    state.restaurantName = "";
     state.userLabel = "";
-    sessionStorage.clear();
+    sessionStorage.removeItem("waiter_access_token");
+    sessionStorage.removeItem("waiter_restaurant_id");
+    sessionStorage.removeItem("waiter_restaurant_name");
+    sessionStorage.removeItem("waiter_user_label");
     window.clearTimeout(state.reconnectTimer);
     if (state.ws) {
       try { state.ws.close(); } catch {}
@@ -342,6 +368,10 @@
     el("userChip").classList.add("hidden");
     el("restaurantBadge").textContent = "Not signed in";
     el("loginPanel").classList.remove("hidden");
+    if (notice) {
+      el("loginError").textContent = notice;
+      el("loginError").classList.remove("hidden");
+    }
   }
 
   el("loginForm").addEventListener("submit", async (e) => {
@@ -358,13 +388,17 @@
       });
       state.token = data.accessToken || "";
       const memberships = data.memberships || [];
-      const activeM = memberships.find((m) => m.status === "ACTIVE") || memberships[0];
+      const activeM =
+        window.WorkspacePortal && typeof window.WorkspacePortal.resolveInitialMembership === "function"
+          ? window.WorkspacePortal.resolveInitialMembership(memberships)
+          : memberships.find((m) => m.status === "ACTIVE") || memberships[0];
       state.restaurantId = activeM ? String(activeM.restaurantId) : "";
+      state.restaurantName = activeM && activeM.restaurantName ? activeM.restaurantName : "";
       state.userLabel = `${(data.user && data.user.name) || "Staff"} (${activeM ? activeM.role : ""})`;
-      el("restaurantBadge").textContent = activeM ? activeM.restaurantName : "Workspace";
 
       sessionStorage.setItem("waiter_access_token", state.token);
       sessionStorage.setItem("waiter_restaurant_id", state.restaurantId);
+      sessionStorage.setItem("waiter_restaurant_name", state.restaurantName);
       sessionStorage.setItem("waiter_user_label", state.userLabel);
       enterWorkspace();
     } catch (err) {
@@ -373,7 +407,7 @@
     }
   });
 
-  el("logoutBtn").addEventListener("click", logout);
+  el("logoutBtn").addEventListener("click", () => logout(""));
   el("refreshBtn").addEventListener("click", refreshDashboard);
   el("syncBtn").addEventListener("click", () => {
     if (state.ws && state.ws.readyState === WebSocket.OPEN) {
@@ -383,7 +417,30 @@
   el("searchInput").addEventListener("input", renderOrdersTable);
   el("statusFilter").addEventListener("change", renderOrdersTable);
 
-  if (state.token) {
-    enterWorkspace();
+  async function restoreSession() {
+    if (!state.token) return;
+    try {
+      const me = await apiRequest("/auth/me");
+      const memberships = me.memberships || [];
+      const activeM =
+        window.WorkspacePortal && typeof window.WorkspacePortal.resolveInitialMembership === "function"
+          ? window.WorkspacePortal.resolveInitialMembership(memberships, state.restaurantId)
+          : memberships.find((m) => String(m.restaurantId) === String(state.restaurantId)) ||
+            memberships.find((m) => m.status === "ACTIVE") ||
+            memberships[0];
+      if (activeM) {
+        state.restaurantId = String(activeM.restaurantId);
+        state.restaurantName = activeM.restaurantName || state.restaurantName;
+        state.userLabel = `${(me.user && me.user.name) || "Staff"} (${activeM.role || ""})`;
+        sessionStorage.setItem("waiter_restaurant_id", state.restaurantId);
+        sessionStorage.setItem("waiter_restaurant_name", state.restaurantName);
+        sessionStorage.setItem("waiter_user_label", state.userLabel);
+      }
+      enterWorkspace();
+    } catch {
+      // Expired or invalid tokens are cleared by apiRequest
+    }
   }
+
+  restoreSession();
 })();

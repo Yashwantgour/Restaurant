@@ -41,6 +41,7 @@ Json::Value orderToJson(const models::OrderRecord &o) {
   j["orderSource"] = o.orderSource;
   j["status"] = o.status;
   j["paymentStatus"] = o.paymentStatus;
+  j["hasInvoice"] = o.hasInvoice;
   j["subtotal"] = o.subtotal;
   j["taxAmount"] = o.taxAmount;
   j["discountAmount"] = o.discountAmount;
@@ -126,6 +127,9 @@ Json::Value invoiceToJson(const models::InvoiceRecord &inv) {
   j["currency"] = inv.currency;
   j["status"] = inv.status;
   j["issuedAt"] = inv.issuedAt;
+  if (inv.receiptFooter.has_value() && !inv.receiptFooter->empty()) {
+    j["receiptFooter"] = *inv.receiptFooter;
+  }
 
   Json::Value itemsJson(Json::arrayValue);
   for (const auto &it : inv.items) {

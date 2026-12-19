@@ -321,6 +321,14 @@ TEST(WaiterDashboardTest,
   oReady.orderNumber = "ORD-100";
   oReady.status = "READY";
   oReady.totalAmount = "420.00";
+  {
+    restaurant::models::OrderItemRecord item1;
+    item1.orderItemId = 1;
+    item1.itemId = 10;
+    item1.itemNameSnapshot = "Paneer Roll";
+    item1.quantity = 2;
+    oReady.items.push_back(item1);
+  }
   orderRepo->orders[100] = oReady;
 
   OrderRecord oPrep = oReady;
@@ -418,6 +426,8 @@ TEST(WaiterDashboardTest,
     EXPECT_EQ(msg["tables"][0]["readyOrderCount"].asUInt64(), 1U);
     ASSERT_EQ(msg["readyOrders"].size(), 1U);
     EXPECT_EQ(msg["readyOrders"][0]["orderId"].asUInt64(), 100U);
+    ASSERT_EQ(msg["readyOrders"][0]["items"].size(), 1U);
+    EXPECT_EQ(msg["readyOrders"][0]["items"][0]["quantity"].asUInt(), 2U);
     EXPECT_EQ(msg["activeOrders"].size(), 2U); // COMPLETED omitted
   }
 

@@ -29,6 +29,12 @@ models::InvoiceRecord mapInvoiceRow(const drogon::orm::Row& r) {
     inv.currency = r["currency"].as<std::string>();
     inv.status = r["status"].as<std::string>();
     inv.issuedAt = r["issued_at"].as<std::string>();
+    if (!r["receipt_footer"].isNull()) {
+        std::string rf = r["receipt_footer"].as<std::string>();
+        if (!rf.empty()) {
+            inv.receiptFooter = std::move(rf);
+        }
+    }
     return inv;
 }
 
@@ -42,11 +48,14 @@ std::optional<models::InvoiceRecord> fetchInvoiceHydrated(
         "CAST(inv.discount_amount AS CHAR) AS discount_amount, "
         "CAST(inv.total_amount AS CHAR) AS total_amount, inv.status, "
         "DATE_FORMAT(inv.issued_at, '%Y-%m-%dT%H:%i:%sZ') AS issued_at, "
-        "o.order_number, o.status AS order_status, o.payment_status, r.currency, rt.table_name "
+        "o.order_number, o.status AS order_status, o.payment_status, r.currency, rt.table_name, "
+        "rs.setting_value AS receipt_footer "
         "FROM invoices inv "
         "INNER JOIN orders o ON o.restaurant_id = inv.restaurant_id AND o.order_id = inv.order_id "
         "INNER JOIN restaurants r ON r.restaurant_id = inv.restaurant_id "
         "LEFT JOIN restaurant_tables rt ON rt.restaurant_id = o.restaurant_id AND rt.table_id = o.table_id "
+        "LEFT JOIN restaurant_settings rs ON rs.restaurant_id = inv.restaurant_id "
+        "  AND rs.setting_key = 'receipt_footer' "
         "WHERE inv.restaurant_id = ? AND inv.order_id = ? LIMIT 1",
         restaurantId, orderId);
     if (rows.empty()) {

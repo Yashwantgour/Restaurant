@@ -49,6 +49,7 @@ struct OrderRecord {
     std::string orderSource{"QR_CUSTOMER"};
     std::string status{"PLACED"};
     std::string paymentStatus{"UNPAID"};
+    bool hasInvoice{false};
     std::string subtotal{"0.00"};
     std::string taxAmount{"0.00"};
     std::string discountAmount{"0.00"};
