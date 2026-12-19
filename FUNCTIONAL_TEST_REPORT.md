@@ -5,7 +5,7 @@
 **Browser Verification:** Chrome DevTools MCP (`1280×800` desktop + `390×844` mobile emulation)  
 **Test Scope:** Functional, Database, API/Network, Concurrency, Security, and Responsive UI QA across Phases 1–13 (zero source-code modifications; zero deletion of existing database records).
 
-> **Production-Readiness Verdict:** **Core defects resolved; ready for final consolidated Task 5 regression sign-off** — Phase 3 Task 1 (`TransactionScope` synchronous `COMMIT` across 12 repositories) addressed `OWN-01`, `OWN-02`, and `DB-03` (pending consolidated Phase 3 report verification), Task 2 resolved `SEC-02` menu input validation, Task 3 resolved `UI-03` mobile overflow on `/reports/` and `/subscriptions/`, and Task 4 resolved `WAIT-03`, `POS-03`, and active mobile `UI-04` (`/waiter/` & `/cashier/`).
+> **Production-Readiness Verdict:** **`DEVELOPMENT READY`** *(Phase 4 Final Verification complete — see [FINAL_QA_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/FINAL_QA_REPORT.md) & [BUG_FIX_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/BUG_FIX_REPORT.md))* — `OWN-01`, `OWN-02`, `DB-03`, `SEC-02`, `UI-03`, `WAIT-03`, `POS-03`, and `UI-04` passed Phase 4 verification, while Phase 4 exposed intermittent `500` failures under `TransactionScope::commit()` (`use_count() > 1` on `POS-01`/`OS-01`) + InnoDB `1213` deadlock (`OS-01`), authenticated `/owner/` (`702px`) & `/inventory/` (`502px`) mobile overflow (`UI-02`), and Drogon `1062` SQL hash logging (`SEC-03`).
 
 ---
 
@@ -22,7 +22,7 @@
 | **Overall Pass Percentage (All 59 Cases)** | **86.4%** (`51 / 59`) |
 | **Executed Applicable Pass Rate (`51 / 54`)** | **94.4%** |
 
-*(Baseline C++ test suite reference: `ctest` `50 / 50` unit, security, and concurrency tests passed prior to this live functional QA phase.)*
+*(Phase 4 clean `--no-cache` C++ test suite reference: `ctest` **`51 / 51`** passed in `1.39 sec`, `11 / 11` JS scripts passed `node --check`.)*
 
 ---
 
@@ -52,8 +52,8 @@
 | AUTHZ-02 | Tenant | Cross-tenant `X-Restaurant-Id` header & URL tampering blocked | HTTP `403` on cross-tenant access attempts | Header tampering `403`, URL `/restaurants/{otherId}` `403` | PASS |
 | AUTHZ-03 | Super Admin | Authenticated Super Admin platform controls (`/admin/overview`, tenant suspension, plan CRUD) | Admin login loads platform telemetry & tenant management | Blocked: `platform_roles` has `0` seeded `SUPER_ADMIN` rows (only unauthorized `403` verified) | BLOCKED |
 | AUTHZ-04 | Auth | Password reset email delivery (`forgot-password` / `reset-password` via SMTP/API provider) | Live password-reset email & token flow | Not tested end-to-end (`EMAIL_PROVIDER_API_KEY` empty in dev container) | NOT TESTED |
-| OWN-01 | Owner | Update & persist restaurant profile (`PATCH /restaurants/current` immediate API read) | Immediate `GET /restaurants/current` returns updated name | `PATCH` returned `200`, immediate `GET` returned stale name (`QA Bistro A ...`); `500ms` later updated name appeared | FAIL |
-| OWN-02 | Owner | Update & persist restaurant settings (`PUT /restaurants/current/settings` immediate API read) | Immediate `GET /restaurants/current/settings` includes updated setting | `PUT` returned `200`, immediate `GET` omitted `GST` (`ImmediateHasGST=False`); `500ms` later `DelayedHasGST=True` | FAIL |
+| OWN-01 | Owner | Update & persist restaurant profile (`PATCH /restaurants/current` immediate API read) | Immediate `GET /restaurants/current` returns updated name | Fixed (`TransactionScope`): Phase 4 verified `5 / 5` repeated `PATCH` → `0ms` `GET` updates match | PASS |
+| OWN-02 | Owner | Update & persist restaurant settings (`PUT /restaurants/current/settings` immediate API read) | Immediate `GET /restaurants/current/settings` includes updated setting | Fixed (`TransactionScope`): Phase 4 verified `5 / 5` repeated `PUT` → `0ms` `GET` settings + Unicode footer match | PASS |
 | OWN-03 | Owner UI | Owner `/owner/` reload persistence, profile update reload, settings, menu, tables & QR UI | Reload keeps session; updates/items/tables/QR persist | Session, updated name (`"UI QA Bistro Edited"`), `receipt_footer`, `Beverages`, `Cold Coffee`, `UI-T2`, and QR all persisted | PASS |
 | OWN-04 | Owner | Create/invite staff, role assignment & FREE plan 5-seat cap | Staff created, invite `201`, 6th member blocked `403` | Created 3 roles + 1 invite (`5/5` used), 6th blocked (`403`) | PASS |
 | OWN-05 | Owner/Sub | Subscription `/subscriptions/` UI & `/subscriptions/usage` quotas | Displays `FREE` plan and `5 / 5` employees used | `FREE` (`ACTIVE`), `Employees: 5 / 5`, `Tables: 2 / 10`, `Menu Items: 2 / 50`, entitlements & history rendered | PASS |
@@ -66,7 +66,7 @@
 | WAIT-02 | Waiter/API | Staff POS order creation (`POST /api/v1/orders` `WAITER_POS`) & invalid jump `PLACED->COMPLETED` | Order created `201`; invalid jump rejected `400`/`409` | `PosOrd=201`, `PLACED->COMPLETED` rejected (`400`) | PASS |
 | WAIT-03 | Waiter UI | `Orders Tracker` displays accurate item count per order | Order items count/quantity renders accurately (`0` only when empty) | Fixed in Phase 3 Task 4 (`WAITER_CASHIER_FIX_REPORT.md`): batch-hydrated `order_items` in `MySqlOrderRepository::listOrders`, shows `1`, `2 (1 item)`, `5 (2 items)` & persists on reload | PASS |
 | WAIT-04 | Waiter UI | In-UI Waiter POS order creator (create order, add/edit/remove items directly on `/waiter/`) | Interactive order composer form on `/waiter/` | Feature absent in `/waiter/` UI (only Ready Pickup, Tables, and Tracker exist) | NOT IMPLEMENTED |
-| POS-01 | Cashier | Pending bills, invoice with discount + GST tax, `CASH` payment, dup-pay block, receipt & reload | Exact math (`400 - 20 + 19 = 399.00`), `SUCCEEDED`, dup `409`, persists after reload | UI invoice `INR 399.00`, `Payment #3 SUCCEEDED`, dup `409`, persisted after reload | PASS |
+| POS-01 | Cashier | Pending bills, invoice with discount + GST tax, `CASH` payment, dup-pay block, receipt & reload | Exact math, `SUCCEEDED`, dup `409`, persists after reload | Intermittent `500` in Phase 4 (`task-3642`: `createPayment` hit `TransactionScope` `retained external reference at commit`; subsequent attempt succeeded `201`) | FAIL |
 | POS-02 | Cashier | Refund settled payment (`POST /api/v1/payments/:id/refund`) | HTTP `200` and status transitions to `REFUNDED` | HTTP `200`, `status=REFUNDED` | PASS |
 | POS-03 | Cashier UI | Pre-invoice select lookup, receipt footer display & reload badge state | Zero `404` on un-invoiced select, renders `receipt_footer`, preserves sidebar badge & clears on expiry | Fixed in Phase 3 Task 4 (`WAITER_CASHIER_FIX_REPORT.md`): `hasInvoice` skips un-invoiced GET (`0` `404`s), safe `.receipt-footer`, `/auth/me` badge persistence & expiry reset | PASS |
 | POS-04 | Cashier | Live external online payment gateway (`ONLINE` Razorpay/Stripe checkout) | Real gateway payment settlement | Deferred gateway integration (`ONLINE` remains gateway-pending; only `CASH` tested per QA scope) | NOT IMPLEMENTED |
@@ -79,14 +79,14 @@
 | CUST-03 | Customer | Server pricing, `sessionToken`-protected tracking & live kitchen status sync | `noTok=401`, `withTok=200`, syncs `PLACED -> READY` | Verified `noTok=401`, `withTok=200`, synced `Status=READY` | PASS |
 | DB-01 | Database | Schema integrity (`PK`, `FK`, `UNIQUE`, `CHECK`) & transactional `ROLLBACK` | Constraints enforced & rolled-back write leaves `0` rows | `PK=39`, `FK=51`, `UQ=39`, `CHECK=10`, `RollbackRowCount=0` | PASS |
 | DB-02 | Database | `NOT NULL` rejection & duplicate table `UNIQUE` constraint | MySQL error `1048` on NULL; HTTP `409` on duplicate table | `NullErr=True`, `DupTbl=409` | PASS |
-| DB-03 | Database | Immediate login right after `POST /api/v1/employees` (`EMP-RACE-01`) | Immediate `POST /auth/login` succeeds (`200`) | Immediate login returned HTTP `401`; login succeeded after `400ms` delay | FAIL |
-| NET-01 | Network | CORS origin allowlist (`Vary: Origin`) & baseline security headers | Evil origin denied (`no ACAO`), trusted allowed, `nosniff` present | Evil `OPTIONS` `403` (no `ACAO`), allowed origin present, `X-Content-Type-Options: nosniff` | PASS |
-| NET-02 | Network | Authenticated `/ws/kitchen` & `/ws/waiter` upgrades over TCP | Authenticated clients receive live frames; unauth rejected | Connected & synced events on both WebSocket channels | PASS |
-| OS-01 | OS/Concurrency | 5 parallel duplicate idempotent QR order submissions | Single `orderId` created, zero HTTP `500` errors | `Codes=[201,201,201,201,201]`, `UniqueOrderIds=[9]` (`1` order row) | PASS |
+| DB-03 | Database | Immediate login right after `POST /api/v1/employees` (`EMP-RACE-01`) | Immediate `POST /auth/login` succeeds (`200`) | Fixed (`TransactionScope`): Phase 4 verified `4 / 4` immediate logins (`CHEF`, `WAITER`, `CASHIER`, `INVENTORY_MANAGER` all `200`) | PASS |
+| NET-01 | Network | CORS origin allowlist (`Vary: Origin`) & baseline security headers | Evil origin denied (`no ACAO`), trusted allowed, `nosniff` present | Evil `OPTIONS` `403`, trusted `http://localhost:5173` `204`, `X-Content-Type-Options: nosniff` | PASS |
+| NET-02 | Network | Authenticated `/ws/kitchen` & `/ws/waiter` upgrades over TCP | Authenticated clients receive live frames; unauth rejected | Phase 4 confirmed live `WebSocket: Connected` on both `/kitchen/` & `/waiter/` | PASS |
+| OS-01 | OS/Concurrency | 5 parallel duplicate idempotent QR order submissions | Single `orderId` created, zero HTTP `500` errors | Passed 1/3 runs (`orderId=22`); failed 2/3 runs with HTTP `500` (MySQL `1213` deadlock + `TransactionScope` external-ref error) | FAIL |
 | SEC-01 | Security | Reject `alg:none` JWT, tampered JWT, SQLi login & verify log hygiene | All rejected (`401`); no secrets/tokens in backend logs | `AlgNone=401`, `Tamper=401`, `SQLi=401`, `SecretLeak=False` | PASS |
 | SEC-02 | Security | Reject `<script>alert(1)</script>`, HTML tags & script payloads in menu APIs (`MenuValidator`) | HTTP `400` validation rejection + safe escaped UI rendering | Fixed in Phase 3 Task 2 (`SECURITY_FIX_REPORT.md`): `19 / 19` unsafe/control payloads rejected `400` (`0` DB rows); `9 / 9` Unicode/punctuation names accepted `201`; `0` Chrome XSS execution | PASS |
 | UI-01 | Responsive | Desktop `1280×800` across `/`, `/admin/`, `/kitchen/`, `/owner/`, `/waiter/`, `/cashier/`, `/inventory/`, `/reports/`, `/subscriptions/`, `/customer/` | Zero horizontal overflow, `/favicon.ico` `200`, zero JS errors | All 10 routes passed `scrollWidth <= innerWidth`, `/favicon.ico` `200`, `0` runtime errors | PASS |
-| UI-02 | Responsive | Mobile `390×844` on `/`, `/admin/`, `/kitchen/`, `/owner/`, `/cashier/`, `/inventory/` | Zero horizontal overflow (`scrollWidth === 390`) | All 6 routes measured `scrollWidth === 390` (`overflow: false`) | PASS |
+| UI-02 | Responsive | Mobile `390×844` & `360×800` on `/`, `/admin/`, `/kitchen/`, `/owner/`, `/cashier/`, `/inventory/` | Zero horizontal overflow (`scrollWidth <= clientWidth`) | `/`, `/admin/`, `/kitchen/`, `/cashier/` passed `0` overflow across all 4 viewports; authenticated `/owner/` (`702px`) & `/inventory/` (`502px`) overflowed at `390×844` | FAIL |
 | UI-03 | Responsive | Mobile `390×844` & `360×800` on active authenticated `/reports/` & `/subscriptions/` | Zero horizontal overflow (`scrollWidth <= clientWidth`), tables contained | Fixed in Phase 3 Task 3 (`RESPONSIVE_FIX_REPORT.md`): `390/390` & `360/360` on both routes, controlled `.table-wrap` scrolling, `0` console errors | PASS |
 | UI-04 | Responsive | Mobile `390×844` `evaluate_script` overflow check on `/waiter/` | Verify `scrollWidth <= 390` on mobile viewport | Fixed & verified in Phase 3 Task 4 (`waiter/styles.css`): `scrollWidth=390`, `clientWidth=390`, `body.scrollWidth=390`, controlled `.table-wrap` scroll | PASS |
 
@@ -94,49 +94,10 @@
 
 ## Detailed Defect Reports (All `FAIL` Test Cases)
 
-### 1. `OWN-01` — Stale Profile Returned on Immediate Read-After-Write
-- **Test ID:** `OWN-01`
-- **Module:** Owner / Restaurant Profile (`RestaurantRepository`)
-- **Problem description:** Calling `GET /api/v1/restaurants/current` immediately after `PATCH /api/v1/restaurants/current` returns the old `restaurantName` instead of the newly saved value because the MySQL transaction commits asynchronously after the method returns.
-- **Steps to reproduce:**
-  1. Register/verify an owner and authenticate.
-  2. Send `PATCH /api/v1/restaurants/current` with `{"restaurantName": "QA Bistro A Updated"}`.
-  3. Immediately send `GET /api/v1/restaurants/current` without delay, then repeat after `500ms`.
-- **Expected result:** Both immediate and delayed `GET` responses return `"QA Bistro A Updated"`.
-- **Actual result:** `PATCH` returned `200`, immediate `GET` returned old `"QA Bistro A 1797670810"`, and `GET` after `500ms` returned `"QA Bistro A Updated"`.
-- **Severity:** **High**
-- **Likely root cause:** In `src/repositories/RestaurantRepository.cpp` (`MySqlRestaurantRepository::updateProfile`, lines 141–220), `fetchProfile(tx, ctx)` runs and returns while `tx` (`std::shared_ptr<drogon::orm::Transaction>`) drops out of scope asynchronously without an explicit synchronous `tx->execSqlSync("COMMIT")`.
-- **Relevant file or API endpoint:** [src/repositories/RestaurantRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/RestaurantRepository.cpp#L138-L230), `PATCH /api/v1/restaurants/current`, `GET /api/v1/restaurants/current`
-- **Recommended fix:** Add `tx->execSqlSync("COMMIT");` explicitly before returning from `updateProfile` (matching `MenuRepository.cpp`, `TableRepository.cpp`, and `OrderSqlHelper.cpp`).
-
-### 2. `OWN-02` — Stale Settings Returned on Immediate Read-After-Write
-- **Test ID:** `OWN-02`
-- **Module:** Owner / Restaurant Settings (`RestaurantRepository`)
-- **Problem description:** Immediate `GET /api/v1/restaurants/current/settings` after `PUT /api/v1/restaurants/current/settings` misses newly saved settings due to asynchronous transaction commit.
-- **Steps to reproduce:**
-  1. Send `PUT /api/v1/restaurants/current/settings` with `{"settings": {"tax_label": "GST", "receipt_footer": "Thank you!"}}`.
-  2. Immediately send `GET /api/v1/restaurants/current/settings`, then repeat after `500ms`.
-- **Expected result:** Immediate `GET` contains `"GST"`.
-- **Actual result:** `PUT` returned `200`, immediate `GET` did not contain `"GST"` (`ImmediateHasGST=False`), while delayed `GET` after `500ms` returned `"GST"` (`DelayedHasGST=True`).
-- **Severity:** **High**
-- **Likely root cause:** `MySqlRestaurantRepository::upsertSettings` (lines 237–268) returns `fetchSettings(tx, ctx.restaurantId)` without calling `tx->execSqlSync("COMMIT")` first.
-- **Relevant file or API endpoint:** [src/repositories/RestaurantRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/RestaurantRepository.cpp#L237-L268), `PUT/PATCH /api/v1/restaurants/current/settings`
-- **Recommended fix:** Execute `tx->execSqlSync("COMMIT");` after `fetchSettings(tx, ...)` (or right after the audit insert before fetching/returning) across `RestaurantRepository` and audit all remaining repositories without explicit `COMMIT`.
-
-### 3. `DB-03` (`EMP-RACE-01`) — Immediate Login After Employee Creation Returns `401`
-- **Test ID:** `DB-03` (`EMP-RACE-01`)
-- **Module:** Database / Employee Management (`EmployeeRepository`)
-- **Problem description:** Logging in immediately with an employee's credentials after `POST /api/v1/employees` returns `201 Created` fails with `401 Unauthorized` across pool connections until async `COMMIT` completes.
-- **Steps to reproduce:**
-  1. As Owner, send `POST /api/v1/employees` creating a `CHEF` account with password.
-  2. Immediately send `POST /api/v1/auth/login` with that `CHEF` email/password.
-  3. Wait `400ms` and retry `POST /api/v1/auth/login`.
-- **Expected result:** Immediate `POST /api/v1/auth/login` succeeds (`200`).
-- **Actual result:** Immediate login returned HTTP `401`; login after `400ms` succeeded (`200`).
-- **Severity:** **High**
-- **Likely root cause:** `MySqlEmployeeRepository::inviteOrCreateEmployee` ([src/repositories/EmployeeRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/EmployeeRepository.cpp#L108-L249)) does not call `tx->execSqlSync("COMMIT")` before returning, leaving the new `users` and `restaurant_members` rows uncommitted when the next pool connection queries `users`. *(Same async-commit pattern also exists in `AuthRepository`, `BillingRepository`, `InventoryRepository`, `KitchenRepository`, `OrderRepository`, `PlatformAdminRepository`, and `SubscriptionRepository`.)*
-- **Relevant file or API endpoint:** [src/repositories/EmployeeRepository.cpp](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/src/repositories/EmployeeRepository.cpp#L108-L249), `POST /api/v1/employees`, `POST /api/v1/auth/login`
-- **Recommended fix:** Add explicit `tx->execSqlSync("COMMIT");` before every non-rollback `return` in `EmployeeRepository` and the other transactional repositories.
+### 1. `OWN-01` — Stale Profile Returned on Immediate Read-After-Write *(RESOLVED — Task 1; Re-verified Phase 4 `5/5`)*
+### 2. `OWN-02` — Stale Settings Returned on Immediate Read-After-Write *(RESOLVED — Task 1; Re-verified Phase 4 `5/5`)*
+### 3. `DB-03` (`EMP-RACE-01`) — Immediate Login After Employee Creation *(RESOLVED — Task 1; Re-verified Phase 4 `4/4`)*
+- *(See [BUG_FIX_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/BUG_FIX_REPORT.md) and [FINAL_QA_REPORT.md](file:///C:/Users/HP/OneDrive/Desktop/Restaurant/FINAL_QA_REPORT.md) for remaining Phase 4 failures `POS-01`/`OS-01` concurrency & `TransactionScope` ref-count `500`s, `UI-02` authenticated `/owner/` & `/inventory/` mobile overflow, and `SEC-03` SQL error log hash exposure.)*
 
 ### 4. `SEC-02` — Menu Category Endpoint Accepts `<script>` HTML Payload *(RESOLVED — Phase 3 Task 2)*
 - **Test ID:** `SEC-02`
@@ -202,9 +163,9 @@
 
 ---
 
-## Recommended Next Development Phase (Stabilization Sprint)
+## Recommended Next Development Phase (Pre-Staging Stabilization)
 
-1. **P0 — Fix Synchronous MySQL `COMMIT` Consistency Across All Repositories:** Add `tx->execSqlSync("COMMIT");` before returning in `RestaurantRepository`, `EmployeeRepository`, `AuthRepository`, `BillingRepository`, `InventoryRepository`, `KitchenRepository`, `OrderRepository`, `PlatformAdminRepository`, and `SubscriptionRepository` (eliminates `OWN-01`, `OWN-02`, and `DB-03` races).
-2. **P1 — Menu Validation (`SEC-02`), Mobile Overflow (`UI-03`, `UI-04`), & Task 4 Waiter/Cashier (`WAIT-03`, `POS-03`) *(COMPLETED in Phase 3 Tasks 2–4)*:** Proceed to Task 5 consolidated build, regression verification, and `BUG_FIX_REPORT.md` sign-off.
-3. **P2 — Optional Features:** Waiter POS order-create UI (`WAIT-04`), Inventory edit-ingredient UI (`INV-04`), and external online payment gateway (`POS-04`).
-4. **P3 — Super Admin & Email/Payment Integration Testing:** Document/seed a dev-only `SUPER_ADMIN` onboarding script for live `/admin/` UI QA (`AUTHZ-03`) and test password-reset / payment gateway callbacks when external keys are connected.
+1. **Fix `TransactionScope::commit()` External-Ref Abort & `placePublicOrder` Deadlock (`POS-01` / `OS-01` — High):** Remove/relax the strict `tx_.use_count() > 1` abort in `Database.cpp` and fix gap-lock / lock ordering + `1213` retry in `PublicOrderRepository.cpp`.
+2. **Fix Authenticated Mobile Overflow on `/owner/` & `/inventory/` (`UI-02` — Medium):** Apply `minmax(0, 1fr)` / `min-width: 0` / `.table-wrap` containment in `frontend/owner/styles.css` & `frontend/inventory/styles.css` and complete `/inventory/` `360×800` verification.
+3. **Eliminate `$argon2id$` Hash Appearance in `1062` SQL Error Logs (`SEC-03` — Low/Medium):** Pre-check email existence inside `AuthRepository` registration transaction before `INSERT INTO users`.
+4. **Provision External Integrations:** Seed `SUPER_ADMIN` onboarding for `/admin/` QA (`AUTHZ-03`), configure `EMAIL_PROVIDER_API_KEY` (`AUTHZ-04`), and wire live payment gateway (`POS-04`) when ready.

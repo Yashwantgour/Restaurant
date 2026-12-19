@@ -2,6 +2,11 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Phase 4: Final Consolidated Build, Full Regression & Sign-Off (`DEVELOPMENT READY`)
+- Executed clean `docker compose build --no-cache` (GCC 11.4 C++20), `51 / 51` `ctest` tests (`1.39 sec`), `11 / 11` frontend JS syntax checks (`node --check`), and full 59-case live regression (`51 PASS`, `3 FAIL`, `1 BLOCKED`, `3 NOT IMPLEMENTED`, `1 NOT TESTED`; `86.4%` overall, `94.4%` executed applicable).
+- Verified `OWN-01` (`5/5`), `OWN-02` (`5/5`), `DB-03` (`4/4` immediate staff logins), `SEC-02`, `UI-03`, `WAIT-03`, `POS-03`, `UI-04`, `AUTH-15` (`429`), 5x concurrent `ADJUSTMENT` (`20.000`), 4x concurrent order status transitions, and database integrity (`39` tables, `39 PK`, `51 FK`, `39 UNIQUE`, `10 CHECK`, `0` orphans).
+- Documented remaining open findings in `FINAL_QA_REPORT.md` and `BUG_FIX_REPORT.md`: intermittent `500` in `TransactionScope::commit()` (`tx_.use_count() > 1` on `createPayment` `POS-01` & `placePublicOrder` `OS-01`) + InnoDB `1213` deadlock in `placePublicOrder`, authenticated `/owner/` (`702px`) & `/inventory/` (`502px`) mobile overflow (`UI-02`), and Drogon `1062` duplicate-email SQL error log containing `$argon2id$` hash (`SEC-03`).
+
 ## 2026-12-19 — Phase 3 Task 4: Waiter Orders Tracker Hydration & Cashier POS Fixes (`WAIT-03`, `POS-03`, `UI-04`)
 - Hydrated `order_items` and `order_item_addons` via tenant-scoped batch queries in `MySqlOrderRepository::listOrders` (`src/repositories/OrderRepository.cpp`) and added `formatOrderItemsCount()` in `frontend/waiter/app.js` to display accurate unit counts and line counts across single-item, multi-item, multi-quantity, empty, and missing-item orders (`1`, `2 (1 item)`, `5 (2 items)`).
 - Added `hasInvoice` (`LEFT JOIN invoices`) on `OrderRecord` / `dto::orderToJson()` and updated `frontend/cashier/app.js` to skip `GET /api/v1/billing/orders/{id}/invoice` for un-invoiced orders (`0` `404` requests).
