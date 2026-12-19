@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Owner Console — Multi-Restaurant SaaS</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/owner/styles.css" />
 </head>
 <body>
@@ -49,11 +50,11 @@
         <form id="loginForm" class="login-form">
           <label>
             Email
-            <input type="email" id="emailInput" required placeholder="owner@restaurant.com" />
+            <input type="email" id="emailInput" required autocomplete="email" placeholder="owner@restaurant.com" />
           </label>
           <label>
             Password
-            <input type="password" id="passwordInput" required placeholder="Enter password" />
+            <input type="password" id="passwordInput" required autocomplete="current-password" placeholder="Enter password" />
           </label>
           <button type="submit" class="btn btn-primary">Sign In to Workspace</button>
         </form>
@@ -328,8 +329,8 @@
             <h3>Employee &amp; Role Management</h3>
           </div>
           <form id="inviteEmployeeForm" class="inline-form">
-            <input type="text" id="empNameInput" required placeholder="Full name" />
-            <input type="email" id="empEmailInput" required placeholder="staff@restaurant.com" />
+            <input type="text" id="empNameInput" required autocomplete="off" placeholder="Full name" />
+            <input type="email" id="empEmailInput" required autocomplete="off" placeholder="staff@restaurant.com" />
             <select id="empRoleSelect">
               <option value="WAITER">WAITER</option>
               <option value="CHEF">CHEF</option>
@@ -338,7 +339,7 @@
               <option value="INVENTORY_MANAGER">INVENTORY_MANAGER</option>
               <option value="OWNER">OWNER</option>
             </select>
-            <input type="password" id="empPasswordInput" minlength="8" placeholder="Password (optional)" />
+            <input type="password" id="empPasswordInput" minlength="8" autocomplete="new-password" placeholder="Password (optional)" />
             <button type="submit" class="btn btn-primary btn-sm">Add / Invite Staff</button>
           </form>
 

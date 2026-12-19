@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reports &amp; Analytics — Multi-Restaurant SaaS</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/reports/styles.css" />
 </head>
 <body>
@@ -48,11 +49,11 @@
         <form id="loginForm" class="login-form">
           <label>
             Email
-            <input type="email" id="emailInput" required placeholder="owner@restaurant.com" />
+            <input type="email" id="emailInput" required autocomplete="email" placeholder="owner@restaurant.com" />
           </label>
           <label>
             Password
-            <input type="password" id="passwordInput" required placeholder="••••••••" />
+            <input type="password" id="passwordInput" required autocomplete="current-password" placeholder="••••••••" />
           </label>
           <button type="submit" class="btn btn-primary">Sign In</button>
         </form>

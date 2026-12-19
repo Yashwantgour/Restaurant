@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RestroCloud SaaS — Multi-Restaurant Management &amp; Kitchen Automation</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -51,16 +52,16 @@
             <div class="grid-two">
               <label>
                 Owner Full Name
-                <input type="text" id="regName" required placeholder="Aarav Sharma" />
+                <input type="text" id="regName" required autocomplete="name" placeholder="Aarav Sharma" />
               </label>
               <label>
                 Phone (optional)
-                <input type="text" id="regPhone" placeholder="+91 9876543210" />
+                <input type="text" id="regPhone" autocomplete="tel" placeholder="+91 9876543210" />
               </label>
             </div>
             <label>
               Work Email
-              <input type="email" id="regEmail" required placeholder="owner@sharmakitchen.com" />
+              <input type="email" id="regEmail" required autocomplete="email" placeholder="owner@sharmakitchen.com" />
             </label>
             <div class="grid-two">
               <label>
@@ -75,15 +76,15 @@
             <div class="grid-three">
               <label>
                 Currency
-                <input type="text" id="regCurrency" value="INR" maxlength="3" required />
+                <input type="text" id="regCurrency" value="INR" maxlength="3" required autocomplete="off" />
               </label>
               <label>
                 Timezone
-                <input type="text" id="regTimezone" value="Asia/Kolkata" required />
+                <input type="text" id="regTimezone" value="Asia/Kolkata" required autocomplete="off" />
               </label>
               <label>
                 Password (min 8 chars)
-                <input type="password" id="regPassword" required minlength="8" placeholder="StrongPass!123" />
+                <input type="password" id="regPassword" required minlength="8" autocomplete="new-password" placeholder="StrongPass!123" />
               </label>
             </div>
             <button type="submit" class="btn btn-primary btn-full">Create Workspace (Atomic)</button>
@@ -92,11 +93,11 @@
           <form id="loginTab" class="stack-form hidden">
             <label>
               Email
-              <input type="email" id="loginEmail" required placeholder="owner@restaurant.com" />
+              <input type="email" id="loginEmail" required autocomplete="email" placeholder="owner@restaurant.com" />
             </label>
             <label>
               Password
-              <input type="password" id="loginPassword" required placeholder="Enter password" />
+              <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Enter password" />
             </label>
             <button type="submit" class="btn btn-primary btn-full">Inspect Memberships &amp; Launch</button>
             <div id="loginSessionResult" class="session-box hidden"></div>
@@ -106,7 +107,7 @@
             <form id="verifyEmailForm" class="stack-form">
               <label>
                 Email Verification Token
-                <input type="text" id="verifyTokenInput" required placeholder="Paste verification token" />
+                <input type="text" id="verifyTokenInput" required autocomplete="one-time-code" placeholder="Paste verification token" />
               </label>
               <button type="submit" class="btn btn-primary btn-full">Verify Owner Email</button>
             </form>
@@ -114,11 +115,11 @@
             <form id="acceptInviteForm" class="stack-form">
               <label>
                 Employee Invite Token
-                <input type="text" id="inviteTokenInput" required placeholder="Paste employee invite token" />
+                <input type="text" id="inviteTokenInput" required autocomplete="one-time-code" placeholder="Paste employee invite token" />
               </label>
               <label>
                 Set Password
-                <input type="password" id="invitePasswordInput" required minlength="8" placeholder="New password" />
+                <input type="password" id="invitePasswordInput" required minlength="8" autocomplete="new-password" placeholder="New password" />
               </label>
               <button type="submit" class="btn btn-secondary btn-full">Accept Employee Invitation</button>
             </form>
@@ -134,8 +135,8 @@
           <p class="muted">Enter a restaurant URL slug (e.g., <code>sharma-restaurant</code>) or scanned table QR token to open the live customer digital menu.</p>
         </div>
         <form id="customerLaunchForm" class="launcher-form">
-          <input type="text" id="launchSlugInput" placeholder="Restaurant slug (optional)" />
-          <input type="text" id="launchQrInput" placeholder="Table QR token (optional)" />
+          <input type="text" id="launchSlugInput" placeholder="Restaurant slug" />
+          <input type="text" id="launchQrInput" placeholder="Table QR token" />
           <button type="submit" class="btn btn-primary">Open Digital Menu</button>
         </form>
       </section>

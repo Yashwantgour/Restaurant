@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cashier POS &amp; Billing — Multi-Restaurant SaaS</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/cashier/styles.css" />
 </head>
 <body>
@@ -44,11 +45,11 @@
         <form id="loginForm" class="login-form">
           <label>
             Email
-            <input type="email" id="emailInput" required placeholder="cashier@restaurant.com" />
+            <input type="email" id="emailInput" required autocomplete="email" placeholder="cashier@restaurant.com" />
           </label>
           <label>
             Password
-            <input type="password" id="passwordInput" required placeholder="Enter password" />
+            <input type="password" id="passwordInput" required autocomplete="current-password" placeholder="Enter password" />
           </label>
           <button type="submit" class="btn btn-primary">Sign In to POS</button>
         </form>
