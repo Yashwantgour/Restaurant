@@ -2,6 +2,12 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Task 23: Production Deployment, Nginx TLS & Backup/Restore
+- Added `docker-compose.prod.yml` isolating `mysql:8.0` and `backend` (`APP_ENV=production`, required secrets enforced via `:?`) behind an Nginx TLS 1.2/1.3 reverse proxy (`docker/nginx/Dockerfile`, `nginx.conf`, `entrypoint.sh`).
+- Configured Nginx with `!kRSA` forward-secret cipher policy, HTTP->HTTPS `301` redirects preserving `PUBLIC_HTTPS_PORT`, `Strict-Transport-Security`, upstream header deduplication (`proxy_hide_header`), Docker DNS runtime re-resolution (`resolver 127.0.0.11`), and `wss://` WebSocket proxying.
+- Added `scripts/backup.sh` and `scripts/restore.sh` (plus `.gitattributes` LF rules and `.gitignore` exclusions) using atomic temp-staged mode-0600 gzipped `mysqldump`, SHA-256 verification, and escaped `--defaults-file` + `MYSQL_TEST_LOGIN_FILE=/dev/null` MySQL option-file authentication.
+- Verified production deployment live: HTTP->HTTPS redirect with `:8443`, HTTPS health & static/404 HSTS, authenticated `wss://` `/ws/kitchen` stream, and full `backup.sh`/`restore.sh` DB drop recovery (`docker compose -f docker-compose.prod.yml down -v`).
+
 ## 2026-12-19 — Task 22: Testing & Security Audit
 - Hardened `src/main.cpp` with baseline security response headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`) and origin-restricted CORS preflight/response handling (`CORS_ALLOWED_ORIGINS` allowlist with `Vary: Origin`).
 - Added dedicated security audit suite (`tests/security/test_security_audit.cpp`) covering short-secret/`alg:none`/tampered JWT rejection, SQLi/XSS/control-char validator rejection, tenant/URL/header escalation & `SUPER_ADMIN` isolation, unauthorized Waiter WebSocket closing, and constant-time HMAC payment webhook verification (`X-Payment-Signature`).

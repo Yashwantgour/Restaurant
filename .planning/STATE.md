@@ -9,12 +9,12 @@ See: [`.planning/PROJECT.md`](./PROJECT.md) (updated 2026-12-18)
 
 ## Current Position
 
-Phase: 10 of 11 (Phase 6 Testing & Security Audit Complete — Task 23 next; Tasks 1–22 complete)
-Plan: Task 22 verified; HTTP security headers, strict CORS, security & concurrency test suites, and live MySQL 8 race/security audit complete, ready for Task 23 (Deployment)
-Status: Waiting for approval before Task 23
-Last activity: 2026-12-19 — Completed Task 22 (Security headers & strict CORS, tests/security/test_security_audit.cpp, tests/concurrency/test_concurrency_audit.cpp, CodeRabbit fixes, 50/50 ctest + live MySQL 8 security/concurrency E2E)
+Phase: 11 of 11 (Phase 6 Deployment Complete — Task 24 next; Tasks 1–23 complete)
+Plan: Task 23 verified; Nginx TLS 1.2/1.3 proxy, wss:// WebSocket upgrade, docker-compose.prod.yml, and SHA-256 backup/restore scripts complete, ready for Task 24 (Final Documentation)
+Status: Waiting for approval before Task 24
+Last activity: 2026-12-19 — Completed Task 23 (Nginx TLS 1.2/1.3 + wss:// proxy, docker-compose.prod.yml, backup.sh & restore.sh, CodeRabbit hardening, live HTTPS + WSS + DB drop/restore E2E)
 
-Progress: [█████████░] 92%
+Progress: [█████████░] 96%
 
 ## Performance Metrics
 

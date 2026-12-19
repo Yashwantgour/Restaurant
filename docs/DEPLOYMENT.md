@@ -61,13 +61,18 @@ C++20 compiler, CMake, Drogon dependencies, MySQL client library, MySQL
 
 ## Backup
 
-Use managed backups or scheduled `mysqldump`/physical backups. Example:
+Use `scripts/backup.sh` and `scripts/restore.sh` (or managed backups):
 
 ``` bash
-mysqldump --single-transaction -u BACKUP_USER -p restaurant_saas > restaurant_saas_backup.sql
+DB_PASSWORD=... ./scripts/backup.sh backups/restaurant_saas.sql.gz
+DB_PASSWORD=... ./scripts/restore.sh backups/restaurant_saas.sql.gz
 ```
 
-Store backups separately and test restoration regularly.
+`backup.sh` stages a mode-0600 gzipped InnoDB `--single-transaction` dump with a SHA-256 checksum sidecar and publishes both atomically. `restore.sh` verifies the checksum and restores authoritatively into MySQL 8 using `--defaults-file`.
+
+## Production Docker Compose + Nginx TLS
+
+`docker-compose.prod.yml` runs internal-only `mysql:8.0` and `backend` (`APP_ENV=production`) behind `docker/nginx/` (`nginx.conf.template`, `entrypoint.sh`) with TLS 1.2/1.3 (`!kRSA` forward secrecy), HSTS, HTTP->HTTPS `301` redirect, runtime DNS re-resolution, and `wss://` WebSocket proxying. Mount CA-issued certificates at `/etc/nginx/certs/server.crt` and `/etc/nginx/certs/server.key` (otherwise `entrypoint.sh` generates a local self-signed fallback for evaluation).
 
 ## Monitoring
 

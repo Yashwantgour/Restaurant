@@ -26,9 +26,15 @@ compile_commands.json
 .DS_Store
 Thumbs.db
 
-# Logs & temp
+# Logs, backups, certs & temp
 logs/
+backups/
 *.log
+*.sql.gz
+*.sha256
+*.crt
+*.key
+*.pem
 tmp/
 
 # Source documentation archive (extracted to docs/)

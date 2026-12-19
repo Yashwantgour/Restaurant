@@ -63,7 +63,9 @@ Restaurant/
 │   └── waiter/            # Responsive Waiter Dashboard SPA (HTML5/CSS3/JS + WebSockets)
 ├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)
 ├── scripts/
-│   └── migrate.sh         # Idempotent SQL migration runner
+│   ├── backup.sh          # Atomic mode-0600 gzipped mysqldump + SHA-256 checksum
+│   ├── migrate.sh         # Idempotent SQL migration runner
+│   └── restore.sh         # Checksum-verified MySQL 8 restore runner
 ├── src/
 │   ├── config/
 │   ├── controllers/
@@ -71,6 +73,8 @@ Restaurant/
 │   ├── utils/
 │   └── main.cpp
 └── tests/
+    ├── concurrency/       # Multi-threaded rate limiter, EventHub, order & stock race tests
+    ├── security/          # JWT, SQLi validator, RBAC, tenant, WS & webhook audit tests
     └── unit/              # GoogleTest unit tests
 ```
 
