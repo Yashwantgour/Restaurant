@@ -223,7 +223,7 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
             restaurantId, ticketId);
         if (rows.empty()) {
             tx->rollback();
-            return {KitchenRepoStatus::NotFound, std::nullopt, ""};
+            return {KitchenRepoStatus::NotFound, std::nullopt, "", ""};
         }
 
         const std::uint64_t orderId = rows[0]["order_id"].as<std::uint64_t>();
@@ -234,7 +234,7 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
             (currentOrderStatus != "PLACED" && currentOrderStatus != "ACCEPTED" &&
              currentOrderStatus != "PREPARING")) {
             tx->rollback();
-            return {KitchenRepoStatus::InvalidTransition, std::nullopt, currentTicketStatus};
+            return {KitchenRepoStatus::InvalidTransition, std::nullopt, currentTicketStatus, ""};
         }
 
         tx->execSqlSync(
@@ -283,7 +283,7 @@ TransitionTicketRepoResult MySqlKitchenRepository::transitionTicketStatus(
 
         auto updated = fetchOneTicket(tx, restaurantId, "kt.ticket_id", ticketId);
         order_sql::commitTx(tx);
-        return {KitchenRepoStatus::Ok, std::move(updated), targetStatus};
+        return {KitchenRepoStatus::Ok, std::move(updated), targetStatus, ""};
     } catch (...) {
         tx->rollback();
         throw;

@@ -2,6 +2,13 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-19 — Task 22: Testing & Security Audit
+- Hardened `src/main.cpp` with baseline security response headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`) and origin-restricted CORS preflight/response handling (`CORS_ALLOWED_ORIGINS` allowlist with `Vary: Origin`).
+- Added dedicated security audit suite (`tests/security/test_security_audit.cpp`) covering short-secret/`alg:none`/tampered JWT rejection, SQLi/XSS/control-char validator rejection, tenant/URL/header escalation & `SUPER_ADMIN` isolation, unauthorized Waiter WebSocket closing, and constant-time HMAC payment webhook verification (`X-Payment-Signature`).
+- Added dedicated multi-threaded concurrency suite (`tests/concurrency/test_concurrency_audit.cpp`) covering `RateLimiter` contention caps, parallel `KitchenEventHub` multi-room broadcasts, parallel duplicate idempotent order prevention, concurrent `InventoryService` stock deductions without negative stock, and concurrent `BillingService` settlement serialization.
+- Fixed `-Wmissing-field-initializers` compiler warnings in `src/repositories/OrderRepository.cpp::transitionOrderStatus`, `src/repositories/KitchenRepository.cpp`, and `tests/unit/test_inventory.cpp`.
+- Resolved CodeRabbit review finding (`Vary: Origin` preservation on non-CORS and rejected `OPTIONS` responses; non-pad-bit JWT signature mutation in tests) and verified **50 / 50** `ctest` tests + live MySQL 8 security & concurrency E2E audit (`docker compose down -v`).
+
 ## 2026-12-19 — Task 21: Frontend Integration & Polish
 - Built unified SaaS Portal Hub (`frontend/index.html`, `styles.css`, `app.js`) with atomic Restaurant Owner Registration (`POST /api/v1/auth/register`), Email Verification (`/auth/verify-email`), Employee Invite Acceptance (`/employees/accept-invite`), Customer QR/Slug Quick Launch, live `/api/v1/health` badge, and Role Portal cards.
 - Built shared multi-workspace portal navigation & workspace switcher (`frontend/shared/workspace.js`) and integrated it across all staff consoles (`/owner/`, `/kitchen/`, `/waiter/`, `/cashier/`, `/inventory/`, `/reports/`, `/subscriptions/`, `/admin/`).

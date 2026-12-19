@@ -274,13 +274,13 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
             restaurantId, orderId);
         if (rows.empty()) {
             tx->rollback();
-            return {OrderRepoStatus::NotFound, std::nullopt, ""};
+            return {OrderRepoStatus::NotFound, std::nullopt, "", ""};
         }
 
         const std::string currentStatus = rows[0]["status"].as<std::string>();
         if (!isAllowedOrderTransition(currentStatus, targetStatus)) {
             tx->rollback();
-            return {OrderRepoStatus::InvalidTransition, std::nullopt, currentStatus};
+            return {OrderRepoStatus::InvalidTransition, std::nullopt, currentStatus, ""};
         }
 
         tx->execSqlSync(
@@ -313,7 +313,7 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
 
         auto updated = order_sql::fetchOrderHydrated(tx, restaurantId, orderId);
         order_sql::commitTx(tx);
-        return {OrderRepoStatus::Ok, std::move(updated), currentStatus};
+        return {OrderRepoStatus::Ok, std::move(updated), currentStatus, ""};
     } catch (...) {
         tx->rollback();
         throw;

@@ -140,7 +140,7 @@ public:
                                           const CreateIngredientInput& input) override {
         for (const auto& [_, existing] : ingredients) {
             if (existing.restaurantId == restaurantId && existing.name == input.name) {
-                return {InventoryRepoStatus::DuplicateName, std::nullopt};
+                return {InventoryRepoStatus::DuplicateName, std::nullopt, ""};
             }
         }
         IngredientRecord ing;

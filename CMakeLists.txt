@@ -129,6 +129,8 @@ if(BUILD_TESTING)
             tests/unit/test_reports.cpp
             tests/unit/test_subscriptions.cpp
             tests/unit/test_platform_admin.cpp
+            tests/security/test_security_audit.cpp
+            tests/concurrency/test_concurrency_audit.cpp
         )
         target_link_libraries(restaurant_tests PRIVATE
             restaurant_core

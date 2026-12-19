@@ -63,9 +63,58 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <unordered_set>
 
 namespace {
+
+std::unordered_set<std::string> parseAllowedOrigins(const std::string &csv) {
+  std::unordered_set<std::string> origins;
+  std::stringstream ss(csv);
+  std::string item;
+  while (std::getline(ss, item, ',')) {
+    const auto first = item.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) {
+      continue;
+    }
+    const auto last = item.find_last_not_of(" \t\r\n");
+    std::string trimmed = item.substr(first, last - first + 1);
+    if (trimmed != "*") {
+      origins.insert(std::move(trimmed));
+    }
+  }
+  return origins;
+}
+
+void appendVaryHeader(const drogon::HttpResponsePtr &resp, const std::string &token) {
+  const std::string existing = resp->getHeader("Vary");
+  if (existing.empty()) {
+    resp->addHeader("Vary", token);
+    return;
+  }
+  if (existing.find(token) == std::string::npos) {
+    resp->addHeader("Vary", existing + ", " + token);
+  }
+}
+
+void applySecurityAndCorsHeaders(
+    const drogon::HttpRequestPtr &req, const drogon::HttpResponsePtr &resp,
+    const std::unordered_set<std::string> &allowedOrigins) {
+  resp->addHeader("X-Content-Type-Options", "nosniff");
+  resp->addHeader("X-Frame-Options", "SAMEORIGIN");
+  resp->addHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  resp->addHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
+  appendVaryHeader(resp, "Origin");
+  const std::string origin = req->getHeader("Origin");
+  if (!origin.empty() && allowedOrigins.find(origin) != allowedOrigins.end()) {
+    resp->addHeader("Access-Control-Allow-Origin", origin);
+    resp->addHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    resp->addHeader("Access-Control-Allow-Headers",
+                    "Authorization, Content-Type, X-Restaurant-Id, X-Session-Token, Idempotency-Key");
+    resp->addHeader("Access-Control-Max-Age", "600");
+  }
+}
 
 drogon::HttpResponsePtr
 buildJsonErrorResponse(drogon::HttpStatusCode statusCode,
@@ -266,6 +315,33 @@ int main() {
   } else {
     app.setLogLevel(trantor::Logger::kInfo);
   }
+
+  const auto allowedOrigins = parseAllowedOrigins(cfg.corsAllowedOrigins);
+
+  app.registerSyncAdvice(
+      [allowedOrigins](const drogon::HttpRequestPtr &req) -> drogon::HttpResponsePtr {
+        if (req->method() == drogon::Options) {
+          auto resp = drogon::HttpResponse::newHttpResponse();
+          const std::string origin = req->getHeader("Origin");
+          if (!origin.empty() && allowedOrigins.find(origin) == allowedOrigins.end()) {
+            resp->setStatusCode(drogon::k403Forbidden);
+            applySecurityAndCorsHeaders(req, resp, allowedOrigins);
+            return resp;
+          }
+          resp->setStatusCode(drogon::k204NoContent);
+          applySecurityAndCorsHeaders(req, resp, allowedOrigins);
+          return resp;
+        }
+        return nullptr;
+      });
+
+  app.registerPostHandlingAdvice(
+      [allowedOrigins](const drogon::HttpRequestPtr &req,
+                       const drogon::HttpResponsePtr &resp) {
+        if (resp) {
+          applySecurityAndCorsHeaders(req, resp, allowedOrigins);
+        }
+      });
 
   if (std::filesystem::exists("./frontend")) {
     app.setDocumentRoot("./frontend");
