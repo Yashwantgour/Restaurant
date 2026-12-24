@@ -98,6 +98,7 @@ struct PlacePublicOrderInput {
     std::optional<std::string> sessionTokenHash;
     std::optional<std::string> qrTokenHash;
     std::optional<std::string> generatedSessionTokenHash;
+    bool recoverableQrSession{false};
     std::optional<CustomerContactInput> customer;
     std::optional<std::string> notes;
     std::optional<std::string> idempotencyKey;

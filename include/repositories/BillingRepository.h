@@ -19,7 +19,12 @@ enum class BillingRepoStatus {
     AlreadyPaid,
     DiscountExceedsSubtotal,
     AmountMismatch,
+    CurrencyMismatch,
+    InvoiceCurrencyUnknown,
+    OnlineAttemptPending,
     InvalidState,
+    ProviderEventConflict,
+    CompensationRequired,
     WebhookReplay
 };
 
@@ -34,6 +39,26 @@ struct CreatePaymentInput {
     std::string provider{"MANUAL"};
     std::optional<std::string> generatedProviderOrderId;
     std::optional<std::int64_t> expectedAmountCents;
+    std::string providerAccountId;
+};
+
+struct ProviderPaymentEvent {
+    std::string id;
+    std::string type;
+    std::string provider;
+    std::string accountId;
+    std::string providerOrderId;
+    std::string providerPaymentId;
+    std::int64_t amountCents{0};
+    std::string currency;
+    std::string payloadDigest;
+    std::string authenticatedBody;
+};
+
+struct PaymentVerificationTarget {
+    std::uint64_t restaurantId;
+    std::uint64_t userId;
+    std::uint64_t paymentId;
 };
 
 struct PaymentRepoResult {
@@ -41,6 +66,7 @@ struct PaymentRepoResult {
     std::optional<models::PaymentRecord> payment;
     std::optional<models::InvoiceRecord> invoice;
     std::optional<models::OrderRecord> order;
+    std::string providerEventStatus{};
 };
 
 class IBillingRepository {
@@ -74,20 +100,9 @@ public:
         const CreatePaymentInput& input,
         const std::string& generatedInvoiceNumber) = 0;
 
-    virtual PaymentRepoResult verifyOnlinePayment(
-        std::uint64_t restaurantId,
-        std::uint64_t actorUserId,
-        std::uint64_t paymentId,
-        const std::string& providerOrderId,
-        const std::string& providerPaymentId,
-        const std::string& rawEventJson) = 0;
-
     virtual PaymentRepoResult processWebhookEvent(
-        const std::string& providerEventId,
-        const std::string& eventType,
-        const std::optional<std::string>& providerOrderId,
-        const std::optional<std::string>& providerPaymentId,
-        const std::string& rawPayloadJson) = 0;
+        const ProviderPaymentEvent& event,
+        const std::optional<PaymentVerificationTarget>& target) = 0;
 
     virtual PaymentRepoResult refundPayment(
         std::uint64_t restaurantId,
@@ -128,20 +143,9 @@ public:
         const CreatePaymentInput& input,
         const std::string& generatedInvoiceNumber) override;
 
-    PaymentRepoResult verifyOnlinePayment(
-        std::uint64_t restaurantId,
-        std::uint64_t actorUserId,
-        std::uint64_t paymentId,
-        const std::string& providerOrderId,
-        const std::string& providerPaymentId,
-        const std::string& rawEventJson) override;
-
     PaymentRepoResult processWebhookEvent(
-        const std::string& providerEventId,
-        const std::string& eventType,
-        const std::optional<std::string>& providerOrderId,
-        const std::optional<std::string>& providerPaymentId,
-        const std::string& rawPayloadJson) override;
+        const ProviderPaymentEvent& event,
+        const std::optional<PaymentVerificationTarget>& target) override;
 
     PaymentRepoResult refundPayment(
         std::uint64_t restaurantId,

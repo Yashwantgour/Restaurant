@@ -124,7 +124,7 @@ Json::Value invoiceToJson(const models::InvoiceRecord &inv) {
   j["taxAmount"] = inv.taxAmount;
   j["discountAmount"] = inv.discountAmount;
   j["totalAmount"] = inv.totalAmount;
-  j["currency"] = inv.currency;
+  j["currency"] = inv.currency ? Json::Value(*inv.currency) : Json::Value(Json::nullValue);
   j["status"] = inv.status;
   j["issuedAt"] = inv.issuedAt;
   if (inv.receiptFooter.has_value() && !inv.receiptFooter->empty()) {

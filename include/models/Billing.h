@@ -22,7 +22,7 @@ struct InvoiceRecord {
     std::string taxAmount{"0.00"};
     std::string discountAmount{"0.00"};
     std::string totalAmount{"0.00"};
-    std::string currency{"INR"};
+    std::optional<std::string> currency;
     std::string status{"ISSUED"};
     std::string issuedAt;
     std::optional<std::string> receiptFooter;

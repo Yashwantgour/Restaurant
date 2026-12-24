@@ -188,6 +188,7 @@
 
     el("printReceiptBtn").classList.remove("hidden");
     box.className = "";
+    const formatAmount = (amount) => inv.currency ? `${inv.currency} ${amount}` : amount;
 
     const heading = document.createElement("div");
     heading.style.marginBottom = "10px";
@@ -197,22 +198,27 @@
     sub.className = "muted";
     sub.textContent = `Order: ${inv.orderNumber} (${inv.tableName || "Counter"}) | Issued: ${inv.issuedAt}`;
     heading.append(strong, sub);
+    if (!inv.currency) {
+      const notice = document.createElement("p");
+      notice.textContent = "Historical invoice currency is unavailable.";
+      heading.appendChild(notice);
+    }
 
     const list = document.createElement("ul");
     list.style.paddingLeft = "18px";
     list.style.marginBottom = "12px";
     (inv.items || []).forEach((it) => {
       const li = document.createElement("li");
-      li.textContent = `${it.quantity}x ${it.itemName} @ ${inv.currency} ${it.unitPrice} = ${inv.currency} ${it.lineTotal}`;
+      li.textContent = `${it.quantity}x ${it.itemName} @ ${formatAmount(it.unitPrice)} = ${formatAmount(it.lineTotal)}`;
       list.appendChild(li);
     });
 
     const totals = document.createElement("div");
     [
-      `Subtotal: ${inv.currency} ${inv.subtotal}`,
-      `Discount: -${inv.currency} ${inv.discountAmount}`,
-      `Tax: ${inv.currency} ${inv.taxAmount}`,
-      `Grand Total: ${inv.currency} ${inv.totalAmount}`,
+      `Subtotal: ${formatAmount(inv.subtotal)}`,
+      `Discount: -${formatAmount(inv.discountAmount)}`,
+      `Tax: ${formatAmount(inv.taxAmount)}`,
+      `Grand Total: ${formatAmount(inv.totalAmount)}`,
     ].forEach((line, idx) => {
       const p = document.createElement("p");
       if (idx === 3) p.style.fontWeight = "700";

@@ -2,6 +2,50 @@
 
 Record meaningful product and architecture decisions here.
 
+## 2026-12-22 Task 6A.2.1 Billing Currency and Signing Secret
+
+- Snapshot invoice currency at issuance. Migration 007 recovers historical currency from consistent settled payment evidence and leaves unresolved invoices explicitly unknown.
+- Remove the signing-secret default. A configured provider account requires a private, strong secret, and an unconfigured provider leaves CASH available with ONLINE disabled.
+- Verified a clean Docker build with 62 C++ tests, 26 currency and configuration HTTP checks, and 87 grouped settlement checks using synthetic provider evidence. [Currency and signing secret fix report](../BILLING_CURRENCY_AND_SECRET_SECURITY_FIX_REPORT.md)
+
+## 2026-12-22 — Task 6A.2 Billing Settlement
+
+- Serialize CASH and ONLINE settlement on the order. Require signed, account-bound provider evidence for ONLINE capture and full refund. Preserve losing capture evidence for reconciliation without marking the attempt successful.
+- Added migration 006 and verified 87 grouped HTTP checks with simulated provider events against QA MySQL and 61 C++ tests. [Billing settlement fix report](../BILLING_SETTLEMENT_FIX_REPORT.md)
+
+## 2026-12-22 — Task 6A.1.5 Customer Tracking Expiration
+
+- Return `401 SESSION_EXPIRED` for matching expired tracking sessions. Stop browser polling, clear the expired tracking view and credentials, and prompt for a fresh QR scan while retaining the stored order.
+- Verified the live lifetime policy, transient-failure behavior, rescanning, recovery, and 60 C++ tests. [Tracking expiration UI fix report](../TRACKING_EXPIRATION_UI_FIX_REPORT.md)
+
+## 2026-12-22 — Task 6A.1.4 Customer Route Security
+
+- Match customer referrer policy case-insensitively across Drogon and Nginx. Serve the customer document from outside the static root with `Cache-Control: no-store` for canonical and normalized landing paths.
+- Verified 60 C++ tests, four bootstrap checks, and 54 HTTP checks across the direct backend, local TLS proxy, and plain HTTP bridge. Customer assets retained normal static caching. [Customer route security fix report](../CUSTOMER_ROUTE_SECURITY_FIX_REPORT.md)
+
+## 2026-12-21 — Task 6A.1.3 Public Dining Session Lifetime
+
+- Share the 72-hour absolute lifetime across public placement, replay, recovery, and tracking. Keep post-close tracking available until the earlier of 24 hours after closure or 72 hours after opening.
+- Log fixed route labels instead of request paths in production Nginx. Verified a clean build, 60 C++ tests, live expiration and concurrency checks, and local browser-through-HTTPS QR and history regressions. [Session lifetime security fix report](../SESSION_LIFETIME_SECURITY_FIX_REPORT.md)
+
+## 2026-12-21 — Task 6A.1.2 Tracking Credential Transport and Logging
+
+- Move customer QR validation and tracking credentials to request headers. Retain legacy printed links with an early URL scrub, and use fragments in new links.
+- Sanitize Nginx access logs, prevent tracking responses from being cached, and keep customer referrers out of requests.
+- Allow tracking for 24 hours after session closure within a 72-hour session lifetime. Verified in Chrome, the locally deployed production Nginx configuration, and 57 C++ tests. [Tracking Credential Security Fix Report](../TRACKING_CREDENTIAL_SECURITY_FIX_REPORT.md)
+
+## 2026-12-21 — Task 6A.1 Secure Public Order Replay
+
+- Check the current QR or original dining session before returning a replay. Bind the key to the normalized cart, contact details, and authorized dining context.
+- Allow QR-only checkout to recover a lost tracking token when the client presents its original private recovery proof. The database stores a tracking-token hash, and concurrent replays recover the same credential.
+- Verified 57 C++ tests, live replay and tracking recovery, cross-tenant rejection, and one order across five concurrent requests. [Task 6A.1 public-order replay report](../PUBLIC_ORDER_REPLAY_SECURITY_FIX_REPORT.md)
+
+## 2026-12-21 — Task 6A Transaction and Concurrency Fixes
+
+- Wait for the transaction commit callback within a single deadline. A persistent reference triggers rollback after the deadline, and an unacknowledged commit does not trigger a retry.
+- Claim the tenant-scoped order idempotency key before taking business row locks. Replay the committed result for matching requests, reject changed payloads, and retry the full transaction only on recognized deadlocks.
+- Verified a clean backend build, 56/56 C++ tests, ten CASH payment races, and ten five-request duplicate order rounds. MySQL confirmed one order, one invoice, and one successful payment per test key. [Task 6A transaction and concurrency report](../TRANSACTION_CONCURRENCY_FIX_REPORT.md)
+
 ## 2026-12-19 — Phase 4: Final Consolidated Build, Full Regression & Sign-Off (`DEVELOPMENT READY`)
 - Executed clean `docker compose build --no-cache` (GCC 11.4 C++20), `51 / 51` `ctest` tests (`1.39 sec`), `11 / 11` frontend JS syntax checks (`node --check`), and full 59-case live regression (`51 PASS`, `3 FAIL`, `1 BLOCKED`, `3 NOT IMPLEMENTED`, `1 NOT TESTED`; `86.4%` overall, `94.4%` executed applicable).
 - Verified `OWN-01` (`5/5`), `OWN-02` (`5/5`), `DB-03` (`4/4` immediate staff logins), `SEC-02`, `UI-03`, `WAIT-03`, `POS-03`, `UI-04`, `AUTH-15` (`429`), 5x concurrent `ADJUSTMENT` (`20.000`), 4x concurrent order status transitions, and database integrity (`39` tables, `39 PK`, `51 FK`, `39 UNIQUE`, `10 CHECK`, `0` orphans).

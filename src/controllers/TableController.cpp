@@ -401,6 +401,7 @@ void TableController::generateQr(
         body["rotatedAt"] = res.data->info.rotatedAt;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);
+        resp->addHeader("Cache-Control", "no-store");
         callback(resp);
     } catch (const std::exception& ex) {
         utils::Logger::instance().error("TableController",
@@ -448,6 +449,7 @@ void TableController::rotateQr(
         body["rotatedAt"] = res.data->info.rotatedAt;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);
+        resp->addHeader("Cache-Control", "no-store");
         callback(resp);
     } catch (const std::exception& ex) {
         utils::Logger::instance().error("TableController",
@@ -532,6 +534,7 @@ void TableController::openSession(
         body["sessionToken"] = res.data->sessionToken;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k201Created);
+        resp->addHeader("Cache-Control", "no-store");
         callback(resp);
     } catch (const std::exception& ex) {
         utils::Logger::instance().error("TableController",
@@ -600,12 +603,23 @@ void TableController::validatePublicQr(
         }
     }
 
-    const std::string token = req->getParameter("token");
+    const auto& params = req->getParameters();
+    if (params.contains("token") || params.contains("qr") || params.contains("qrToken") ||
+        params.contains("sessionToken")) {
+        auto resp = jsonError(drogon::k400BadRequest, "CREDENTIAL_IN_QUERY",
+                              "Use the X-QR-Token header for QR credentials");
+        resp->addHeader("Cache-Control", "no-store");
+        callback(resp);
+        return;
+    }
+    const auto& token = req->getHeader("X-QR-Token");
     try {
         const auto res = tableService_->validatePublicQr(token);
         if (!res.ok || !res.data.has_value()) {
-            callback(jsonError(drogon::k404NotFound, "INVALID_QR_CODE",
-                               "Invalid or expired QR code"));
+            auto resp = jsonError(drogon::k401Unauthorized, "INVALID_QR_CODE",
+                                  "Invalid or expired QR code");
+            resp->addHeader("Cache-Control", "no-store");
+            callback(resp);
             return;
         }
         Json::Value body;
@@ -618,12 +632,15 @@ void TableController::validatePublicQr(
         body["table"]["status"] = res.data->tableStatus;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);
+        resp->addHeader("Cache-Control", "no-store");
         callback(resp);
     } catch (const std::exception& ex) {
         utils::Logger::instance().error("TableController",
                                         std::string("validatePublicQr error: ") + ex.what());
-        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
-                           "Failed to validate QR code"));
+        auto resp = jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                              "Failed to validate QR code");
+        resp->addHeader("Cache-Control", "no-store");
+        callback(resp);
     }
 }
 

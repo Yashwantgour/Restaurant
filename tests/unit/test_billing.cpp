@@ -117,6 +117,7 @@ public:
     std::unordered_map<std::uint64_t, InvoiceRecord> invoicesByOrder;
     std::unordered_map<std::uint64_t, PaymentRecord> payments;
     std::unordered_set<std::string> processedEvents;
+    std::optional<restaurant::repositories::ProviderPaymentEvent> lastProviderEvent;
     std::uint64_t nextInvId{1};
     std::uint64_t nextPayId{1};
     std::uint64_t nextEvId{1};
@@ -272,7 +273,7 @@ public:
         p.provider = input.provider;
         p.providerOrderId = input.generatedProviderOrderId;
         p.amount = inv.totalAmount;
-        p.currency = inv.currency;
+        p.currency = inv.currency.value();
         p.status = (input.method == "ONLINE") ? "PENDING" : "SUCCEEDED";
         p.createdAt = "2026-12-18T18:01:00Z";
         p.updatedAt = p.createdAt;
@@ -283,60 +284,22 @@ public:
         return {BillingRepoStatus::Ok, p, invoicesByOrder[input.orderId], ordRepo_->orders[input.orderId]};
     }
 
-    PaymentRepoResult verifyOnlinePayment(std::uint64_t restaurantId,
-                                          std::uint64_t,
-                                          std::uint64_t paymentId,
-                                          const std::string& providerOrderId,
-                                          const std::string& providerPaymentId,
-                                          const std::string&) override {
-        const auto it = payments.find(paymentId);
-        if (it == payments.end() || it->second.restaurantId != restaurantId) {
-            return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
-        }
-        auto& p = it->second;
-        if (!p.providerOrderId.has_value() || *p.providerOrderId != providerOrderId) {
-            return {BillingRepoStatus::InvalidState, std::nullopt, std::nullopt, std::nullopt};
-        }
-        if (p.status == "PENDING") {
-            p.providerPaymentId = providerPaymentId;
-            settle(p);
-            p.events.push_back({nextEvId++, restaurantId, paymentId, "verify:" + providerPaymentId,
-                                "payment.verified", std::nullopt, "2026-12-18T18:02:00Z"});
-        }
-        return {BillingRepoStatus::Ok, p, invoicesByOrder[p.orderId], ordRepo_->orders[p.orderId]};
-    }
-
-    PaymentRepoResult processWebhookEvent(const std::string& providerEventId,
-                                          const std::string& eventType,
-                                          const std::optional<std::string>& providerOrderId,
-                                          const std::optional<std::string>& providerPaymentId,
-                                          const std::string&) override {
-        if (!processedEvents.insert(providerEventId).second) {
-            return {BillingRepoStatus::WebhookReplay, std::nullopt, std::nullopt, std::nullopt};
-        }
-        for (auto& [_, p] : payments) {
-            const bool matchOrder =
-                providerOrderId.has_value() && p.providerOrderId == providerOrderId;
-            const bool matchPay =
-                providerPaymentId.has_value() && p.providerPaymentId == providerPaymentId;
-            if (!matchOrder && !matchPay) {
+    PaymentRepoResult processWebhookEvent(
+        const restaurant::repositories::ProviderPaymentEvent& event,
+        const std::optional<restaurant::repositories::PaymentVerificationTarget>& target) override {
+        lastProviderEvent = event;
+        for (auto& [_, payment] : payments) {
+            if (payment.providerOrderId != event.providerOrderId ||
+                (target && (target->restaurantId != payment.restaurantId || target->paymentId != payment.paymentId))) {
                 continue;
             }
-            p.events.push_back({nextEvId++, p.restaurantId, p.paymentId, providerEventId, eventType,
-                                std::nullopt, "2026-12-18T18:03:00Z"});
-            if (eventType == "payment.succeeded" && p.status == "PENDING") {
-                if (providerPaymentId.has_value()) {
-                    p.providerPaymentId = providerPaymentId;
-                }
-                settle(p);
-            } else if (eventType == "payment.refunded" && p.status == "SUCCEEDED") {
-                p.status = "REFUNDED";
-                ordRepo_->orders[p.orderId].paymentStatus = "REFUNDED";
-                invoicesByOrder[p.orderId].status = "VOID";
+            if (!processedEvents.insert(event.id).second) {
+                return {BillingRepoStatus::WebhookReplay, payment, std::nullopt, std::nullopt};
             }
-            return {BillingRepoStatus::Ok, p, invoicesByOrder[p.orderId], ordRepo_->orders[p.orderId]};
+            payment.providerPaymentId = event.providerPaymentId;
+            settle(payment);
+            return {BillingRepoStatus::Ok, payment, invoicesByOrder[payment.orderId], ordRepo_->orders[payment.orderId]};
         }
-        processedEvents.erase(providerEventId);
         return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
     }
 
@@ -382,7 +345,7 @@ public:
 };
 
 TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefundsAndRbac) {
-    const std::string secret = "super_secret_webhook_key_for_tests_32ch";
+    const std::string secret = Crypto::generateRandomTokenHex(32);
     auto ordRepo = std::make_shared<InMemoryBillingOrderRepo>();
     ordRepo->taxBpsByRestaurant[1] = 500;  // 5% tax
     ordRepo->taxBpsByRestaurant[2] = 500;
@@ -414,7 +377,7 @@ TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefun
     ordRepo->orders[11] = o2;
 
     auto billRepo = std::make_shared<InMemoryBillingRepo>(ordRepo);
-    auto billingService = std::make_shared<BillingService>(billRepo, ordRepo, secret);
+    auto billingService = std::make_shared<BillingService>(billRepo, ordRepo, secret, "acct_qa");
 
     auto jwt = std::make_shared<restaurant::utils::JwtService>(
         "test-secret-0123456789abcdef0123456789abcdef", 15);
@@ -532,6 +495,10 @@ TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefun
     whBody["eventType"] = "payment.succeeded";
     whBody["providerOrderId"] = pordId;
     whBody["providerPaymentId"] = "ppay_gw_999";
+    whBody["provider"] = "RAZORPAY";
+    whBody["providerAccountId"] = "acct_qa";
+    whBody["currency"] = "INR";
+    whBody["amount"] = (*onResp->getJsonObject())["payment"]["amount"];
 
     auto badWhReq = drogon::HttpRequest::newHttpJsonRequest(whBody);
     badWhReq->addHeader("X-Payment-Signature", "0000bad");
@@ -554,6 +521,29 @@ TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefun
     ctrl.webhook(goodWhReq, [&](const drogon::HttpResponsePtr& r) { replayWhResp = r; });
     ASSERT_EQ(replayWhResp->getStatusCode(), drogon::k200OK);
     EXPECT_TRUE((*replayWhResp->getJsonObject())["idempotentReplay"].asBool());
+}
+
+TEST(BillingWebhookEvidenceTest, AuthenticatesExactBytesAndPersistsOnlyValidatedFields) {
+    auto orders = std::make_shared<InMemoryBillingOrderRepo>();
+    auto billing = std::make_shared<InMemoryBillingRepo>(orders);
+    const std::string secret = Crypto::generateRandomTokenHex(32);
+    BillingService service(billing, orders, secret, "acct_qa");
+    const std::string payload = R"({"eventId":"evt_1","eventType":"payment.captured","provider":"RAZORPAY","providerAccountId":"acct_qa","providerOrderId":"ord_1","providerPaymentId":"pay_1","amount":"12.50","currency":"INR","extra":"unsaved"})";
+
+    const auto sign = [&](const std::string& raw) { return Crypto::hmacSha256Hex(secret, raw); };
+    EXPECT_FALSE(service.processWebhook(payload, sign(payload + " ")).ok);
+    const auto ambiguous = payload.substr(0, payload.size() - 1) + R"(,"eventId":"evt_2"})";
+    EXPECT_FALSE(service.processWebhook(ambiguous, sign(ambiguous)).ok);
+    const auto trailingComma = payload.substr(0, payload.size() - 1) + ",}";
+    EXPECT_FALSE(service.processWebhook(trailingComma, sign(trailingComma)).ok);
+    EXPECT_FALSE(billing->lastProviderEvent.has_value());
+
+    service.processWebhook(payload, sign(payload));
+    ASSERT_TRUE(billing->lastProviderEvent.has_value());
+    const auto& event = *billing->lastProviderEvent;
+    EXPECT_EQ(event.id, "evt_1");
+    EXPECT_EQ(event.payloadDigest, Crypto::sha256Hex(payload));
+    EXPECT_EQ(event.authenticatedBody, payload);
 }
 
 TEST(BillingSerializationTest, SerializesHasInvoiceFlagAndReceiptFooter) {

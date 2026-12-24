@@ -5,8 +5,8 @@ set -euo pipefail
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-3306}"
 DB_NAME="${DB_NAME:-restaurant_saas}"
-DB_USER="${DB_USER:-restaurant_app}"
-DB_PASSWORD="${DB_PASSWORD:-change_me_local_dev}"
+DB_USER="${DB_MIGRATION_USER:?DB_MIGRATION_USER is required}"
+DB_PASSWORD="${DB_MIGRATION_PASSWORD:?DB_MIGRATION_PASSWORD is required}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATIONS_DIR="${SCRIPT_DIR}/../migrations"
@@ -14,13 +14,20 @@ MIGRATIONS_DIR="${SCRIPT_DIR}/../migrations"
 MY_CNF="$(mktemp)"
 trap 'rm -f "${MY_CNF}"' EXIT
 chmod 600 "${MY_CNF}"
-cat > "${MY_CNF}" <<EOF
-[client]
-host=${DB_HOST}
-port=${DB_PORT}
-user=${DB_USER}
-password=${DB_PASSWORD}
-EOF
+
+quote_mycnf() {
+    local value=$1
+    value="${value//\\/\\\\}"
+    value="${value//\"/\\\"}"
+    printf '"%s"' "$value"
+}
+{
+    printf '[client]\n'
+    printf 'host=%s\n' "$(quote_mycnf "$DB_HOST")"
+    printf 'port=%s\n' "$(quote_mycnf "$DB_PORT")"
+    printf 'user=%s\n' "$(quote_mycnf "$DB_USER")"
+    printf 'password=%s\n' "$(quote_mycnf "$DB_PASSWORD")"
+} > "$MY_CNF"
 
 mysql_exec() {
     mysql --defaults-extra-file="${MY_CNF}" --default-character-set=utf8mb4 "$@"

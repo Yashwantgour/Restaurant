@@ -16,6 +16,7 @@
     selectedCatId: "ALL",
     cart: [],
     pendingIdempotencyKey: "",
+    pendingRecoveryToken: "",
     isCheckingOut: false,
     modalItem: null,
     modalQty: 1,
@@ -23,6 +24,7 @@
     activeOrderId: null,
     trackTimer: null,
     lookupGen: 0,
+    pendingLookup: null,
   };
 
   const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "READY", "SERVED", "COMPLETED"];
@@ -47,7 +49,10 @@
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data?.error?.message || `Request failed (${resp.status})`);
+      throw Object.assign(new Error(data?.error?.message || `Request failed (${resp.status})`), {
+        status: resp.status,
+        code: data?.error?.code,
+      });
     }
     return data;
   }
@@ -74,18 +79,40 @@
     document.getElementById("trackerSummary").innerHTML = "";
     document.getElementById("trackerSteps").innerHTML = "";
     document.getElementById("trackerHistory").innerHTML = "";
-    document.getElementById("tableBadge").classList.add("hidden");
+    const tableBadge = document.getElementById("tableBadge");
+    tableBadge.textContent = "";
+    tableBadge.classList.add("hidden");
   }
 
-  async function loadByParams({ slug, qr }) {
+  function clearDiningContext() {
+    resetRestaurantContext(state.slug);
+    state.qrToken = "";
+    state.sessionToken = "";
+    state.pendingIdempotencyKey = "";
+    state.pendingRecoveryToken = "";
+    document.getElementById("tableContextSubtitle").textContent = "Ordering menu";
+  }
+
+  async function loadByParams({ slug, qr, expectsQr = Boolean(qr) }) {
+    const pending = state.pendingLookup;
+    if (pending?.slug === slug && pending.qr === qr && pending.expectsQr === expectsQr) return;
     const gen = ++state.lookupGen;
+    state.pendingLookup = { slug, qr, expectsQr };
+    if (state.qrToken !== qr || (!expectsQr && state.slug !== slug)) {
+      clearDiningContext();
+    }
+    renderCart();
     try {
+      if (expectsQr && !qr) {
+        showToast("Please provide a valid QR token.", true);
+        return;
+      }
       let resolvedSlug = slug;
       let validatedTable = null;
       let validatedRestName = "";
 
       if (qr) {
-        const val = await api(`/public/qr/validate?token=${encodeURIComponent(qr)}`);
+        const val = await api("/public/qr/validate", { headers: { "X-QR-Token": qr } });
         if (gen !== state.lookupGen) return;
         resolvedSlug = val.restaurant?.slug || resolvedSlug;
         validatedTable = val.table || null;
@@ -99,7 +126,8 @@
       const menuData = await api(`/public/restaurants/${encodeURIComponent(resolvedSlug)}/menu`);
       if (gen !== state.lookupGen) return;
 
-      const sameRestaurantAndQr = state.slug === resolvedSlug && state.qrToken === (qr || "");
+      const newRestaurant = state.slug !== resolvedSlug;
+      const sameRestaurantAndQr = !newRestaurant && state.qrToken === (qr || "");
       if (!sameRestaurantAndQr) {
         resetRestaurantContext(resolvedSlug);
         state.qrToken = qr || "";
@@ -118,6 +146,12 @@
       document.getElementById("restaurantNameHeading").textContent =
         state.restaurant.restaurantName || resolvedSlug;
 
+      if (validatedTable || newRestaurant) {
+        const notice = document.getElementById("trackingExpiredNotice");
+        notice.classList.add("hidden");
+        notice.textContent = "";
+      }
+
       if (validatedTable) {
         const badge = document.getElementById("tableBadge");
         badge.textContent = `Table ${validatedTable.tableName || ""} (${validatedTable.capacity || ""} seats)`;
@@ -134,7 +168,8 @@
         try {
           const sess = await api(`/public/restaurants/${encodeURIComponent(resolvedSlug)}/table-session`, {
             method: "POST",
-            body: { qrToken: state.qrToken },
+            headers: { "X-QR-Token": state.qrToken },
+            body: {},
           });
           if (gen !== state.lookupGen) return;
           state.sessionToken = sess.sessionToken || "";
@@ -147,10 +182,15 @@
       document.getElementById("menuLayout").classList.remove("hidden");
       renderCategories();
       renderMenuItems();
-      renderCart();
     } catch (err) {
       if (gen === state.lookupGen) {
+        if (expectsQr) clearDiningContext();
         showToast(err.message, true);
+      }
+    } finally {
+      if (gen === state.lookupGen) {
+        state.pendingLookup = null;
+        renderCart();
       }
     }
   }
@@ -312,12 +352,17 @@
     document.getElementById("modalPricePreview").textContent = `${currency} ${(unit * state.modalQty).toFixed(2)}`;
   }
 
+  function canCheckout() {
+    return state.slug && state.cart.length > 0 && (state.sessionToken || state.qrToken) &&
+      !state.pendingLookup && !state.isCheckingOut;
+  }
+
   function renderCart() {
     const list = document.getElementById("cartItemsList");
     const currency = state.restaurant?.currency || "INR";
     const totalCount = state.cart.reduce((acc, c) => acc + c.quantity, 0);
     document.getElementById("cartCountBadge").textContent = `${totalCount} items`;
-    document.getElementById("placeOrderBtn").disabled = state.cart.length === 0 || state.isCheckingOut;
+    document.getElementById("placeOrderBtn").disabled = !canCheckout();
 
     if (!state.cart.length) {
       list.innerHTML = `<p class="muted">Cart is empty. Tap any dish to customize and add.</p>`;
@@ -368,26 +413,37 @@
   }
 
   async function refreshTrackedOrder() {
-    if (!state.slug || !state.activeOrderId) return;
+    if (!state.slug || !state.activeOrderId || !state.sessionToken) return;
     const snapSlug = state.slug;
     const snapSession = state.sessionToken;
     const snapOrderId = state.activeOrderId;
     const snapLookupGen = state.lookupGen;
+    const isCurrentTracking = () =>
+      snapLookupGen === state.lookupGen && state.slug === snapSlug &&
+      state.sessionToken === snapSession && state.activeOrderId === snapOrderId;
     try {
-      const q = snapSession ? `?sessionToken=${encodeURIComponent(snapSession)}` : "";
       const data = await api(
-        `/public/restaurants/${encodeURIComponent(snapSlug)}/orders/${snapOrderId}${q}`
+        `/public/restaurants/${encodeURIComponent(snapSlug)}/orders/${snapOrderId}`,
+        { headers: { "X-Session-Token": snapSession } }
       );
-      if (
-        snapLookupGen !== state.lookupGen ||
-        state.slug !== snapSlug ||
-        state.sessionToken !== snapSession ||
-        state.activeOrderId !== snapOrderId
-      ) {
+      if (isCurrentTracking() && data.order) renderOrderTracker(data.order);
+    } catch (err) {
+      if (err?.status !== 401 || err.code !== "SESSION_EXPIRED" || !isCurrentTracking()) {
         return;
       }
-      if (data.order) renderOrderTracker(data.order);
-    } catch {}
+      // Ignore any checkout or lookup response still in flight for this context.
+      ++state.lookupGen;
+      state.pendingLookup = null;
+      clearDiningContext();
+      document.getElementById("qrTokenInput").value = "";
+      const toast = document.getElementById("toastBanner");
+      toast.textContent = "";
+      toast.classList.add("hidden");
+      const notice = document.getElementById("trackingExpiredNotice");
+      notice.classList.remove("hidden");
+      notice.textContent = "Tracking access has expired. Your order is still saved. Scan a table QR code to start a new dining session.";
+      renderCart();
+    }
   }
 
   document.getElementById("lookupForm").addEventListener("submit", (e) => {
@@ -496,13 +552,14 @@
 
   document.getElementById("checkoutForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!state.slug || !state.cart.length || state.isCheckingOut) return;
+    if (!canCheckout()) return;
 
     const snapSlug = state.slug;
     const snapLookupGen = state.lookupGen;
     const submittedEntries = state.cart.slice();
     if (!state.pendingIdempotencyKey) {
       state.pendingIdempotencyKey = newIdempotencyKey();
+      state.pendingRecoveryToken = "";
     }
     const idemKey = state.pendingIdempotencyKey;
 
@@ -518,8 +575,17 @@
           return entry;
         }),
       };
-      if (state.qrToken) payload.qrToken = state.qrToken;
-      if (state.sessionToken) payload.sessionToken = state.sessionToken;
+      const headers = { "Idempotency-Key": idemKey };
+      if (state.sessionToken) {
+        payload.sessionToken = state.sessionToken;
+      } else if (state.qrToken) {
+        headers["X-QR-Token"] = state.qrToken;
+        if (!state.pendingRecoveryToken) {
+          const bytes = window.crypto.getRandomValues(new Uint8Array(32));
+          state.pendingRecoveryToken = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+        }
+        headers["X-Order-Recovery-Token"] = state.pendingRecoveryToken;
+      }
       const notes = document.getElementById("orderNotesInput").value.trim();
       if (notes) payload.notes = notes;
 
@@ -533,7 +599,7 @@
 
       const data = await api(`/public/restaurants/${encodeURIComponent(snapSlug)}/orders`, {
         method: "POST",
-        headers: { "Idempotency-Key": idemKey },
+        headers,
         body: payload,
       });
 
@@ -544,6 +610,7 @@
       const submittedSet = new Set(submittedEntries);
       state.cart = state.cart.filter((c) => !submittedSet.has(c));
       state.pendingIdempotencyKey = "";
+      state.pendingRecoveryToken = "";
 
       if (data.sessionToken) state.sessionToken = data.sessionToken;
       state.activeOrderId = data.order?.orderId || null;
@@ -554,7 +621,7 @@
       window.clearInterval(state.trackTimer);
       state.trackTimer = window.setInterval(refreshTrackedOrder, 5000);
     } catch (err) {
-      showToast(err.message, true);
+      if (snapLookupGen === state.lookupGen) showToast(err.message, true);
     } finally {
       state.isCheckingOut = false;
       renderCart();
@@ -563,12 +630,7 @@
 
   document.getElementById("refreshTrackBtn").addEventListener("click", refreshTrackedOrder);
 
-  const params = new URLSearchParams(window.location.search);
-  const initSlug = params.get("slug") || "";
-  const initQr = params.get("qr") || params.get("token") || "";
-  if (initSlug || initQr) {
-    document.getElementById("slugInput").value = initSlug;
-    document.getElementById("qrTokenInput").value = initQr;
-    loadByParams({ slug: initSlug, qr: initQr });
-  }
+  const startLanding = window.startCustomerLanding;
+  delete window.startCustomerLanding;
+  startLanding(loadByParams);
 })();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "models/Order.h"
+#include "repositories/Database.h"
 
 #include <drogon/orm/DbClient.h>
 
@@ -87,5 +88,49 @@ void syncKitchenTicketStatus(const drogon::orm::DbClientPtr& tx,
                              std::uint64_t restaurantId,
                              std::uint64_t orderId,
                              const std::string& newOrderStatus);
+
+enum class IdempotencyClaimStatus {
+    Claimed,
+    Replay,
+    Conflict
+};
+
+struct IdempotencyClaimResult {
+    IdempotencyClaimStatus status{IdempotencyClaimStatus::Claimed};
+    std::uint16_t replayStatus{201};
+    std::string replayJson;
+};
+
+/**
+ * Non-locking snapshot lookup of an already-committed idempotency record.
+ * Ignores incomplete (response_status == 0) rows.
+ */
+std::optional<IdempotencyClaimResult> lookupCommittedIdempotency(
+    const drogon::orm::DbClientPtr& client,
+    const std::string& scope,
+    const std::string& idempotencyKey,
+    const std::string& requestHash);
+
+/**
+ * Claims the unique key before taking business row locks.
+ * A duplicate ends the current transaction. Read the committed result on
+ * a fresh connection and return either Replay or Conflict.
+ */
+IdempotencyClaimResult claimOrReplayIdempotency(
+    TransactionScope& tx,
+    const drogon::orm::DbClientPtr& client,
+    const std::string& scope,
+    const std::string& idempotencyKey,
+    const std::string& requestHash);
+
+/**
+ * Records final HTTP status and JSON body on a claimed idempotency row prior to commit.
+ */
+void finalizeIdempotencySlotLocked(
+    const drogon::orm::DbClientPtr& tx,
+    const std::string& scope,
+    const std::string& idempotencyKey,
+    std::uint16_t responseStatus,
+    const std::string& responseJson);
 
 }  // namespace restaurant::repositories::order_sql

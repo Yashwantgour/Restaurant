@@ -17,6 +17,7 @@ enum class PublicOrderRepoStatus {
     RestaurantInactive,
     InvalidQrOrSession,
     SessionClosed,
+    SessionExpired,
     ItemUnavailable,
     InvalidMenuSelection,
     IdempotencyReplay,
@@ -34,6 +35,12 @@ struct PlacePublicOrderRepoResult {
     std::uint16_t replayStatus{200};
     std::string replayJson;
     bool openedNewSession{false};
+    bool recoverSessionToken{false};
+};
+
+struct FindPublicOrderRepoResult {
+    PublicOrderRepoStatus status{PublicOrderRepoStatus::NotFound};
+    std::optional<models::OrderRecord> order;
 };
 
 class IPublicOrderRepository {
@@ -52,7 +59,7 @@ public:
         const models::PlacePublicOrderInput& input,
         const std::string& generatedOrderNumber) = 0;
 
-    virtual std::optional<models::OrderRecord> findPublicOrder(
+    virtual FindPublicOrderRepoResult findPublicOrder(
         const std::string& slug,
         std::uint64_t orderId,
         const std::string& sessionTokenHash) = 0;
@@ -74,7 +81,7 @@ public:
         const models::PlacePublicOrderInput& input,
         const std::string& generatedOrderNumber) override;
 
-    std::optional<models::OrderRecord> findPublicOrder(
+    FindPublicOrderRepoResult findPublicOrder(
         const std::string& slug,
         std::uint64_t orderId,
         const std::string& sessionTokenHash) override;

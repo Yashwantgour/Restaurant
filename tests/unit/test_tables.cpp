@@ -399,7 +399,10 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
     ASSERT_EQ(resp->statusCode(), drogon::k200OK);
     const std::string qr1 = (*resp->getJsonObject())["qrToken"].asString();
     EXPECT_EQ(qr1.size(), 64U);
-    EXPECT_NE((*resp->getJsonObject())["qrUrl"].asString().find("sharma-rest"), std::string::npos);
+    const auto landingUrl = (*resp->getJsonObject())["qrUrl"].asString();
+    EXPECT_NE(landingUrl.find("/menu/sharma-rest"), std::string::npos);
+    EXPECT_EQ(landingUrl.find(qr1), std::string::npos);
+    EXPECT_EQ(resp->getHeader("Cache-Control"), "no-store");
 
     ctrl.listTables(
         makeReq(drogon::Get, cashierA),
@@ -412,14 +415,22 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
 
     // 4. Public QR validation succeeds for qr1 without leaking private data
     auto pubReq1 = makeReq(drogon::Get, "");
-    pubReq1->setParameter("token", qr1);
+    pubReq1->addHeader("X-QR-Token", qr1);
+    auto deprecatedQrRequest = makeReq(drogon::Get, "");
+    deprecatedQrRequest->setParameter("token", qr1);
+    deprecatedQrRequest->addHeader("X-QR-Token", qr1);
+    ctrl.validatePublicQr(
+        deprecatedQrRequest, [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
+    ASSERT_EQ(resp->statusCode(), drogon::k400BadRequest);
+    EXPECT_EQ(resp->getHeader("Cache-Control"), "no-store");
+    EXPECT_EQ(std::string(resp->body()).find(qr1), std::string::npos);
     ctrl.validatePublicQr(
         pubReq1, [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
     ASSERT_EQ(resp->statusCode(), drogon::k200OK);
     EXPECT_EQ((*resp->getJsonObject())["restaurant"]["slug"].asString(), "sharma-rest");
     EXPECT_EQ((*resp->getJsonObject())["table"]["tableName"].asString(), "T1");
 
-    // 5. Rotate QR -> old qr1 invalid (404), new qr2 valid (200)
+    // 5. Rotate QR -> old qr1 unauthorized (401), new qr2 valid (200)
     ctrl.rotateQr(
         makeReq(drogon::Post, ownerA),
         [&resp](const drogon::HttpResponsePtr& r) { resp = r; }, table1Id);
@@ -429,10 +440,10 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
 
     ctrl.validatePublicQr(
         pubReq1, [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
-    EXPECT_EQ(resp->statusCode(), drogon::k404NotFound);
+    EXPECT_EQ(resp->statusCode(), drogon::k401Unauthorized);
 
     auto pubReq2 = makeReq(drogon::Get, "");
-    pubReq2->setParameter("token", qr2);
+    pubReq2->addHeader("X-QR-Token", qr2);
     ctrl.validatePublicQr(
         pubReq2, [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
     EXPECT_EQ(resp->statusCode(), drogon::k200OK);
@@ -469,7 +480,12 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
     ASSERT_EQ(resp->statusCode(), drogon::k200OK);
     EXPECT_EQ((*resp->getJsonObject())["session"]["status"].asString(), "CLOSED");
 
-    // 8. Revoke QR -> public validation returns 404
+    ctrl.closeSession(
+        makeReq(drogon::Post, waiterA),
+        [&resp](const drogon::HttpResponsePtr& r) { resp = r; }, sessionId);
+    EXPECT_EQ(resp->statusCode(), drogon::k409Conflict);
+
+    // 8. Revoke QR -> public validation returns 401
     ctrl.revokeQr(
         makeReq(drogon::Delete, ownerA),
         [&resp](const drogon::HttpResponsePtr& r) { resp = r; }, table1Id);
@@ -477,5 +493,5 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
 
     ctrl.validatePublicQr(
         pubReq2, [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
-    EXPECT_EQ(resp->statusCode(), drogon::k404NotFound);
+    EXPECT_EQ(resp->statusCode(), drogon::k401Unauthorized);
 }

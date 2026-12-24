@@ -1,0 +1,7 @@
+#pragma once
+
+namespace restaurant::config {
+inline constexpr char billingGrantPolicy[] = R"policy(@BILLING_GRANT_POLICY@)policy";
+inline constexpr char billingCatalogQuery[] = R"catalogSQL(@BILLING_CATALOG_QUERY@)catalogSQL";
+inline constexpr char billingCatalogExpected[] = R"catalog(@BILLING_CATALOG_EXPECTED@)catalog";
+}

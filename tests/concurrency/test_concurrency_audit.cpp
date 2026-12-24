@@ -43,6 +43,7 @@ using restaurant::repositories::CreatePurchaseOrderInput;
 using restaurant::repositories::CreateStaffOrderInput;
 using restaurant::repositories::CreateStaffOrderRepoResult;
 using restaurant::repositories::CreateSupplierInput;
+using restaurant::repositories::FindPublicOrderRepoResult;
 using restaurant::models::DiningSessionRecord;
 using restaurant::repositories::IBillingRepository;
 using restaurant::repositories::IInventoryRepository;
@@ -120,9 +121,9 @@ public:
         }
         return created;
     }
-    std::optional<OrderRecord> findPublicOrder(
+    FindPublicOrderRepoResult findPublicOrder(
         const std::string&, std::uint64_t, const std::string&) override {
-        return std::nullopt;
+        return {};
     }
 };
 
@@ -230,13 +231,9 @@ public:
         p.status = "SUCCEEDED";
         return {BillingRepoStatus::Ok, p, std::nullopt, std::nullopt};
     }
-    PaymentRepoResult verifyOnlinePayment(std::uint64_t, std::uint64_t, std::uint64_t,
-                                          const std::string&, const std::string&,
-                                          const std::string&) override { return {}; }
-    PaymentRepoResult processWebhookEvent(const std::string&, const std::string&,
-                                          const std::optional<std::string>&,
-                                          const std::optional<std::string>&,
-                                          const std::string&) override { return {}; }
+    PaymentRepoResult processWebhookEvent(
+        const restaurant::repositories::ProviderPaymentEvent&,
+        const std::optional<restaurant::repositories::PaymentVerificationTarget>&) override { return {}; }
     PaymentRepoResult refundPayment(std::uint64_t, std::uint64_t, std::uint64_t,
                                     const std::string&,
                                     const std::optional<std::string>&) override { return {}; }
@@ -306,7 +303,7 @@ TEST(ConcurrencyAuditTest, KitchenEventHubHandlesParallelBroadcastsWithoutDeadlo
 
 TEST(ConcurrencyAuditTest, SimultaneousDuplicateOrdersCreateSingleRecordViaIdempotency) {
     auto repo = std::make_shared<ThreadSafePublicOrderRepo>();
-    PublicOrderService svc(repo);
+    PublicOrderService svc(repo, std::string(32, 'k'));
 
     std::atomic<int> freshCount{0};
     std::atomic<int> replayCount{0};
@@ -318,6 +315,7 @@ TEST(ConcurrencyAuditTest, SimultaneousDuplicateOrdersCreateSingleRecordViaIdemp
             req.slug = "alpha-kitchen";
             req.qrToken = "1234567890abcdef1234567890abcdef";
             req.idempotencyKey = "same-idem-key-123";
+            req.recoveryToken = std::string(64, 'b');
             req.items = {{1, std::nullopt, {}, 1, std::nullopt}};
             const auto res = svc.placeOrder(req);
             if (res.ok && res.data.has_value()) {

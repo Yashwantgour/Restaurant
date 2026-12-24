@@ -36,13 +36,15 @@ struct PaymentMutationPayload {
     std::optional<models::PaymentRecord> payment;
     std::optional<models::InvoiceRecord> invoice;
     std::optional<models::OrderRecord> order;
+    std::string providerEventStatus{};
 };
 
 class BillingService {
 public:
     BillingService(std::shared_ptr<repositories::IBillingRepository> billingRepo,
                    std::shared_ptr<repositories::IOrderRepository> orderRepo,
-                   std::string paymentWebhookSecret);
+                   std::string paymentWebhookSecret,
+                   std::string paymentProviderAccountId = {});
 
     BillingServiceResult<std::vector<models::OrderRecord>> listBillingOrders(
         const middleware::TenantContext& ctx,
@@ -77,17 +79,12 @@ public:
     BillingServiceResult<PaymentMutationPayload> verifyOnlinePayment(
         const middleware::TenantContext& ctx,
         std::uint64_t paymentId,
-        const std::string& providerOrderId,
-        const std::string& providerPaymentId,
+        const std::string& providerEventJson,
         const std::string& signature);
 
     BillingServiceResult<PaymentMutationPayload> processWebhook(
         const std::string& rawBody,
-        const std::string& signatureHeader,
-        const std::string& eventId,
-        const std::string& eventType,
-        const std::optional<std::string>& providerOrderId,
-        const std::optional<std::string>& providerPaymentId);
+        const std::string& signatureHeader);
 
     BillingServiceResult<PaymentMutationPayload> refundPayment(
         const middleware::TenantContext& ctx,
@@ -95,9 +92,16 @@ public:
         const std::optional<std::string>& rawReason);
 
 private:
+    BillingServiceResult<PaymentMutationPayload> processProviderEvent(
+        const std::string& rawBody,
+        const std::string& signatureHeader,
+        const std::optional<repositories::PaymentVerificationTarget>& target);
+
     std::shared_ptr<repositories::IBillingRepository> billingRepo_;
     std::shared_ptr<repositories::IOrderRepository> orderRepo_;
     std::string webhookSecret_;
+    std::string providerAccountId_;
+    const bool onlinePaymentsEnabled_;
 };
 
 }  // namespace restaurant::services

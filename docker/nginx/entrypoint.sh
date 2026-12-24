@@ -20,7 +20,8 @@ case "${PUB_HTTPS_PORT}" in
         ;;
 esac
 
-sed "s|__REDIRECT_PORT_SUFFIX__|${REDIRECT_SUFFIX}|g" \
+sed -e "s|__REDIRECT_PORT_SUFFIX__|${REDIRECT_SUFFIX}|g" \
+    -e "s|__HTTPS_PORT__|${PUB_HTTPS_PORT}|g" \
     /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
 
 mkdir -p "${CERT_DIR}"

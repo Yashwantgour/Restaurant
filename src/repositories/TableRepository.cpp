@@ -441,46 +441,45 @@ TableRepoResult<models::DiningSessionRecord> MySqlTableRepository::closeDiningSe
     std::uint64_t restaurantId,
     std::uint64_t actorUserId,
     std::uint64_t sessionId) {
-    TransactionScope tx(db());
-    try {
-        const auto cur = fetchSessionById(tx.tx(), restaurantId, sessionId);
-        if (!cur.has_value()) {
-            tx.rollback();
-            return {TableRepoStatus::NotFound, std::nullopt, 0};
-        }
-        if (cur->status != "OPEN") {
-            tx.rollback();
-            return {TableRepoStatus::InvalidState, std::nullopt, 0};
-        }
-
-        tx->execSqlSync(
+    return executeWithDeadlockRetry([&]() -> TableRepoResult<models::DiningSessionRecord> {
+        TransactionScope tx(db());
+        const auto transition = tx->execSqlSync(
             "UPDATE dining_sessions SET status = 'CLOSED', closed_at = UTC_TIMESTAMP(3) "
-            "WHERE restaurant_id = ? AND session_id = ?",
+            "WHERE restaurant_id = ? AND session_id = ? AND status = 'OPEN'",
             restaurantId, sessionId);
+        if (transition.affectedRows() == 0) {
+            const auto current = fetchSessionById(tx.tx(), restaurantId, sessionId);
+            tx.rollback();
+            return {current ? TableRepoStatus::InvalidState : TableRepoStatus::NotFound,
+                    std::nullopt, 0};
+        }
 
+        // Serialize the occupancy check with transaction paths that open sessions.
+        // The first snapshot read must occur after taking this lock.
+        const auto tables = tx->execSqlSync(
+            "SELECT rt.table_id FROM dining_sessions ds "
+            "INNER JOIN restaurant_tables rt ON rt.restaurant_id = ds.restaurant_id AND rt.table_id = ds.table_id "
+            "WHERE ds.restaurant_id = ? AND ds.session_id = ? FOR UPDATE",
+            restaurantId, sessionId);
+        const auto tableId = tables[0]["table_id"].as<std::uint64_t>();
         const auto openRows = tx->execSqlSync(
             "SELECT COUNT(*) AS cnt FROM dining_sessions "
             "WHERE restaurant_id = ? AND table_id = ? AND status = 'OPEN'",
-            restaurantId, cur->tableId);
-        const std::uint32_t remaining = openRows.empty() ? 0U : openRows[0]["cnt"].as<std::uint32_t>();
-        if (remaining == 0) {
-            const std::string avail = "AVAILABLE";
+            restaurantId, tableId);
+        if (openRows[0]["cnt"].as<std::uint32_t>() == 0) {
             tx->execSqlSync(
-                "UPDATE restaurant_tables SET status = ? "
+                "UPDATE restaurant_tables SET status = 'AVAILABLE' "
                 "WHERE restaurant_id = ? AND table_id = ? AND status = 'OCCUPIED'",
-                avail, restaurantId, cur->tableId);
+                restaurantId, tableId);
         }
 
         writeTableAudit(tx.tx(), restaurantId, actorUserId, "DINING_SESSION_CLOSED",
                         "dining_sessions", sessionId,
-                        serializeDetail("tableId", std::to_string(cur->tableId)));
+                        serializeDetail("tableId", std::to_string(tableId)));
         auto closed = fetchSessionById(tx.tx(), restaurantId, sessionId);
         tx.commit();
         return {TableRepoStatus::Ok, std::move(closed), 0};
-    } catch (...) {
-        tx.rollback();
-        throw;
-    }
+    });
 }
 
 }  // namespace restaurant::repositories

@@ -37,7 +37,19 @@ AuthService::AuthService(std::shared_ptr<repositories::IAuthRepository> repo,
     if (!repo_ || !hasher_ || !jwtService_ || !emailSender_) {
         throw std::invalid_argument("AuthService dependencies must not be null");
     }
+    while (frontendBaseUrl_.ends_with('/')) frontendBaseUrl_.pop_back();
     dummyPasswordHash_ = hasher_->hash("DummyPassword#12345");
+}
+
+bool AuthService::sendOwnerVerification(const std::string& email, const std::string& name,
+                                        const std::string& token) {
+    try {
+        emailSender_->sendVerificationEmail(email, name, frontendBaseUrl_ + "/#verify-token=" + token, token);
+        return true;
+    } catch (const std::exception&) {
+        utils::Logger::instance().warn("AuthService", "Owner verification email delivery failed");
+        return false;
+    }
 }
 
 AuthResult AuthService::registerOwner(const RegisterOwnerRequest& request) {
@@ -167,8 +179,7 @@ AuthResult AuthService::registerOwner(const RegisterOwnerRequest& request) {
         return r;
     }
 
-    const std::string verifyUrl = frontendBaseUrl_ + "/verify-email?token=" + rawToken;
-    emailSender_->sendVerificationEmail(normalizedEmail, cleanedName, verifyUrl, rawToken);
+    const bool emailSent = sendOwnerVerification(normalizedEmail, cleanedName, rawToken);
 
     models::User createdUser;
     createdUser.userId = prov.userId;
@@ -179,8 +190,9 @@ AuthResult AuthService::registerOwner(const RegisterOwnerRequest& request) {
 
     AuthResult result;
     result.ok = true;
-    result.message =
-        "Registration successful. Restaurant workspace provisioned on Free plan. Please verify your email.";
+    result.message = emailSent
+        ? "Workspace created. Check your inbox to verify your email before signing in."
+        : "Workspace created. Email delivery failed. Request a new verification email in one minute.";
     result.user = std::move(createdUser);
     result.restaurant = prov.restaurant;
     result.membership = prov.membership;
@@ -222,6 +234,25 @@ AuthResult AuthService::verifyEmail(const std::string& rawToken) {
                              "Verification token is invalid or has already been used");
     }
     return makeError(AuthErrorCode::InternalError, "Verification failed");
+}
+
+AuthResult AuthService::resendVerificationEmail(const std::string& email) {
+    std::string error;
+    const auto normalizedEmail = validators::AuthValidator::normalizeEmail(email);
+    if (!validators::AuthValidator::isValidEmail(normalizedEmail, error)) {
+        return makeError(AuthErrorCode::ValidationError, error);
+    }
+
+    const auto rawToken = utils::Crypto::generateRandomTokenHex(32);
+    const auto name = repo_->issueOwnerVerificationToken(
+        normalizedEmail, utils::Crypto::sha256Hex(rawToken), kVerificationTtlMinutes);
+    if (name) sendOwnerVerification(normalizedEmail, *name, rawToken);
+
+    AuthResult result;
+    result.ok = true;
+    result.message = "If this address belongs to an unverified owner, check your inbox for a verification link. "
+                     "Wait at least one minute between requests.";
+    return result;
 }
 
 AuthResult AuthService::login(const std::string& email, const std::string& password) {
@@ -336,7 +367,11 @@ AuthResult AuthService::forgotPassword(const std::string& email) {
         repo_->createPasswordResetToken(userOpt->userId, tokenHash, kPasswordResetTtlMinutes);
 
         const std::string resetUrl = frontendBaseUrl_ + "/reset-password?token=" + rawToken;
-        emailSender_->sendPasswordResetEmail(userOpt->email, userOpt->name, resetUrl, rawToken);
+        try {
+            emailSender_->sendPasswordResetEmail(userOpt->email, userOpt->name, resetUrl, rawToken);
+        } catch (const std::exception&) {
+            utils::Logger::instance().warn("AuthService", "Password reset email delivery failed");
+        }
     }
 
     AuthResult result;

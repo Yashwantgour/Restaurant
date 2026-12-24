@@ -2,6 +2,46 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
+  <script>
+    (() => {
+      function consumeLanding(initial) {
+        const url = new URL(location.href);
+        const fragment = new URLSearchParams(url.hash.slice(1));
+        if (!initial && !fragment.has("qr")) return;
+
+        const printedSlug = /^\/+menu\/+([a-z0-9-]+)\/*$/i.exec(url.pathname)?.[1].toLowerCase();
+        const slug = url.searchParams.get("slug") || fragment.get("slug") || printedSlug || "";
+        const qr = fragment.has("qr")
+          ? fragment.get("qr")
+          : url.searchParams.get("qr") || url.searchParams.get("token");
+        const credentialParams = ["qr", "token", "qrToken", "sessionToken", "recoveryToken"];
+        const hasCredentialQuery = credentialParams.some((name) => url.searchParams.has(name));
+        if (url.hash || hasCredentialQuery) {
+          credentialParams.forEach((name) => url.searchParams.delete(name));
+          if (!printedSlug && slug) url.searchParams.set("slug", slug);
+          history.replaceState(history.state, "", url.pathname + url.search);
+        }
+        if (slug || qr !== null) return { slug, qr: qr || "", expectsQr: qr !== null };
+      }
+
+      let pending = consumeLanding(true);
+      let onScan;
+      window.addEventListener("hashchange", () => {
+        const landing = consumeLanding(false);
+        if (!landing) return;
+        if (onScan) onScan(landing);
+        else pending = landing;
+      });
+      window.startCustomerLanding = (handleLanding) => {
+        onScan = handleLanding;
+        if (pending) {
+          handleLanding(pending);
+          pending = undefined;
+        }
+      };
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Digital Menu &amp; Ordering — RestroCloud SaaS</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -23,7 +63,7 @@
     <section id="lookupBar" class="card lookup-card">
       <form id="lookupForm" class="lookup-form">
         <input type="text" id="slugInput" placeholder="Restaurant slug (e.g. sharma-restaurant)" />
-        <input type="text" id="qrTokenInput" placeholder="Or Table QR Token" />
+        <input type="password" id="qrTokenInput" autocomplete="off" placeholder="Or Table QR Token" />
         <button type="submit" class="btn btn-primary">Load Menu</button>
       </form>
     </section>
@@ -74,6 +114,7 @@
           </form>
         </section>
 
+        <p id="trackingExpiredNotice" class="card hidden" role="status"></p>
         <section id="trackerCard" class="card tracker-card hidden">
           <div class="cart-head">
             <h3>Live Order Status</h3>

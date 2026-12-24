@@ -168,11 +168,10 @@ ProvisionOwnerResult MySqlAuthRepository::provisionOwnerTenant(
         const std::uint64_t restaurantId = restRes.insertId();
 
         // 4. Assign OWNER membership
-        const auto memberRes = tx->execSqlSync(
-            "INSERT INTO restaurant_members (restaurant_id, user_id, role, status) "
-            "VALUES (?, ?, 'OWNER', 'ACTIVE')",
-            restaurantId, userId);
-        const std::uint64_t memberId = memberRes.insertId();
+        tx->execSqlSync("CALL billing012_owner(?, ?)", restaurantId, userId);
+        const std::uint64_t memberId = tx->execSqlSync(
+            "SELECT member_id FROM restaurant_members WHERE restaurant_id = ? AND user_id = ?",
+            restaurantId, userId)[0]["member_id"].as<std::uint64_t>();
 
         // 5. Assign FREE subscription plan
         tx->execSqlSync(
@@ -274,12 +273,15 @@ VerifyEmailStatus MySqlAuthRepository::verifyEmailWithToken(const std::string& t
             return VerifyEmailStatus::InvalidOrUsed;
         }
 
-        tx->execSqlSync(
+        const auto updUser = tx->execSqlSync(
             "UPDATE users "
-            "SET status = CASE WHEN status = 'PENDING_VERIFICATION' THEN 'ACTIVE' ELSE status END, "
-            "    email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP(3)) "
-            "WHERE user_id = ?",
+            "SET status = 'ACTIVE', email_verified_at = UTC_TIMESTAMP(3) "
+            "WHERE user_id = ? AND status = 'PENDING_VERIFICATION' AND email_verified_at IS NULL",
             userId);
+        if (updUser.affectedRows() != 1) {
+            tx.rollback();
+            return VerifyEmailStatus::InvalidOrUsed;
+        }
 
         tx.commit();
         return VerifyEmailStatus::Verified;
@@ -287,6 +289,34 @@ VerifyEmailStatus MySqlAuthRepository::verifyEmailWithToken(const std::string& t
         tx.rollback();
         throw;
     }
+}
+
+std::optional<std::string> MySqlAuthRepository::issueOwnerVerificationToken(
+    const std::string& normalizedEmail, const std::string& tokenHash, std::uint32_t ttlMinutes) {
+    TransactionScope tx(db());
+    // The user row serializes resend requests across backend instances.
+    const auto users = tx->execSqlSync(
+        "SELECT u.user_id, u.name FROM users u "
+        "WHERE u.email = ? AND u.status = 'PENDING_VERIFICATION' AND u.email_verified_at IS NULL "
+        "AND EXISTS (SELECT 1 FROM restaurant_members m WHERE m.user_id = u.user_id "
+        "AND m.role = 'OWNER' AND m.status = 'ACTIVE') FOR UPDATE",
+        normalizedEmail);
+    if (users.empty()) return std::nullopt;
+
+    const auto userId = users[0]["user_id"].as<std::uint64_t>();
+    const auto recent = tx->execSqlSync(
+        "SELECT 1 FROM email_verification_tokens WHERE user_id = ? "
+        "AND created_at > UTC_TIMESTAMP(3) - INTERVAL 60 SECOND LIMIT 1",
+        userId);
+    if (!recent.empty()) return std::nullopt;
+
+    tx->execSqlSync(
+        "INSERT INTO email_verification_tokens (user_id, token_hash, expires_at) "
+        "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? MINUTE))",
+        userId, tokenHash, ttlMinutes);
+    const auto name = users[0]["name"].as<std::string>();
+    tx.commit();
+    return name;
 }
 
 std::optional<models::User> MySqlAuthRepository::findUserByEmail(

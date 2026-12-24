@@ -7,9 +7,17 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Drogon CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(CURL REQUIRED)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/docker/billing-grants.conf" BILLING_GRANT_POLICY)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/docker/billing-catalog.sql" BILLING_CATALOG_QUERY)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/docker/billing-catalog.expected" BILLING_CATALOG_EXPECTED)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    docker/billing-grants.conf docker/billing-catalog.sql docker/billing-catalog.expected)
+configure_file(include/config/BillingGrantPolicy.h.in generated/BillingGrantPolicy.h @ONLY)
 
 add_library(restaurant_core STATIC
     src/config/AppConfig.cpp
+    src/repositories/BillingCatalog.cpp
     src/utils/Logger.cpp
     src/utils/Crypto.cpp
     src/utils/PasswordHasher.cpp
@@ -78,11 +86,13 @@ add_library(restaurant_core STATIC
 target_include_directories(restaurant_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+target_include_directories(restaurant_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 target_link_libraries(restaurant_core PUBLIC
     Drogon::Drogon
     OpenSSL::Crypto
     argon2
+    PRIVATE CURL::libcurl
 )
 
 target_compile_options(restaurant_core PRIVATE

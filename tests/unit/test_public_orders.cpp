@@ -1,5 +1,6 @@
 #include "controllers/PublicOrderController.h"
 #include "middleware/RateLimiter.h"
+#include "models/PublicDiningSessionLifetime.h"
 #include "repositories/PublicOrderRepository.h"
 #include "services/PublicOrderService.h"
 #include "utils/Crypto.h"
@@ -28,6 +29,7 @@ using restaurant::models::OrderRecord;
 using restaurant::models::PlacePublicOrderInput;
 using restaurant::models::PublicMenuCategory;
 using restaurant::models::PublicMenuPayload;
+using restaurant::repositories::FindPublicOrderRepoResult;
 using restaurant::repositories::IPublicOrderRepository;
 using restaurant::repositories::PlacePublicOrderRepoResult;
 using restaurant::repositories::PublicOrderRepoStatus;
@@ -68,13 +70,19 @@ public:
     std::string restaurantStatus{"ACTIVE"};
     std::int64_t taxBps{500};  // 5.00%
     std::string tableQrHash;
+    std::string secondTableQrHash;
     std::uint64_t tableId{101};
     std::string tableName{"T1"};
     std::vector<SeededItem> items;
     std::vector<SeededVariant> variants;
     std::vector<SeededAddon> addons;
     std::unordered_map<std::string, DiningSessionRecord> sessionsByHash;
-    std::unordered_map<std::string, std::pair<std::string, std::string>> idemStore;
+    struct StoredOrder {
+        std::string requestHash;
+        std::string response;
+        std::uint64_t orderId;
+    };
+    std::unordered_map<std::string, StoredOrder> idemStore;
     std::unordered_map<std::uint64_t, OrderRecord> orders;
     std::uint64_t nextSessionId{1};
     std::uint64_t nextOrderId{1};
@@ -137,20 +145,10 @@ public:
         if (input.slug != restaurantSlug || restaurantStatus != "ACTIVE") {
             return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
         }
-        if (input.idempotencyKey.has_value()) {
-            const auto it = idemStore.find(*input.idempotencyKey);
-            if (it != idemStore.end()) {
-                if (it->second.first != input.requestHash) {
-                    return {PublicOrderRepoStatus::IdempotencyConflict, std::nullopt, 409, "", false};
-                }
-                return {PublicOrderRepoStatus::IdempotencyReplay, std::nullopt, 201,
-                        it->second.second, false};
-            }
-        }
-
         std::uint64_t sessId = 0;
-        bool newSess = false;
-        if (input.sessionTokenHash.has_value()) {
+        std::uint64_t requestedTable = tableId;
+        const bool usesSession = input.sessionTokenHash.has_value();
+        if (usesSession) {
             const auto sIt = sessionsByHash.find(*input.sessionTokenHash);
             if (sIt == sessionsByHash.end()) {
                 return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
@@ -159,27 +157,55 @@ public:
                 return {PublicOrderRepoStatus::SessionClosed, std::nullopt, 409, "", false};
             }
             sessId = sIt->second.sessionId;
-        } else if (input.qrTokenHash.has_value() && input.generatedSessionTokenHash.has_value()) {
-            if (*input.qrTokenHash != tableQrHash) {
+            requestedTable = sIt->second.tableId;
+        } else if (input.qrTokenHash && *input.qrTokenHash == secondTableQrHash) {
+            requestedTable = tableId + 1;
+        } else if (!input.qrTokenHash || *input.qrTokenHash != tableQrHash) {
+            return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
+        }
+
+        if (input.idempotencyKey) {
+            const auto it = idemStore.find(*input.idempotencyKey);
+            if (it != idemStore.end()) {
+                const auto& stored = it->second;
+                const auto& order = orders.at(stored.orderId);
+                if (stored.requestHash != input.requestHash || requestedTable != order.tableId ||
+                    (usesSession && sessId != order.sessionId)) {
+                    return {PublicOrderRepoStatus::IdempotencyConflict, std::nullopt, 409, "", false};
+                }
+                if (!usesSession) {
+                    if (!input.recoverableQrSession || !input.generatedSessionTokenHash) {
+                        return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
+                    }
+                    const auto tracking = sessionsByHash.find(*input.generatedSessionTokenHash);
+                    if (tracking == sessionsByHash.end() || tracking->second.sessionId != order.sessionId ||
+                        tracking->second.status != "OPEN") {
+                        return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
+                    }
+                }
+                return {PublicOrderRepoStatus::IdempotencyReplay, std::nullopt, 201,
+                        stored.response, false, !usesSession};
+            }
+        }
+
+        if (!usesSession) {
+            if (!input.generatedSessionTokenHash) {
                 return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
             }
             DiningSessionRecord rec;
             rec.sessionId = nextSessionId_++;
             rec.restaurantId = 1;
-            rec.tableId = tableId;
+            rec.tableId = requestedTable;
             rec.tableName = tableName;
             rec.status = "OPEN";
             sessionsByHash[*input.generatedSessionTokenHash] = rec;
             sessId = rec.sessionId;
-            newSess = true;
-        } else {
-            return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
         }
 
         OrderRecord ord;
         ord.orderId = nextOrderId_++;
         ord.restaurantId = 1;
-        ord.tableId = tableId;
+        ord.tableId = requestedTable;
         ord.tableName = tableName;
         ord.sessionId = sessId;
         ord.orderNumber = generatedOrderNumber;
@@ -275,25 +301,28 @@ public:
             body["order"]["totalAmount"] = ord.totalAmount;
             Json::StreamWriterBuilder b;
             b["indentation"] = "";
-            idemStore[*input.idempotencyKey] = {input.requestHash, Json::writeString(b, body)};
+            idemStore[*input.idempotencyKey] = {input.requestHash, Json::writeString(b, body), ord.orderId};
         }
 
-        return {PublicOrderRepoStatus::Ok, ord, 201, "", newSess};
+        return {PublicOrderRepoStatus::Ok, ord, 201, "", !usesSession};
     }
 
-    std::optional<OrderRecord> findPublicOrder(const std::string& slug,
-                                               std::uint64_t orderId,
-                                               const std::string& sessionTokenHash) override {
+    FindPublicOrderRepoResult findPublicOrder(const std::string& slug,
+                                              std::uint64_t orderId,
+                                              const std::string& sessionTokenHash) override {
         if (slug != restaurantSlug || restaurantStatus != "ACTIVE") {
-            return std::nullopt;
+            return {};
         }
         const auto sIt = sessionsByHash.find(sessionTokenHash);
         const auto oIt = orders.find(orderId);
         if (sIt == sessionsByHash.end() || oIt == orders.end() ||
             oIt->second.sessionId != sIt->second.sessionId) {
-            return std::nullopt;
+            return {};
         }
-        return oIt->second;
+        if (sIt->second.status == "EXPIRED") {
+            return {PublicOrderRepoStatus::SessionExpired, std::nullopt};
+        }
+        return {PublicOrderRepoStatus::Ok, oIt->second};
     }
 
 private:
@@ -322,7 +351,8 @@ TEST(PublicOrderTest, QrSessionServerPricingIdempotencyAndAccessControl) {
     repo->variants.push_back({1, 10, 20, "Large", 10000});
     repo->addons.push_back({1, 10, 30, "Extra Cheese", 5000});
 
-    auto svc = std::make_shared<restaurant::services::PublicOrderService>(repo);
+    auto svc = std::make_shared<restaurant::services::PublicOrderService>(
+        repo, std::string(32, 'k'));
     auto limiter = std::make_shared<restaurant::middleware::RateLimiter>(
         100, std::chrono::seconds(60));
     restaurant::controllers::PublicOrderController::setDependencies(svc, limiter);
@@ -401,6 +431,17 @@ TEST(PublicOrderTest, QrSessionServerPricingIdempotencyAndAccessControl) {
         "sharma-rest", orderId);
     ASSERT_EQ(resp->statusCode(), drogon::k200OK);
     EXPECT_EQ((*resp->getJsonObject())["order"]["totalAmount"].asString(), "840.00");
+    EXPECT_EQ(resp->getHeader("Cache-Control"), "no-store");
+
+    auto getWithQueryToken = makePublicReq(drogon::Get);
+    getWithQueryToken->setParameter("sessionToken", sessionToken);
+    getWithQueryToken->addHeader("X-Session-Token", sessionToken);
+    ctrl.getOrder(
+        getWithQueryToken, [&resp](const drogon::HttpResponsePtr& r) { resp = r; },
+        "sharma-rest", orderId);
+    ASSERT_EQ(resp->statusCode(), drogon::k400BadRequest);
+    EXPECT_EQ(resp->getHeader("Cache-Control"), "no-store");
+    EXPECT_EQ(std::string(resp->body()).find(sessionToken), std::string::npos);
 
     auto getWrongTok = makePublicReq(drogon::Get);
     getWrongTok->addHeader("X-Session-Token", restaurant::utils::Crypto::generateRandomTokenHex(32));
@@ -408,4 +449,167 @@ TEST(PublicOrderTest, QrSessionServerPricingIdempotencyAndAccessControl) {
         getWrongTok, [&resp](const drogon::HttpResponsePtr& r) { resp = r; },
         "sharma-rest", orderId);
     EXPECT_EQ(resp->statusCode(), drogon::k404NotFound);
+
+    repo->sessionsByHash.at(restaurant::utils::Crypto::sha256Hex(sessionToken)).status = "EXPIRED";
+    ctrl.getOrder(
+        getWithTok, [&resp](const drogon::HttpResponsePtr& r) { resp = r; },
+        "sharma-rest", orderId);
+    ASSERT_EQ(resp->statusCode(), drogon::k401Unauthorized);
+    const auto& expiredBody = *resp->getJsonObject();
+    EXPECT_EQ(expiredBody["error"]["code"].asString(), "SESSION_EXPIRED");
+    EXPECT_FALSE(expiredBody.isMember("order"));
+    EXPECT_EQ(std::string(resp->body()).find(sessionToken), std::string::npos);
+    EXPECT_EQ(resp->getHeader("Cache-Control"), "no-store");
+    EXPECT_EQ(repo->orders.size(), 1U);
+
+    ctrl.getOrder(
+        getWrongTok, [&resp](const drogon::HttpResponsePtr& r) { resp = r; },
+        "sharma-rest", orderId);
+    ASSERT_EQ(resp->statusCode(), drogon::k404NotFound);
+    EXPECT_EQ((*resp->getJsonObject())["error"]["code"].asString(), "NOT_FOUND");
+
+    ctrl.getOrder(
+        getWithTok, [&resp](const drogon::HttpResponsePtr& r) { resp = r; },
+        "missing-rest", orderId);
+    ASSERT_EQ(resp->statusCode(), drogon::k404NotFound);
+    EXPECT_EQ((*resp->getJsonObject())["error"]["code"].asString(), "NOT_FOUND");
+}
+
+TEST(PublicOrderTest, ReplayRequiresOriginalDiningContextAndCanRecoverQrTracking) {
+    using restaurant::utils::Crypto;
+    auto repo = std::make_shared<InMemoryPublicOrderRepo>();
+    const auto firstQr = Crypto::generateRandomTokenHex();
+    const auto otherQr = Crypto::generateRandomTokenHex();
+    repo->tableQrHash = Crypto::sha256Hex(firstQr);
+    repo->secondTableQrHash = Crypto::sha256Hex(otherQr);
+    repo->items.push_back({1, 10, 1, "Rice", 2500, "AVAILABLE"});
+    auto service = std::make_shared<restaurant::services::PublicOrderService>(
+        repo, std::string(32, 'k'));
+    restaurant::controllers::PublicOrderController::setDependencies(service, nullptr);
+    restaurant::controllers::PublicOrderController controller;
+
+    const auto firstSession = service->openTableSession("sharma-rest", firstQr);
+    const auto otherSession = service->openTableSession("sharma-rest", firstQr);
+    ASSERT_TRUE(firstSession.ok);
+    ASSERT_TRUE(otherSession.ok);
+
+    Json::Value payload;
+    payload["items"][0]["itemId"] = 10;
+    payload["items"][0]["quantity"] = 1;
+    payload["customer"]["name"] = "Rohan";
+    payload["customer"]["email"] = "rohan@example.com";
+
+    auto submit = [&](const Json::Value& body, const std::string& key,
+                      const std::string& proof = "", const std::string& slug = "sharma-rest") {
+        Json::StreamWriterBuilder writer;
+        auto req = makePublicReq(drogon::Post, Json::writeString(writer, body));
+        req->addHeader("Idempotency-Key", key);
+        if (!proof.empty()) {
+            req->addHeader("X-Order-Recovery-Token", proof);
+        }
+        drogon::HttpResponsePtr response;
+        controller.placeOrder(req, [&](const drogon::HttpResponsePtr& result) {
+            response = result;
+        }, slug);
+        return response;
+    };
+
+    Json::Value sessionPayload = payload;
+    sessionPayload["sessionToken"] = firstSession.data->sessionToken;
+    auto created = submit(sessionPayload, "session-order-key");
+    ASSERT_EQ(created->statusCode(), drogon::k201Created);
+    auto replay = submit(sessionPayload, "SESSION-ORDER-KEY");
+    ASSERT_EQ(replay->statusCode(), drogon::k201Created);
+    EXPECT_EQ(replay->getHeader("Idempotency-Replayed"), "true");
+    EXPECT_EQ((*replay->getJsonObject())["order"]["orderId"].asUInt64(),
+              (*created->getJsonObject())["order"]["orderId"].asUInt64());
+    EXPECT_FALSE(replay->getJsonObject()->isMember("sessionToken"));
+
+    Json::Value changed = sessionPayload;
+    changed["sessionToken"] = otherSession.data->sessionToken;
+    EXPECT_EQ(submit(changed, "session-order-key")->statusCode(), drogon::k409Conflict);
+    changed["sessionToken"] = Crypto::generateRandomTokenHex();
+    auto unauthorized = submit(changed, "session-order-key");
+    EXPECT_EQ(unauthorized->statusCode(), drogon::k401Unauthorized);
+    EXPECT_FALSE(unauthorized->getJsonObject()->isMember("order"));
+    changed = sessionPayload;
+    changed["customer"]["email"] = "another@example.com";
+    EXPECT_EQ(submit(changed, "session-order-key")->statusCode(), drogon::k409Conflict);
+    EXPECT_EQ(submit(sessionPayload, "session-order-key", "", "another-rest")->statusCode(),
+              drogon::k404NotFound);
+
+    Json::Value qrPayload = payload;
+    qrPayload["qrToken"] = firstQr;
+    const auto proof = Crypto::generateRandomTokenHex();
+    // Discard the first response, as a client with a lost response would.
+    ASSERT_EQ(submit(qrPayload, "qr-recovery-key", proof)->statusCode(), drogon::k201Created);
+    auto recovered = submit(qrPayload, "QR-RECOVERY-KEY", proof);
+    ASSERT_EQ(recovered->statusCode(), drogon::k201Created);
+    EXPECT_EQ(recovered->getHeader("Idempotency-Replayed"), "true");
+    EXPECT_EQ(recovered->getHeader("Cache-Control"), "no-store");
+    const auto tracking = (*recovered->getJsonObject())["sessionToken"].asString();
+    const auto orderId = (*recovered->getJsonObject())["order"]["orderId"].asUInt64();
+    EXPECT_EQ(tracking.size(), 64U);
+    EXPECT_TRUE(service->getOrder("sharma-rest", orderId, tracking).ok);
+    EXPECT_EQ((*submit(qrPayload, "qr-recovery-key", proof)->getJsonObject())["sessionToken"].asString(),
+              tracking);
+    EXPECT_EQ(submit(qrPayload, "qr-recovery-key")->statusCode(), drogon::k409Conflict);
+    EXPECT_EQ(submit(qrPayload, "qr-recovery-key", Crypto::generateRandomTokenHex())->statusCode(),
+              drogon::k409Conflict);
+
+    changed = qrPayload;
+    changed["qrToken"] = otherQr;
+    EXPECT_EQ(submit(changed, "qr-recovery-key", proof)->statusCode(), drogon::k409Conflict);
+    changed["qrToken"] = Crypto::generateRandomTokenHex();
+    EXPECT_EQ(submit(changed, "qr-recovery-key", proof)->statusCode(), drogon::k401Unauthorized);
+    EXPECT_EQ(repo->orders.size(), 2U);
+
+    ASSERT_EQ(submit(qrPayload, "qr-no-proof-key")->statusCode(), drogon::k201Created);
+    EXPECT_EQ(submit(qrPayload, "qr-no-proof-key")->statusCode(), drogon::k401Unauthorized);
+}
+
+TEST(PublicDiningSessionLifetimeTest, OpenSessionExpiresAtSeventyTwoHours) {
+    using namespace std::chrono;
+    using restaurant::models::PublicSessionLifetime;
+    using restaurant::models::publicSessionLifetime;
+
+    const auto deadline = hours{72};
+    EXPECT_EQ(publicSessionLifetime("OPEN", deadline - milliseconds{1}, std::nullopt),
+              PublicSessionLifetime::Open);
+    EXPECT_EQ(publicSessionLifetime("OPEN", deadline, std::nullopt),
+              PublicSessionLifetime::Expired);
+    EXPECT_EQ(publicSessionLifetime("OPEN", deadline + milliseconds{1}, std::nullopt),
+              PublicSessionLifetime::Expired);
+}
+
+TEST(PublicDiningSessionLifetimeTest, ClosedSessionEndsAtTheEarlierDeadline) {
+    using namespace std::chrono;
+    using restaurant::models::PublicSessionLifetime;
+    using restaurant::models::publicSessionLifetime;
+
+    EXPECT_EQ(publicSessionLifetime("CLOSED", hours{40}, hours{24} - milliseconds{1}),
+              PublicSessionLifetime::ClosedGrace);
+    EXPECT_EQ(publicSessionLifetime("CLOSED", hours{40}, hours{24}),
+              PublicSessionLifetime::Expired);
+    EXPECT_EQ(publicSessionLifetime("CLOSED", hours{72} - milliseconds{1}, hours{1}),
+              PublicSessionLifetime::ClosedGrace);
+    EXPECT_EQ(publicSessionLifetime("CLOSED", hours{72}, hours{1}),
+              PublicSessionLifetime::Expired);
+    EXPECT_EQ(publicSessionLifetime("CLOSED", hours{72} + milliseconds{1}, hours{1}),
+              PublicSessionLifetime::Expired);
+}
+
+TEST(PublicDiningSessionLifetimeTest, RevokedAndInvalidTimestampsFailClosed) {
+    using namespace std::chrono;
+    using restaurant::models::PublicSessionLifetime;
+    using restaurant::models::publicSessionLifetime;
+
+    EXPECT_EQ(publicSessionLifetime("EXPIRED", microseconds::zero(), std::nullopt),
+              PublicSessionLifetime::Expired);
+    EXPECT_EQ(publicSessionLifetime("CLOSED", hours{1}, std::nullopt),
+              PublicSessionLifetime::Expired);
+    EXPECT_EQ(publicSessionLifetime("CLOSED", hours{1}, hours{2}),
+              PublicSessionLifetime::Expired);
+    EXPECT_EQ(publicSessionLifetime("OPEN", -milliseconds{1}, std::nullopt),
+              PublicSessionLifetime::Expired);
 }

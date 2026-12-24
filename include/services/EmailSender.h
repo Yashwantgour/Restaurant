@@ -1,5 +1,7 @@
 #pragma once
 
+#include "config/AppConfig.h"
+
 #include <string>
 
 namespace restaurant::services {
@@ -49,6 +51,23 @@ public:
                                  const std::string& role,
                                  const std::string& inviteUrl,
                                  const std::string& rawToken) override;
+};
+
+class SmtpEmailSender final : public IEmailSender {
+public:
+    explicit SmtpEmailSender(config::SmtpConfig config);
+
+    void sendVerificationEmail(const std::string&, const std::string&,
+                               const std::string&, const std::string&) override;
+    void sendPasswordResetEmail(const std::string&, const std::string&,
+                                const std::string&, const std::string&) override;
+    void sendEmployeeInviteEmail(const std::string&, const std::string&, const std::string&,
+                                 const std::string&, const std::string&) override;
+
+private:
+    void send(const std::string& recipient, const std::string& subject, const std::string& body) const;
+
+    config::SmtpConfig config_;
 };
 
 }  // namespace restaurant::services

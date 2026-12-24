@@ -62,12 +62,11 @@ std::uint32_t loadPlanMaxEmployees(const drogon::orm::DbClientPtr& tx,
     return rows[0]["max_employees"].as<std::uint32_t>();
 }
 
-std::uint32_t countActiveNonRemovedMembersLocked(const drogon::orm::DbClientPtr& tx,
-                                                 std::uint64_t restaurantId) {
-    // Lock member rows for this restaurant inside the transaction to prevent concurrent plan-limit bypass.
+std::uint32_t countActiveNonRemovedMembers(const drogon::orm::DbClientPtr& tx,
+                                          std::uint64_t restaurantId) {
     const auto lockRows = tx->execSqlSync(
         "SELECT member_id, status FROM restaurant_members "
-        "WHERE restaurant_id = ? FOR UPDATE",
+        "WHERE restaurant_id = ? FOR SHARE",
         restaurantId);
     std::uint32_t count = 0;
     for (const auto& r : lockRows) {
@@ -76,6 +75,10 @@ std::uint32_t countActiveNonRemovedMembersLocked(const drogon::orm::DbClientPtr&
         }
     }
     return count;
+}
+
+void lockMembershipTenant(const drogon::orm::DbClientPtr& tx, std::uint64_t restaurantId) {
+    tx->execSqlSync("SELECT restaurant_id FROM restaurants WHERE restaurant_id = ? FOR UPDATE", restaurantId);
 }
 
 std::uint32_t countActiveOwners(const drogon::orm::DbClientPtr& tx,
@@ -110,9 +113,10 @@ InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
     const models::InviteEmployeeInput& input) {
     TransactionScope tx(db());
     try {
+        lockMembershipTenant(tx.tx(), ctx.restaurantId);
         const std::uint32_t maxEmployees = loadPlanMaxEmployees(tx.tx(), ctx.restaurantId);
         const std::uint32_t currentMembers =
-            countActiveNonRemovedMembersLocked(tx.tx(), ctx.restaurantId);
+            countActiveNonRemovedMembers(tx.tx(), ctx.restaurantId);
 
         const auto existingUserRows = tx->execSqlSync(
             "SELECT user_id, status FROM users WHERE email = ? LIMIT 1 FOR UPDATE",
@@ -176,11 +180,8 @@ InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
                 const std::uint64_t existingMemberId =
                     memberRows[0]["member_id"].as<std::uint64_t>();
                 tx->execSqlSync(
-                    "UPDATE restaurant_members "
-                    "SET role = ?, status = ?, invited_by_user_id = ? "
-                    "WHERE restaurant_id = ? AND member_id = ?",
-                    input.role, targetMemberStatus, ctx.userId,
-                    ctx.restaurantId, existingMemberId);
+                    "CALL billing012_membership(?, ?, ?, 'RESTORE', ?, ?)",
+                    ctx.restaurantId, ctx.userId, targetUserId, input.role, targetMemberStatus);
 
                 tx->execSqlSync(
                     "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
@@ -198,11 +199,11 @@ InviteEmployeeRepoResult MySqlEmployeeRepository::inviteOrCreateEmployee(
             }
         }
 
-        const auto mRes = tx->execSqlSync(
-            "INSERT INTO restaurant_members (restaurant_id, user_id, role, status, invited_by_user_id) "
-            "VALUES (?, ?, ?, ?, ?)",
-            ctx.restaurantId, targetUserId, input.role, targetMemberStatus, ctx.userId);
-        const std::uint64_t memberId = mRes.insertId();
+        tx->execSqlSync("CALL billing012_membership(?, ?, ?, 'ADD', ?, ?)",
+                       ctx.restaurantId, ctx.userId, targetUserId, input.role, targetMemberStatus);
+        const auto memberId = tx->execSqlSync(
+            "SELECT member_id FROM restaurant_members WHERE restaurant_id = ? AND user_id = ?",
+            ctx.restaurantId, targetUserId)[0]["member_id"].as<std::uint64_t>();
 
         tx->execSqlSync(
             "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
@@ -252,10 +253,11 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeRole(
     const std::string& newRole) {
     TransactionScope tx(db());
     try {
+        lockMembershipTenant(tx.tx(), ctx.restaurantId);
         const auto rows = tx->execSqlSync(
             "SELECT member_id, user_id, role, status FROM restaurant_members "
             "WHERE restaurant_id = ? AND member_id = ? AND status <> 'REMOVED' "
-            "LIMIT 1 FOR UPDATE",
+            "LIMIT 1 FOR SHARE",
             ctx.restaurantId, memberId);
         if (rows.empty()) {
             tx.rollback();
@@ -277,8 +279,8 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeRole(
         }
 
         tx->execSqlSync(
-            "UPDATE restaurant_members SET role = ? WHERE restaurant_id = ? AND member_id = ?",
-            newRole, ctx.restaurantId, memberId);
+            "CALL billing012_membership(?, ?, ?, 'ROLE', ?, NULL)",
+            ctx.restaurantId, ctx.userId, rows[0]["user_id"].as<std::uint64_t>(), newRole);
 
         tx->execSqlSync(
             "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
@@ -300,10 +302,11 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeStatus(
     const std::string& newStatus) {
     TransactionScope tx(db());
     try {
+        lockMembershipTenant(tx.tx(), ctx.restaurantId);
         const auto rows = tx->execSqlSync(
             "SELECT member_id, user_id, role, status FROM restaurant_members "
             "WHERE restaurant_id = ? AND member_id = ? AND status <> 'REMOVED' "
-            "LIMIT 1 FOR UPDATE",
+            "LIMIT 1 FOR SHARE",
             ctx.restaurantId, memberId);
         if (rows.empty()) {
             tx.rollback();
@@ -329,8 +332,8 @@ EmployeeMutationResult MySqlEmployeeRepository::updateEmployeeStatus(
         }
 
         tx->execSqlSync(
-            "UPDATE restaurant_members SET status = ? WHERE restaurant_id = ? AND member_id = ?",
-            newStatus, ctx.restaurantId, memberId);
+            "CALL billing012_membership(?, ?, ?, 'STATUS', NULL, ?)",
+            ctx.restaurantId, ctx.userId, targetUserId, newStatus);
 
         if (newStatus == "SUSPENDED") {
             tx->execSqlSync(
@@ -358,10 +361,11 @@ EmployeeMutationResult MySqlEmployeeRepository::removeEmployee(
     std::uint64_t memberId) {
     TransactionScope tx(db());
     try {
+        lockMembershipTenant(tx.tx(), ctx.restaurantId);
         const auto rows = tx->execSqlSync(
             "SELECT member_id, user_id, role, status FROM restaurant_members "
             "WHERE restaurant_id = ? AND member_id = ? AND status <> 'REMOVED' "
-            "LIMIT 1 FOR UPDATE",
+            "LIMIT 1 FOR SHARE",
             ctx.restaurantId, memberId);
         if (rows.empty()) {
             tx.rollback();
@@ -386,9 +390,8 @@ EmployeeMutationResult MySqlEmployeeRepository::removeEmployee(
         }
 
         tx->execSqlSync(
-            "UPDATE restaurant_members SET status = 'REMOVED' "
-            "WHERE restaurant_id = ? AND member_id = ?",
-            ctx.restaurantId, memberId);
+            "CALL billing012_membership(?, ?, ?, 'REMOVE', NULL, NULL)",
+            ctx.restaurantId, ctx.userId, rows[0]["user_id"].as<std::uint64_t>());
 
         tx->execSqlSync(
             "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
@@ -410,9 +413,11 @@ AcceptInviteRepoStatus MySqlEmployeeRepository::acceptInvitation(
     TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
-            "SELECT token_id, user_id, used_at IS NOT NULL AS is_used, "
+            "SELECT e.user_id, e.used_at IS NOT NULL AS is_used, "
             "(expires_at <= UTC_TIMESTAMP(3)) AS is_expired "
-            "FROM email_verification_tokens WHERE token_hash = ? FOR UPDATE",
+            "FROM email_verification_tokens e JOIN users u ON u.user_id = e.user_id "
+            "WHERE e.token_hash = ? AND u.status = 'PENDING_VERIFICATION' AND EXISTS "
+            "(SELECT 1 FROM restaurant_members WHERE user_id = e.user_id AND status = 'INVITED') FOR UPDATE",
             tokenHash);
         if (rows.empty()) {
             tx.rollback();
@@ -428,36 +433,11 @@ AcceptInviteRepoStatus MySqlEmployeeRepository::acceptInvitation(
             return AcceptInviteRepoStatus::Expired;
         }
 
-        const auto tokenId = row["token_id"].as<std::uint64_t>();
-        const auto userId = row["user_id"].as<std::uint64_t>();
-
-        const auto updTok = tx->execSqlSync(
-            "UPDATE email_verification_tokens SET used_at = UTC_TIMESTAMP(3) "
-            "WHERE token_id = ? AND used_at IS NULL",
-            tokenId);
-        if (updTok.affectedRows() != 1) {
-            tx.rollback();
-            return AcceptInviteRepoStatus::InvalidOrUsed;
+        tx->execSqlSync("CALL billing012_accept_invite(?, ?, '')", tokenHash, newPasswordHash);
+        if (updatedName && !updatedName->empty()) {
+            tx->execSqlSync("UPDATE users SET name = ? WHERE user_id = ?",
+                            *updatedName, row["user_id"].as<std::uint64_t>());
         }
-
-        if (updatedName.has_value() && !updatedName->empty()) {
-            tx->execSqlSync(
-                "UPDATE users SET name = ?, password_hash = ?, status = 'ACTIVE', "
-                "email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP(3)) "
-                "WHERE user_id = ?",
-                *updatedName, newPasswordHash, userId);
-        } else {
-            tx->execSqlSync(
-                "UPDATE users SET password_hash = ?, status = 'ACTIVE', "
-                "email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP(3)) "
-                "WHERE user_id = ?",
-                newPasswordHash, userId);
-        }
-
-        tx->execSqlSync(
-            "UPDATE restaurant_members SET status = 'ACTIVE' "
-            "WHERE user_id = ? AND status = 'INVITED'",
-            userId);
 
         tx.commit();
         return AcceptInviteRepoStatus::Accepted;

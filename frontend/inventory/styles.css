@@ -33,7 +33,7 @@ body {
 
 .app-shell {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 260px minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -53,6 +53,7 @@ body {
 }
 
 .brand-mark {
+  flex: none;
   width: 42px;
   height: 42px;
   border-radius: 10px;
@@ -70,6 +71,7 @@ body {
 .brand p {
   font-size: 0.8rem;
   color: var(--sidebar-muted);
+  overflow-wrap: anywhere;
 }
 
 .nav-links {
@@ -100,6 +102,7 @@ body {
 }
 
 .main-content {
+  min-width: 0;
   padding: 24px 32px;
   max-width: 1320px;
 }
@@ -108,8 +111,27 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 20px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.topbar-actions .workspace-switcher {
+  max-width: 100%;
+}
+
+.topbar-actions .workspace-switcher select {
+  min-width: min(190px, 100%);
+  max-width: 100%;
 }
 
 .subtitle,
@@ -125,6 +147,8 @@ body {
   padding: 6px 14px;
   font-size: 0.85rem;
   font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .card,
@@ -156,6 +180,7 @@ body {
 
 input,
 select {
+  min-width: 0;
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--border);
@@ -261,7 +286,13 @@ select {
 .filter-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.filter-row input[type="search"] {
+  width: auto;
+  max-width: 100%;
 }
 
 .checkbox-label {
@@ -307,12 +338,13 @@ select {
 
 .recipe-controls {
   display: grid;
-  grid-template-columns: 1.2fr 1.2fr 0.8fr auto;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.8fr) auto;
   gap: 10px;
   margin-bottom: 14px;
 }
 
 .table-wrap {
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -365,6 +397,7 @@ th {
   border-radius: 8px;
   margin-bottom: 14px;
   font-size: 0.88rem;
+  overflow-wrap: anywhere;
 }
 
 .toast {
@@ -382,12 +415,12 @@ th {
 
 @media (max-width: 960px) {
   .app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .stats-grid,
   .grid-two,
   .recipe-controls {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

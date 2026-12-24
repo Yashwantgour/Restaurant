@@ -94,6 +94,9 @@ public:
     virtual ProvisionOwnerResult provisionOwnerTenant(const ProvisionOwnerInput& input) = 0;
 
     virtual VerifyEmailStatus verifyEmailWithToken(const std::string& tokenHash) = 0;
+    virtual std::optional<std::string> issueOwnerVerificationToken(
+        const std::string& normalizedEmail, const std::string& tokenHash,
+        std::uint32_t ttlMinutes) = 0;
 
     virtual std::optional<models::User> findUserByEmail(const std::string& normalizedEmail) = 0;
     virtual std::optional<models::User> findUserById(std::uint64_t userId) = 0;
@@ -136,6 +139,9 @@ public:
     ProvisionOwnerResult provisionOwnerTenant(const ProvisionOwnerInput& input) override;
 
     VerifyEmailStatus verifyEmailWithToken(const std::string& tokenHash) override;
+    std::optional<std::string> issueOwnerVerificationToken(
+        const std::string& normalizedEmail, const std::string& tokenHash,
+        std::uint32_t ttlMinutes) override;
 
     std::optional<models::User> findUserByEmail(const std::string& normalizedEmail) override;
     std::optional<models::User> findUserById(std::uint64_t userId) override;

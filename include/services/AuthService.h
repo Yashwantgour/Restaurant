@@ -77,6 +77,7 @@ public:
                             const std::optional<std::string>& phone = std::nullopt);
 
     AuthResult verifyEmail(const std::string& rawToken);
+    AuthResult resendVerificationEmail(const std::string& email);
 
     AuthResult login(const std::string& email, const std::string& password);
 
@@ -93,6 +94,8 @@ public:
     AuthResult listMyRestaurants(std::uint64_t userId);
 
 private:
+    bool sendOwnerVerification(const std::string& email, const std::string& name, const std::string& token);
+
     std::shared_ptr<repositories::IAuthRepository> repo_;
     std::shared_ptr<utils::IPasswordHasher> hasher_;
     std::shared_ptr<utils::JwtService> jwtService_;

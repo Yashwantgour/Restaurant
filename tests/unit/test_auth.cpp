@@ -30,6 +30,7 @@ public:
                                const std::string& recipientName,
                                const std::string& verificationUrl,
                                const std::string& rawToken) override {
+        if (failVerificationDelivery) throw std::runtime_error("Test SMTP failure");
         verifications.push_back({recipientEmail, recipientName, verificationUrl, rawToken});
     }
 
@@ -51,6 +52,7 @@ public:
     std::vector<SentEmail> verifications;
     std::vector<SentEmail> resets;
     std::vector<SentEmail> invites;
+    bool failVerificationDelivery{false};
 };
 
 class FakeAuthRepository final : public restaurant::repositories::IAuthRepository {
@@ -167,11 +169,25 @@ public:
         if (it->second.expired) {
             return restaurant::repositories::VerifyEmailStatus::Expired;
         }
-        it->second.usedOrRevoked = true;
         auto& user = users_[it->second.userId];
+        if (user.status != restaurant::models::UserStatus::PendingVerification) {
+            return restaurant::repositories::VerifyEmailStatus::InvalidOrUsed;
+        }
+        it->second.usedOrRevoked = true;
         user.status = restaurant::models::UserStatus::Active;
         user.emailVerifiedAt = "2026-12-18T10:00:00Z";
         return restaurant::repositories::VerifyEmailStatus::Verified;
+    }
+
+    std::optional<std::string> issueOwnerVerificationToken(
+        const std::string& email, const std::string& tokenHash, std::uint32_t /*ttlMinutes*/) override {
+        const auto user = findUserByEmail(email);
+        if (!user || user->status != restaurant::models::UserStatus::PendingVerification ||
+            !memberships_.contains(user->userId)) {
+            return std::nullopt;
+        }
+        verificationTokens_[tokenHash] = {user->userId, false, false};
+        return user->name;
     }
 
     std::optional<restaurant::models::User> findUserByEmail(
@@ -506,6 +522,37 @@ TEST(AuthServiceTest, FullRegisterVerifyLoginRotateLogoutAndResetFlow) {
     EXPECT_FALSE(auth.refreshSession(loggedIn3.refreshToken).ok);
     EXPECT_FALSE(auth.login("owner@example.com", "Secret123").ok);
     EXPECT_TRUE(auth.login("owner@example.com", "NewPass456").ok);
+}
+
+TEST(AuthServiceTest, RetainsPendingOwnerAfterSmtpFailureAndResendsVerification) {
+    auto repo = std::make_shared<FakeAuthRepository>();
+    auto hasher = std::make_shared<restaurant::utils::Argon2idPasswordHasher>();
+    auto jwt = std::make_shared<restaurant::utils::JwtService>(std::string(32, 't'), 15);
+    auto mail = std::make_shared<InMemoryEmailSender>();
+    restaurant::services::AuthService auth(repo, hasher, jwt, mail, "http://localhost:8080/");
+
+    mail->failVerificationDelivery = true;
+    const auto registration = auth.registerUser("Test Owner", "owner@example.test", "Strong#Password123");
+    ASSERT_TRUE(registration.ok);
+    EXPECT_NE(registration.message.find("Email delivery failed"), std::string::npos);
+    EXPECT_FALSE(auth.login("owner@example.test", "Strong#Password123").ok);
+    const auto unknown = auth.resendVerificationEmail("absent@example.test");
+    const auto failed = auth.resendVerificationEmail("owner@example.test");
+    ASSERT_TRUE(failed.ok);
+    EXPECT_EQ(failed.message, unknown.message);
+
+    mail->failVerificationDelivery = false;
+    ASSERT_TRUE(auth.resendVerificationEmail("owner@example.test").ok);
+    ASSERT_TRUE(auth.resendVerificationEmail("owner@example.test").ok);
+    ASSERT_EQ(mail->verifications.size(), 2U);
+    const auto& newest = mail->verifications.back();
+    EXPECT_EQ(newest.url, "http://localhost:8080/#verify-token=" + newest.rawToken);
+    EXPECT_TRUE(auth.verifyEmail(newest.rawToken).ok);
+    EXPECT_FALSE(auth.verifyEmail(newest.rawToken).ok);
+    EXPECT_FALSE(auth.verifyEmail(mail->verifications.front().rawToken).ok);
+    EXPECT_TRUE(auth.login("owner@example.test", "Strong#Password123").ok);
+    EXPECT_EQ(auth.resendVerificationEmail("owner@example.test").message, unknown.message);
+    EXPECT_EQ(mail->verifications.size(), 2U);
 }
 
 TEST(AuthServiceTest, RejectsExpiredVerificationToken) {

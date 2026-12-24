@@ -4,7 +4,9 @@
 #include "utils/Logger.h"
 
 #include <exception>
+#include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -52,6 +54,8 @@ drogon::HttpResponsePtr mapPublicOrderError(services::PublicOrderErrorCode code,
             return jsonError(drogon::k404NotFound, "NOT_FOUND", message);
         case PublicOrderErrorCode::InvalidQrOrSession:
             return jsonError(drogon::k401Unauthorized, "INVALID_QR_OR_SESSION", message);
+        case PublicOrderErrorCode::SessionExpired:
+            return jsonError(drogon::k401Unauthorized, "SESSION_EXPIRED", message);
         case PublicOrderErrorCode::SessionClosed:
             return jsonError(drogon::k409Conflict, "SESSION_CLOSED", message);
         case PublicOrderErrorCode::ItemUnavailable:
@@ -280,8 +284,9 @@ void PublicOrderController::openTableSession(
     }
 
     try {
-        const auto res =
-            publicOrderService_->openTableSession(slug, qrToken.value_or(""));
+        const auto headerQr = req->getHeader("X-QR-Token");
+        const auto res = publicOrderService_->openTableSession(
+            slug, headerQr.empty() ? qrToken.value_or("") : headerQr);
         if (!res.ok || !res.data.has_value()) {
             callback(mapPublicOrderError(res.errorCode, res.message));
             return;
@@ -296,6 +301,7 @@ void PublicOrderController::openTableSession(
         body["session"]["openedAt"] = res.data->session.openedAt;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k201Created);
+        resp->addHeader("Cache-Control", "no-store");
         callback(resp);
     } catch (const std::exception& ex) {
         utils::Logger::instance().error("PublicOrderController",
@@ -330,6 +336,10 @@ void PublicOrderController::placeOrder(
     if (!headerSession.empty()) {
         orderReq.sessionToken = headerSession;
     }
+    const std::string recoveryToken = req->getHeader("X-Order-Recovery-Token");
+    if (!recoveryToken.empty()) {
+        orderReq.recoveryToken = recoveryToken;
+    }
     const std::string headerIdem = req->getHeader("Idempotency-Key");
     if (!headerIdem.empty()) {
         orderReq.idempotencyKey = headerIdem;
@@ -342,6 +352,11 @@ void PublicOrderController::placeOrder(
         !readOptionalString(*json, "notes", orderReq.notes, fieldErr)) {
         callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
         return;
+    }
+
+    const auto headerQr = req->getHeader("X-QR-Token");
+    if (!headerQr.empty()) {
+        orderReq.qrToken = headerQr;
     }
 
     if (json->isMember("customer") && !(*json)["customer"].isNull()) {
@@ -428,10 +443,20 @@ void PublicOrderController::placeOrder(
             return;
         }
         if (res.data->isReplay) {
-            auto resp = drogon::HttpResponse::newHttpResponse();
+            Json::CharReaderBuilder builder;
+            const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+            Json::Value body;
+            const auto& json = res.data->replayJson;
+            if (!reader->parse(json.data(), json.data() + json.size(), &body, nullptr) ||
+                !body.isObject()) {
+                throw std::runtime_error("Invalid stored public order response");
+            }
+            if (res.data->sessionToken) {
+                body["sessionToken"] = *res.data->sessionToken;
+            }
+            auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
             resp->setStatusCode(static_cast<drogon::HttpStatusCode>(res.data->replayStatus));
-            resp->setContentTypeCode(drogon::CT_APPLICATION_JSON);
-            resp->setBody(res.data->replayJson);
+            resp->addHeader("Cache-Control", "no-store");
             resp->addHeader("Idempotency-Replayed", "true");
             callback(resp);
             return;
@@ -445,6 +470,7 @@ void PublicOrderController::placeOrder(
         body["order"] = orderToJson(*res.data->order);
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k201Created);
+        resp->addHeader("Cache-Control", "no-store");
         callback(resp);
     } catch (const std::exception& ex) {
         utils::Logger::instance().error("PublicOrderController",
@@ -459,6 +485,17 @@ void PublicOrderController::getOrder(
     std::function<void(const drogon::HttpResponsePtr&)>&& callback,
     std::string slug,
     std::string orderId) const {
+    callback = [deliver = std::move(callback)](const drogon::HttpResponsePtr& response) {
+        response->addHeader("Cache-Control", "no-store");
+        deliver(response);
+    };
+    const auto& params = req->getParameters();
+    if (params.contains("sessionToken") || params.contains("token") ||
+        params.contains("qr") || params.contains("qrToken")) {
+        callback(jsonError(drogon::k400BadRequest, "CREDENTIAL_IN_QUERY",
+                           "Use the X-Session-Token header for tracking credentials"));
+        return;
+    }
     if (!checkRateLimit(req, rateLimiter_, "public:order_read", callback)) {
         return;
     }
@@ -474,10 +511,7 @@ void PublicOrderController::getOrder(
         return;
     }
 
-    std::string sessionToken = req->getHeader("X-Session-Token");
-    if (sessionToken.empty()) {
-        sessionToken = req->getParameter("sessionToken");
-    }
+    const auto& sessionToken = req->getHeader("X-Session-Token");
 
     try {
         const auto res =

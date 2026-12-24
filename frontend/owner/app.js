@@ -730,11 +730,12 @@
         const id = Number(genId || rotId);
         const path = rotId ? `/tables/${id}/qr-code/rotate` : `/tables/${id}/qr-code`;
         const data = await api(path, { method: "POST" });
-        const custHref = `/customer/?slug=${encodeURIComponent(data.restaurantSlug)}&qr=${encodeURIComponent(data.qrToken)}`;
+        const customerLink = new URL("/menu/" + encodeURIComponent(data.restaurantSlug), window.location.origin);
+        customerLink.hash = new URLSearchParams({ qr: data.qrToken }).toString();
         els.qrPreviewBanner.innerHTML = `
           <strong>${esc(data.tableName)} QR Ready:</strong>
           Token: <code>${esc(data.qrToken)}</code> •
-          <a href="${esc(custHref)}" target="_blank" rel="noopener">Open Customer Ordering Page →</a>
+          <a href="${esc(customerLink.href)}" target="_blank" rel="noopener noreferrer">Open Customer Ordering Page →</a>
         `;
         els.qrPreviewBanner.classList.remove("hidden");
         showToast(`QR ready for ${data.tableName}.`);

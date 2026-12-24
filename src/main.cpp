@@ -1,3 +1,4 @@
+
 #include "config/AppConfig.h"
 #include "controllers/AuthController.h"
 #include "controllers/BillingController.h"
@@ -21,6 +22,7 @@
 #include "middleware/RateLimiter.h"
 #include "middleware/TenantMiddleware.h"
 #include "repositories/AuthRepository.h"
+#include "repositories/BillingCatalog.h"
 #include "repositories/BillingRepository.h"
 #include "repositories/Database.h"
 #include "repositories/EmployeeRepository.h"
@@ -58,16 +60,34 @@
 
 #include <drogon/drogon.h>
 
+#include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <regex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <unordered_set>
 
 namespace {
+
+constexpr char kCustomerLandingPattern[] =
+    R"(^/(?:customer(?:/index\.html|/)?|menu/[a-z0-9-]+/?)$)";
+
+std::string normalizePathForCustomerRoutes(const std::string &path) {
+  if (!path.starts_with('/') || path.find('\\') != std::string::npos ||
+      (path.find("//") == std::string::npos && path.find("/.") == std::string::npos)) {
+    return path;
+  }
+  // Keep a single root even when the incoming path starts with repeated slashes.
+  return std::filesystem::path("/." + path).lexically_normal().generic_string();
+}
 
 std::unordered_set<std::string> parseAllowedOrigins(const std::string &csv) {
   std::unordered_set<std::string> origins;
@@ -103,7 +123,12 @@ void applySecurityAndCorsHeaders(
     const std::unordered_set<std::string> &allowedOrigins) {
   resp->addHeader("X-Content-Type-Options", "nosniff");
   resp->addHeader("X-Frame-Options", "SAMEORIGIN");
-  resp->addHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  auto path = normalizePathForCustomerRoutes(req->path());
+  std::transform(path.begin(), path.end(), path.begin(),
+                 [](unsigned char ch) { return std::tolower(ch); });
+  const bool customerRequest = path == "/customer" || path.starts_with("/customer/") ||
+                               path.starts_with("/menu/") || path.starts_with("/api/v1/public/");
+  resp->addHeader("Referrer-Policy", customerRequest ? "no-referrer" : "strict-origin-when-cross-origin");
   resp->addHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
   appendVaryHeader(resp, "Origin");
   const std::string origin = req->getHeader("Origin");
@@ -111,7 +136,8 @@ void applySecurityAndCorsHeaders(
     resp->addHeader("Access-Control-Allow-Origin", origin);
     resp->addHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     resp->addHeader("Access-Control-Allow-Headers",
-                    "Authorization, Content-Type, X-Restaurant-Id, X-Session-Token, Idempotency-Key");
+                    "Authorization, Content-Type, X-Restaurant-Id, X-Session-Token, "
+                    "Idempotency-Key, X-Order-Recovery-Token, X-QR-Token");
     resp->addHeader("Access-Control-Max-Age", "600");
   }
 }
@@ -129,7 +155,10 @@ buildJsonErrorResponse(drogon::HttpStatusCode statusCode,
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view(argv[1]) == "--catalog-verifier") {
+    return restaurant::repositories::runBillingCatalogVerifier();
+  }
   using restaurant::config::AppConfig;
   using restaurant::controllers::HealthController;
   using restaurant::utils::Logger;
@@ -139,6 +168,11 @@ int main() {
     cfg = AppConfig::loadFromEnv();
   } catch (const std::exception &ex) {
     std::cerr << "Configuration error: " << ex.what() << '\n';
+    return 1;
+  }
+
+  if (!cfg.hasSeparateDatabaseIdentities()) {
+    std::cerr << "Configuration error: distinct runtime, billing and migration database identities are required\n";
     return 1;
   }
 
@@ -159,15 +193,64 @@ int main() {
   app.setServerHeaderField("restaurant-saas");
   app.addDbClient(
       restaurant::repositories::DrogonDatabase::buildMysqlConfig(cfg));
+  auto billingDatabase = std::make_shared<restaurant::repositories::DrogonDatabase>("billing");
+  auto billingConfig = restaurant::repositories::DrogonDatabase::buildMysqlConfig(cfg, "billing");
+  billingConfig.username = cfg.dbBillingUser;
+  billingConfig.password = cfg.dbBillingPassword;
+  app.addDbClient(billingConfig);
+
+  const auto schemaReady = std::make_shared<std::atomic<bool>>(false);
+  app.registerHandler("/api/v1/live",
+      [](const drogon::HttpRequestPtr&, std::function<void(const drogon::HttpResponsePtr&)>&& callback) {
+        auto response = drogon::HttpResponse::newHttpResponse();
+        response->setStatusCode(drogon::k200OK);
+        callback(response);
+      }, {drogon::Get});
+  app.registerPreRoutingAdvice(
+      [schemaReady](const drogon::HttpRequestPtr& request, drogon::AdviceCallback&& deny,
+                    drogon::AdviceChainCallback&& next) {
+        if (request->path() == "/api/v1/live" || schemaReady->load()) {
+          next();
+        } else {
+          deny(buildJsonErrorResponse(drogon::k503ServiceUnavailable, "SCHEMA_UNAVAILABLE",
+                                      "Billing database security checks have not passed"));
+        }
+      });
+  std::jthread securityCheck;
+  app.registerBeginningAdvice([database, billingDatabase, &cfg, schemaReady, &securityCheck] {
+    securityCheck = std::jthread([database, billingDatabase, &cfg, schemaReady](std::stop_token stop) {
+      for (int attempt = 0; attempt < 6 && !stop.stop_requested(); ++attempt) {
+        try {
+          if (restaurant::repositories::verifyBillingDatabase(database->client(), billingDatabase->client(), cfg)) {
+            schemaReady->store(true);
+            return;
+          }
+        } catch (const std::exception&) {
+          // Credentials and SQL errors are deliberately excluded from the readiness diagnostic.
+        }
+        if (attempt < 5 && !stop.stop_requested()) std::this_thread::sleep_for(std::chrono::seconds(1));
+      }
+      Logger::instance().error("Main", "Billing database readiness rejected schema, identity or privileges");
+    });
+  });
 
   auto authRepo =
-      std::make_shared<restaurant::repositories::MySqlAuthRepository>(database);
+      std::make_shared<restaurant::repositories::MySqlAuthRepository>(billingDatabase);
   auto passwordHasher =
       std::make_shared<restaurant::utils::Argon2idPasswordHasher>();
   auto jwtService = std::make_shared<restaurant::utils::JwtService>(
       cfg.jwtAccessSecret, cfg.accessTokenTtlMinutes);
-  auto emailSender =
-      std::make_shared<restaurant::services::LoggingEmailSender>();
+  std::shared_ptr<restaurant::services::IEmailSender> emailSender;
+  try {
+    if (cfg.smtp.host.empty()) {
+      emailSender = std::make_shared<restaurant::services::LoggingEmailSender>();
+    } else {
+      emailSender = std::make_shared<restaurant::services::SmtpEmailSender>(cfg.smtp);
+    }
+  } catch (const std::exception&) {
+    logger.error("Main", "Email transport initialization failed. Check SMTP settings.");
+    return 1;
+  }
   auto authService = std::make_shared<restaurant::services::AuthService>(
       authRepo, passwordHasher, jwtService, emailSender, cfg.frontendBaseUrl,
       cfg.refreshTokenTtlDays);
@@ -192,7 +275,7 @@ int main() {
 
   auto employeeRepo =
       std::make_shared<restaurant::repositories::MySqlEmployeeRepository>(
-          database);
+          billingDatabase);
   auto employeeService =
       std::make_shared<restaurant::services::EmployeeService>(
           employeeRepo, passwordHasher, emailSender, cfg.frontendBaseUrl);
@@ -231,7 +314,7 @@ int main() {
           database);
   auto publicOrderService =
       std::make_shared<restaurant::services::PublicOrderService>(
-          publicOrderRepo, kitchenEventHub, kitchenRepo);
+          publicOrderRepo, cfg.jwtAccessSecret, kitchenEventHub, kitchenRepo);
   restaurant::controllers::PublicOrderController::setDependencies(
       publicOrderService, rateLimiter);
 
@@ -252,9 +335,9 @@ int main() {
 
   auto billingRepo =
       std::make_shared<restaurant::repositories::MySqlBillingRepository>(
-          database);
+          billingDatabase);
   auto billingService = std::make_shared<restaurant::services::BillingService>(
-      billingRepo, orderRepo, cfg.paymentWebhookSecret);
+      billingRepo, orderRepo, cfg.paymentWebhookSecret, cfg.paymentProviderAccountId);
   restaurant::controllers::BillingController::setDependencies(
       tenantMiddleware, billingService, rateLimiter);
 
@@ -294,7 +377,7 @@ int main() {
 
   auto platformAdminRepo =
       std::make_shared<restaurant::repositories::MySqlPlatformAdminRepository>(
-          database);
+          billingDatabase);
   auto platformAdminService =
       std::make_shared<restaurant::services::PlatformAdminService>(
           platformAdminRepo);
@@ -345,6 +428,25 @@ int main() {
 
   if (std::filesystem::exists("./frontend")) {
     app.setDocumentRoot("./frontend");
+    app.registerPreRoutingAdvice([](const drogon::HttpRequestPtr &req) {
+      auto path = normalizePathForCustomerRoutes(req->path());
+      if (path == req->path()) {
+        return;
+      }
+      static const std::regex customerLanding(kCustomerLandingPattern, std::regex::icase);
+      if (std::regex_match(path, customerLanding)) {
+        req->setPath(std::move(path));
+      }
+    });
+    app.registerHandlerViaRegex(
+        kCustomerLandingPattern,
+        [](const drogon::HttpRequestPtr &,
+           std::function<void(const drogon::HttpResponsePtr &)> &&callback) {
+          auto response = drogon::HttpResponse::newFileResponse("./templates/customer/index.html");
+          response->addHeader("Cache-Control", "no-store");
+          callback(response);
+        },
+        {drogon::Get});
   }
 
   app.setCustom404Page(

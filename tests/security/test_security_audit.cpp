@@ -168,15 +168,9 @@ public:
                                     const std::string&) override {
         return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
     }
-    PaymentRepoResult verifyOnlinePayment(std::uint64_t, std::uint64_t, std::uint64_t,
-                                          const std::string&, const std::string&,
-                                          const std::string&) override {
-        return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
-    }
-    PaymentRepoResult processWebhookEvent(const std::string&, const std::string&,
-                                          const std::optional<std::string>&,
-                                          const std::optional<std::string>&,
-                                          const std::string&) override {
+    PaymentRepoResult processWebhookEvent(
+        const restaurant::repositories::ProviderPaymentEvent&,
+        const std::optional<restaurant::repositories::PaymentVerificationTarget>&) override {
         PaymentRepoResult r;
         r.status = BillingRepoStatus::Ok;
         return r;
@@ -377,9 +371,9 @@ TEST(SecurityAuditTest, BlocksUnauthorizedWaiterWebSocketAndTamperedWebhooks) {
     EXPECT_FALSE(cashierWs->connected());
     EXPECT_EQ(cashierWs->closeCode, drogon::CloseCode::kViolation);
 
-    const std::string webhookSecret = "webhook_secret_min_32_characters_long_1234";
+    const std::string webhookSecret = Crypto::generateRandomTokenHex(32);
     auto billingSvc = std::make_shared<BillingService>(
-        std::make_shared<StubBillingRepo>(), std::make_shared<StubOrderRepo>(), webhookSecret);
+        std::make_shared<StubBillingRepo>(), std::make_shared<StubOrderRepo>(), webhookSecret, "acct_qa");
     BillingController::setDependencies(tenantMw, billingSvc, nullptr);
     BillingController billingCtrl;
 
@@ -398,6 +392,10 @@ TEST(SecurityAuditTest, BlocksUnauthorizedWaiterWebSocketAndTamperedWebhooks) {
     goodWh["eventType"] = "payment.captured";
     goodWh["providerOrderId"] = "ord_1";
     goodWh["providerPaymentId"] = "pay_1";
+    goodWh["provider"] = "RAZORPAY";
+    goodWh["providerAccountId"] = "acct_qa";
+    goodWh["currency"] = "INR";
+    goodWh["amount"] = "100.00";
     auto goodSigReq = drogon::HttpRequest::newHttpJsonRequest(goodWh);
     const std::string goodRawBody(goodSigReq->body());
     goodSigReq->addHeader("X-Payment-Signature",

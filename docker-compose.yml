@@ -6,19 +6,44 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-change_me_root_local}
       MYSQL_DATABASE: ${DB_NAME:-restaurant_saas}
-      MYSQL_USER: ${DB_USER:-restaurant_app}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-change_me_local_dev}
     ports:
       - "${DB_HOST_PORT:-3307}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 30s
+    restart: unless-stopped
+    networks: [default, billing_catalog]
+
+  billing_catalog:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: ["/app/restaurant_saas", "--catalog-verifier"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-restaurant_saas}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?DB_MIGRATION_USER is required}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?DB_MIGRATION_PASSWORD is required}
+      DB_LEGACY_TRIGGER_DEFINER: ${DB_LEGACY_TRIGGER_DEFINER:-}
+      BILLING_CATALOG_KEY: ${BILLING_CATALOG_KEY:?BILLING_CATALOG_KEY is required}
+    healthcheck:
+      disable: true
+    networks: [billing_catalog]
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
     restart: unless-stopped
 
   backend:
@@ -27,8 +52,12 @@ services:
       dockerfile: docker/Dockerfile
     container_name: restaurant_saas_backend
     depends_on:
+      billing_catalog:
+        condition: service_started
       mysql:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     ports:
       - "${APP_PORT:-8080}:8080"
     environment:
@@ -38,10 +67,17 @@ services:
       APP_THREADS: ${APP_THREADS:-4}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DB_HOST: mysql
+      BILLING_CATALOG_URL: http://billing_catalog:8081
+      BILLING_CATALOG_KEY: ${BILLING_CATALOG_KEY:?BILLING_CATALOG_KEY is required}
       DB_PORT: 3306
       DB_NAME: ${DB_NAME:-restaurant_saas}
       DB_USER: ${DB_USER:-restaurant_app}
       DB_PASSWORD: ${DB_PASSWORD:-change_me_local_dev}
+      DB_RUNTIME_USER: ${DB_RUNTIME_USER:-}
+      DB_RUNTIME_PASSWORD: ${DB_RUNTIME_PASSWORD:-}
+      DB_BILLING_USER: ${DB_BILLING_USER:?DB_BILLING_USER is required}
+      DB_BILLING_PASSWORD: ${DB_BILLING_PASSWORD:?DB_BILLING_PASSWORD is required}
+      DB_MIGRATION_USER: ${DB_MIGRATION_USER:?DB_MIGRATION_USER is required}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
       DB_TIMEOUT_SECONDS: ${DB_TIMEOUT_SECONDS:-5}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev_only_jwt_access_secret_minimum_32_chars}
@@ -49,9 +85,19 @@ services:
       ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES:-15}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
       AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
-      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev_only_payment_webhook_secret_min_32_chars}
+      FRONTEND_BASE_URL: ${DEV_FRONTEND_BASE_URL:-http://localhost:${APP_PORT:-8080}}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_TLS_MODE: none
+      SMTP_FROM_ADDRESS: ${DEV_SMTP_FROM_ADDRESS:-noreply@restaurant.test}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      PAYMENT_PROVIDER_ACCOUNT_ID: ${PAYMENT_PROVIDER_ACCOUNT_ID:-}
+    networks: [default, billing_catalog]
     restart: unless-stopped
 
 volumes:
   mysql_data:
+
+networks:
+  billing_catalog:
+    internal: true

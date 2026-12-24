@@ -220,7 +220,7 @@ TableResult<QrGenerationPayload> TableService::generateOrRotateQr(
     payload.info = *res.value;
     payload.qrToken = rawToken;
     payload.qrUrl =
-        frontendBaseUrl_ + "/menu/" + payload.info.restaurantSlug + "?qr=" + rawToken;
+        frontendBaseUrl_ + "/menu/" + payload.info.restaurantSlug;
     return {true, TableErrorCode::None,
             isRotation ? "QR code rotated; previous code revoked" : "QR code generated",
             std::move(payload)};

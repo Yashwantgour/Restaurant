@@ -90,11 +90,11 @@ Restaurant/
 
 ### Option 1: Docker Compose (Recommended on Windows / macOS / Linux)
 
-1. Copy `.env.example` to `.env` (optional for Task 1 defaults; never commit `.env`):
+1. Copy `.env.example` to `.env` and configure the database identities before starting the backend. Never commit `.env`.
    ```bash
    cp .env.example .env
    ```
-2. Build and start the backend container (this also compiles `restaurant_saas` and runs `ctest` unit tests inside the builder stage):
+2. Start MySQL separately with `docker compose up -d mysql`. Apply migrations through 013 and provision the runtime and trusted accounts using the [billing database setup](BILLING_IDENTITY_AND_TRUST_BOUNDARY_FIX_REPORT.md#deployment-and-rollback). Set development `DB_USER` and `DB_PASSWORD` to the provisioned runtime login and set a generated `BILLING_CATALOG_KEY`. Compose starts the private verifier with the backend.
    ```bash
    docker compose up --build
    ```
@@ -113,13 +113,25 @@ Restaurant/
    }
    ```
 
+#### Test owner verification with Mailpit
+
+1. Open the app at `http://localhost:8080/` and register a test owner with an address such as `owner@example.test`.
+2. Open the [Mailpit inbox](http://localhost:8025/) and select **Verify your Restaurant SaaS email** for that address. Open the link and select **Verify Owner Email**, then sign in with the password used at registration.
+3. If the email is delayed or SMTP is unavailable, open **Verify / Invite**, enter the owner email, and select **Resend Verification Email**. Wait at least one minute between delivery attempts. The account stays pending until a valid link is used. Verification links expire after 24 hours.
+
+Compose uses `mailpit:1025` inside its network and binds the web inbox to localhost on port `8025`. SMTP stays on the Compose network. If you change `APP_PORT`, verification links use the new port. Set `DEV_FRONTEND_BASE_URL` only when the browser uses another base URL. `MAILPIT_WEB_PORT` changes the host inbox port. The disposable-stack smoke test is `node tests/integration/mailpit_verification_qa.cjs` with optional `MAILPIT_QA_APP_URL` and `MAILPIT_QA_INBOX_URL` overrides.
+
 ### Option 2: Production Deployment with Nginx HTTPS/TLS & WebSockets
 
-1. Provide non-default secrets (`DB_PASSWORD`, `DB_ROOT_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `PAYMENT_WEBHOOK_SECRET`), set `FRONTEND_BASE_URL` / `CORS_ALLOWED_ORIGINS`, and mount CA certificates at `/etc/nginx/certs/server.{crt,key}` (or rely on the runtime self-signed fallback for local evaluation):
+1. Set non-default database and JWT credentials, `FRONTEND_BASE_URL` and `CORS_ALLOWED_ORIGINS`. For ONLINE payments, configure the provider account and its private signing secret. Mount CA certificates at `/etc/nginx/certs/server.{crt,key}` for production TLS.
+   Configure your production SMTP server with `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_ADDRESS` and `SMTP_TLS_MODE`. Use `starttls` or `implicit` TLS and supply `SMTP_USERNAME` and `SMTP_PASSWORD` together if the server requires authentication. Set `FRONTEND_BASE_URL` to the public HTTPS app URL. The production Compose file uses these SMTP settings and does not start Mailpit.
+2. Start MySQL, provision and run the scoped migrator through 013, then provision or update the restricted runtime and trusted billing accounts. Follow the [billing rollout and rollback procedure](BILLING_IDENTITY_AND_TRUST_BOUNDARY_FIX_REPORT.md#deployment-and-rollback) before starting the verifier and backend.
    ```bash
+   docker compose -f docker-compose.prod.yml up -d mysql
+   # Provision the database identities and apply migrations before proceeding.
    docker compose -f docker-compose.prod.yml up -d --build
    ```
-2. Backup and restore MySQL 8 safely using the provided scripts:
+3. Back up and restore MySQL 8 using the provided scripts.
    ```bash
    DB_PASSWORD=... ./scripts/backup.sh backups/restaurant_saas.sql.gz
    DB_PASSWORD=... ./scripts/restore.sh backups/restaurant_saas.sql.gz
@@ -127,14 +139,14 @@ Restaurant/
 
 ### Option 3: Native Linux Build (Ubuntu / Debian with Drogon installed)
 
-1. Install dependencies: C++20 compiler (`g++` / `clang++`), `cmake` (>= 3.20), `ninja-build`, `libdrogon-dev` (or Drogon built from source), and `libgtest-dev`.
+1. Install dependencies: C++20 compiler (`g++` / `clang++`), `cmake` (>= 3.20), `ninja-build`, `libdrogon-dev` (or Drogon built from source), `libcurl4-openssl-dev`, and `libgtest-dev`.
 2. Configure, build, and run tests:
    ```bash
    cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
    cmake --build build --parallel
    ctest --test-dir build --output-on-failure
    ```
-3. Run the server:
+3. Apply the same database provisioning and migrations, then run the server.
    ```bash
    ./build/restaurant_saas
    ```

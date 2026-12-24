@@ -4,7 +4,9 @@
 
 #include <drogon/orm/DbClient.h>
 #include <drogon/orm/DbConfig.h>
+#include <drogon/orm/Exception.h>
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
@@ -82,5 +84,40 @@ private:
     std::shared_ptr<drogon::orm::Transaction> tx_;
     bool finished_{false};
 };
+
+/**
+ * Returns true strictly for database deadlock / serialization rollback errors
+ * (Drogon DeadlockDetected or MySQL ER_LOCK_DEADLOCK = 1213).
+ */
+bool isDeadlockException(const drogon::orm::DrogonDbException& ex) noexcept;
+
+// Runs on a worker thread after Drogon starts the named client pools.
+bool verifyBillingDatabase(const drogon::orm::DbClientPtr& runtime,
+                           const drogon::orm::DbClientPtr& billing,
+                           const config::AppConfig& cfg);
+
+/**
+ * Bounded jittered sleep between transaction deadlock retry attempts.
+ */
+void backoffBeforeDeadlockRetry(std::size_t attemptIndex) noexcept;
+
+/**
+ * Executes a transactional functor with bounded retries strictly on deadlock
+ * errors, restarting the entire transaction cleanly on each attempt.
+ */
+template <typename Fn>
+auto executeWithDeadlockRetry(Fn&& fn, std::size_t maxAttempts = 5) -> decltype(fn()) {
+    const std::size_t attempts = (maxAttempts == 0) ? 1 : maxAttempts;
+    for (std::size_t attempt = 1;; ++attempt) {
+        try {
+            return fn();
+        } catch (const drogon::orm::DrogonDbException& ex) {
+            if (attempt == attempts || !isDeadlockException(ex)) {
+                throw;
+            }
+            backoffBeforeDeadlockRetry(attempt - 1);
+        }
+    }
+}
 
 }  // namespace restaurant::repositories

@@ -19,6 +19,7 @@ public:
     METHOD_LIST_BEGIN
     ADD_METHOD_TO(AuthController::registerUser, "/api/v1/auth/register", drogon::Post);
     ADD_METHOD_TO(AuthController::verifyEmail, "/api/v1/auth/verify-email", drogon::Post);
+    ADD_METHOD_TO(AuthController::resendVerificationEmail, "/api/v1/auth/resend-verification", drogon::Post);
     ADD_METHOD_TO(AuthController::login, "/api/v1/auth/login", drogon::Post);
     ADD_METHOD_TO(AuthController::refresh, "/api/v1/auth/refresh", drogon::Post);
     ADD_METHOD_TO(AuthController::logout, "/api/v1/auth/logout", drogon::Post);
@@ -32,6 +33,8 @@ public:
                       std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
     void verifyEmail(const drogon::HttpRequestPtr& req,
                      std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
+    void resendVerificationEmail(const drogon::HttpRequestPtr& req,
+                                 std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
     void login(const drogon::HttpRequestPtr& req,
                std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
     void refresh(const drogon::HttpRequestPtr& req,

@@ -1,9 +1,13 @@
 #include "services/BillingService.h"
+#include "config/AppConfig.h"
 
 #include "middleware/Rbac.h"
 #include "utils/Crypto.h"
 #include "validators/AuthValidator.h"
 
+#include <json/json.h>
+
+#include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -91,6 +95,14 @@ bool hasControlChars(std::string_view text) noexcept {
     return false;
 }
 
+bool isProviderIdentifier(std::string_view text, std::size_t limit) {
+    return !text.empty() && text.size() <= limit &&
+           std::all_of(text.begin(), text.end(), [](unsigned char ch) {
+               return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+                      (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.';
+           });
+}
+
 BillingErrorCode mapRepoErr(repositories::BillingRepoStatus status, std::string& msgOut) {
     using repositories::BillingRepoStatus;
     switch (status) {
@@ -109,6 +121,21 @@ BillingErrorCode mapRepoErr(repositories::BillingRepoStatus status, std::string&
         case BillingRepoStatus::AmountMismatch:
             msgOut = "Payment amount does not match invoice total";
             return BillingErrorCode::ValidationError;
+        case BillingRepoStatus::CurrencyMismatch:
+            msgOut = "Payment currency does not match invoice currency";
+            return BillingErrorCode::ValidationError;
+        case BillingRepoStatus::InvoiceCurrencyUnknown:
+            msgOut = "Historical invoice currency is unavailable";
+            return BillingErrorCode::Conflict;
+        case BillingRepoStatus::OnlineAttemptPending:
+            msgOut = "Invoice pricing is frozen while an online payment attempt is pending";
+            return BillingErrorCode::Conflict;
+        case BillingRepoStatus::ProviderEventConflict:
+            msgOut = "Provider event identity conflicts with previously recorded evidence";
+            return BillingErrorCode::Conflict;
+        case BillingRepoStatus::CompensationRequired:
+            msgOut = "Provider capture recorded and requires compensation";
+            return BillingErrorCode::Conflict;
         case BillingRepoStatus::InvalidState:
             msgOut = "Invalid payment state for this operation";
             return BillingErrorCode::Conflict;
@@ -125,10 +152,15 @@ BillingErrorCode mapRepoErr(repositories::BillingRepoStatus status, std::string&
 
 BillingService::BillingService(std::shared_ptr<repositories::IBillingRepository> billingRepo,
                                std::shared_ptr<repositories::IOrderRepository> orderRepo,
-                               std::string paymentWebhookSecret)
+                               std::string paymentWebhookSecret,
+                               std::string paymentProviderAccountId)
     : billingRepo_(std::move(billingRepo)),
       orderRepo_(std::move(orderRepo)),
-      webhookSecret_(std::move(paymentWebhookSecret)) {
+      webhookSecret_(std::move(paymentWebhookSecret)),
+      providerAccountId_(std::move(paymentProviderAccountId)),
+      onlinePaymentsEnabled_(isProviderIdentifier(providerAccountId_, 120) &&
+                             webhookSecret_ != providerAccountId_ &&
+                             config::isSecurePaymentWebhookSecret(webhookSecret_)) {
     if (!billingRepo_ || !orderRepo_) {
         throw std::invalid_argument(
             "BillingService requires non-null IBillingRepository and IOrderRepository");
@@ -328,11 +360,16 @@ BillingServiceResult<PaymentMutationPayload> BillingService::createPayment(
             input.provider = p;
         }
     }
-    if (method == "ONLINE" && input.provider == "MANUAL") {
-        input.provider = "RAZORPAY";
-    }
     if (method == "ONLINE") {
-        input.generatedProviderOrderId = "pord_" + utils::Crypto::generateRandomTokenHex(8);
+        if (input.provider == "MANUAL") {
+            input.provider = "RAZORPAY";
+        }
+        if (input.provider != "RAZORPAY" || !onlinePaymentsEnabled_) {
+            return {false, BillingErrorCode::ValidationError,
+                    "Online payment provider account is not configured", std::nullopt};
+        }
+        input.providerAccountId = providerAccountId_;
+        input.generatedProviderOrderId = "pord_" + utils::Crypto::generateRandomTokenHex(16);
     }
 
     if (rawExpectedAmount.has_value() &&
@@ -364,121 +401,95 @@ BillingServiceResult<PaymentMutationPayload> BillingService::createPayment(
 BillingServiceResult<PaymentMutationPayload> BillingService::verifyOnlinePayment(
     const middleware::TenantContext& ctx,
     std::uint64_t paymentId,
-    const std::string& providerOrderId,
-    const std::string& providerPaymentId,
+    const std::string& providerEventJson,
     const std::string& signature) {
     if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingManage))) {
-        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.manage",
-                std::nullopt};
+        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.manage", std::nullopt};
     }
     if (paymentId == 0) {
-        return {false, BillingErrorCode::ValidationError, "paymentId must be a positive integer",
-                std::nullopt};
+        return {false, BillingErrorCode::ValidationError, "paymentId must be a positive integer", std::nullopt};
     }
-
-    const std::string cleanOrderId = validators::AuthValidator::trim(providerOrderId);
-    const std::string cleanPayId = validators::AuthValidator::trim(providerPaymentId);
-    const std::string cleanSig = toLowerAscii(validators::AuthValidator::trim(signature));
-    if (cleanOrderId.empty() || cleanPayId.empty() || cleanSig.empty()) {
-        return {false, BillingErrorCode::ValidationError,
-                "providerOrderId, providerPaymentId, and signature are required", std::nullopt};
-    }
-    if (webhookSecret_.size() < 16) {
-        return {false, BillingErrorCode::Unauthorized,
-                "Payment webhook secret is not configured", std::nullopt};
-    }
-
-    const std::string expected =
-        utils::Crypto::hmacSha256Hex(webhookSecret_, cleanOrderId + "|" + cleanPayId);
-    if (!utils::Crypto::constantTimeEquals(expected, cleanSig)) {
-        return {false, BillingErrorCode::Unauthorized, "Invalid payment verification signature",
-                std::nullopt};
-    }
-
-    const std::string evJson = R"({"providerOrderId":")" + cleanOrderId +
-                               R"(","providerPaymentId":")" + cleanPayId + R"("})";
-    const auto repoRes = billingRepo_->verifyOnlinePayment(
-        ctx.restaurantId, ctx.userId, paymentId, cleanOrderId, cleanPayId, evJson);
-    if (repoRes.status != repositories::BillingRepoStatus::Ok) {
-        std::string msg;
-        const auto code = mapRepoErr(repoRes.status, msg);
-        return {false, code, msg, std::nullopt};
-    }
-
-    PaymentMutationPayload payload;
-    payload.payment = repoRes.payment;
-    payload.invoice = repoRes.invoice;
-    payload.order = repoRes.order;
-    return {true, BillingErrorCode::None, "", std::move(payload)};
+    return processProviderEvent(providerEventJson, signature,
+        repositories::PaymentVerificationTarget{ctx.restaurantId, ctx.userId, paymentId});
 }
 
 BillingServiceResult<PaymentMutationPayload> BillingService::processWebhook(
     const std::string& rawBody,
+    const std::string& signatureHeader) {
+    return processProviderEvent(rawBody, signatureHeader, std::nullopt);
+}
+
+BillingServiceResult<PaymentMutationPayload> BillingService::processProviderEvent(
+    const std::string& rawBody,
     const std::string& signatureHeader,
-    const std::string& eventId,
-    const std::string& eventType,
-    const std::optional<std::string>& providerOrderId,
-    const std::optional<std::string>& providerPaymentId) {
-    if (webhookSecret_.size() < 16) {
+    const std::optional<repositories::PaymentVerificationTarget>& target) {
+    if (!onlinePaymentsEnabled_) {
         return {false, BillingErrorCode::Unauthorized,
-                "Payment webhook secret is not configured", std::nullopt};
+                "Online payment provider account is not configured", std::nullopt};
     }
 
-    std::string sig = toLowerAscii(validators::AuthValidator::trim(signatureHeader));
-    constexpr std::string_view prefix = "sha256=";
-    if (sig.size() > prefix.size() && sig.compare(0, prefix.size(), prefix) == 0) {
-        sig = sig.substr(prefix.size());
+    std::string signature = toLowerAscii(validators::AuthValidator::trim(signatureHeader));
+    if (signature.starts_with("sha256=")) {
+        signature.erase(0, 7);
     }
-    if (sig.empty()) {
-        return {false, BillingErrorCode::Unauthorized, "Missing webhook signature header",
-                std::nullopt};
-    }
-
-    const std::string expected = utils::Crypto::hmacSha256Hex(webhookSecret_, rawBody);
-    if (!utils::Crypto::constantTimeEquals(expected, sig)) {
-        return {false, BillingErrorCode::Unauthorized, "Invalid webhook signature", std::nullopt};
+    if (signature.size() != 64 || !utils::Crypto::constantTimeEquals(
+            utils::Crypto::hmacSha256Hex(webhookSecret_, rawBody), signature)) {
+        return {false, BillingErrorCode::Unauthorized, "Invalid provider event signature", std::nullopt};
     }
 
-    const std::string cleanEventId = validators::AuthValidator::trim(eventId);
-    const std::string cleanEventType = toLowerAscii(validators::AuthValidator::trim(eventType));
-    if (cleanEventId.empty() || cleanEventId.size() > 150 || cleanEventType.empty()) {
-        return {false, BillingErrorCode::ValidationError,
-                "eventId and eventType are required in webhook payload", std::nullopt};
+    Json::CharReaderBuilder builder;
+    builder["rejectDupKeys"] = true;
+    builder["failIfExtra"] = true;
+    builder["allowComments"] = false;
+    builder["allowTrailingCommas"] = false;
+    builder["skipBom"] = false;
+    std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+    Json::Value body;
+    if (!reader->parse(rawBody.data(), rawBody.data() + rawBody.size(), &body, nullptr) || !body.isObject()) {
+        return {false, BillingErrorCode::ValidationError, "Expected a signed JSON event", std::nullopt};
     }
-    const bool hasPord = providerOrderId.has_value() &&
-                       !validators::AuthValidator::trim(*providerOrderId).empty();
-    const bool hasPpay = providerPaymentId.has_value() &&
-                       !validators::AuthValidator::trim(*providerPaymentId).empty();
-    if (!hasPord && !hasPpay) {
-        return {false, BillingErrorCode::ValidationError,
-                "providerOrderId or providerPaymentId is required", std::nullopt};
+    for (const char* field : {"eventId", "eventType", "provider", "providerAccountId",
+                              "providerOrderId", "providerPaymentId", "currency"}) {
+        if (!body[field].isString()) {
+            return {false, BillingErrorCode::ValidationError, "Missing provider event fields", std::nullopt};
+        }
     }
-
-    const auto repoRes = billingRepo_->processWebhookEvent(
-        cleanEventId, cleanEventType,
-        hasPord ? std::optional<std::string>(validators::AuthValidator::trim(*providerOrderId))
-                : std::nullopt,
-        hasPpay ? std::optional<std::string>(validators::AuthValidator::trim(*providerPaymentId))
-                : std::nullopt,
-        rawBody);
-
-    if (repoRes.status == repositories::BillingRepoStatus::WebhookReplay) {
-        PaymentMutationPayload payload;
-        payload.idempotentReplay = true;
-        payload.payment = repoRes.payment;
-        return {true, BillingErrorCode::None, "Webhook already processed", std::move(payload)};
-    }
-    if (repoRes.status != repositories::BillingRepoStatus::Ok) {
-        std::string msg;
-        const auto code = mapRepoErr(repoRes.status, msg);
-        return {false, code, msg, std::nullopt};
+    std::int64_t amountCents = 0;
+    if (!body["amount"].isString() || !parseNonNegativeHundredths(body["amount"].asString(), amountCents) ||
+        amountCents <= 0) {
+        return {false, BillingErrorCode::ValidationError, "Provider amount must be a positive decimal", std::nullopt};
     }
 
-    PaymentMutationPayload payload;
-    payload.payment = repoRes.payment;
-    payload.invoice = repoRes.invoice;
-    payload.order = repoRes.order;
-    return {true, BillingErrorCode::None, "Webhook processed", std::move(payload)};
+    repositories::ProviderPaymentEvent event{
+        body["eventId"].asString(), body["eventType"].asString(), body["provider"].asString(),
+        body["providerAccountId"].asString(), body["providerOrderId"].asString(),
+        body["providerPaymentId"].asString(), amountCents,
+        body["currency"].asString(), utils::Crypto::sha256Hex(rawBody), rawBody};
+    if (event.provider != "RAZORPAY" || event.accountId != providerAccountId_) {
+        return {false, BillingErrorCode::Unauthorized, "Provider account does not match", std::nullopt};
+    }
+    if (!isProviderIdentifier(event.id, 150) || !isProviderIdentifier(event.providerOrderId, 120) ||
+        !isProviderIdentifier(event.providerPaymentId, 120) || event.currency.size() != 3 ||
+        !std::all_of(event.currency.begin(), event.currency.end(),
+                     [](char ch) { return ch >= 'A' && ch <= 'Z'; })) {
+        return {false, BillingErrorCode::ValidationError, "Invalid provider event identifiers or currency", std::nullopt};
+    }
+    const bool capture = event.type == "payment.captured" || event.type == "payment.succeeded";
+    if (!capture && (target || (event.type != "payment.failed" &&
+                               event.type != "payment.refunded" && event.type != "refund.processed"))) {
+        return {false, BillingErrorCode::ValidationError, "Unsupported provider event type", std::nullopt};
+    }
+
+    const auto result = billingRepo_->processWebhookEvent(event, target);
+    const bool replay = result.status == repositories::BillingRepoStatus::WebhookReplay;
+    if (!replay && result.status != repositories::BillingRepoStatus::Ok) {
+        std::string message;
+        const auto code = mapRepoErr(result.status, message);
+        return {false, code, message, std::nullopt};
+    }
+    return {true, BillingErrorCode::None, replay ? "Provider event already processed" : "",
+            PaymentMutationPayload{replay, result.payment, result.invoice, result.order,
+                                   result.providerEventStatus}};
 }
 
 BillingServiceResult<PaymentMutationPayload> BillingService::refundPayment(

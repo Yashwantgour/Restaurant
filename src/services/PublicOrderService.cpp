@@ -3,10 +3,11 @@
 #include "utils/Crypto.h"
 #include "validators/AuthValidator.h"
 
+#include <json/json.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -42,26 +43,62 @@ bool hasBadControlChars(std::string_view text) noexcept {
     return false;
 }
 
-std::string buildCanonicalRequestHash(const PublicOrderPlaceRequest& req,
-                                      const std::string& slug) {
-    std::ostringstream oss;
-    oss << slug << '|';
-    if (req.notes.has_value()) {
-        oss << validators::AuthValidator::trim(*req.notes);
+bool isValidRecoveryToken(std::string_view token) noexcept {
+    return token.size() == 64 && std::all_of(token.begin(), token.end(), [](char ch) {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+    });
+}
+
+std::string buildCanonicalRequestHash(const models::PlacePublicOrderInput& input,
+                                      const std::optional<std::string>& recoveryTokenHash) {
+    Json::Value request;
+    request["version"] = 2;
+    request["restaurantSlug"] = input.slug;
+    if (input.sessionTokenHash) {
+        request["sessionTokenHash"] = *input.sessionTokenHash;
+    } else if (input.qrTokenHash) {
+        request["qrTokenHash"] = *input.qrTokenHash;
     }
-    oss << '|';
-    for (const auto& it : req.items) {
-        oss << it.itemId << ':' << it.variantId.value_or(0) << ':' << it.quantity << ':';
-        for (const auto aid : it.addonIds) {
-            oss << aid << ',';
-        }
-        oss << ':';
-        if (it.notes.has_value()) {
-            oss << validators::AuthValidator::trim(*it.notes);
-        }
-        oss << ';';
+    if (recoveryTokenHash) {
+        request["recoveryTokenHash"] = *recoveryTokenHash;
     }
-    return utils::Crypto::sha256Hex(oss.str());
+    if (input.notes) {
+        request["notes"] = *input.notes;
+    }
+    if (input.customer) {
+        const auto& customer = *input.customer;
+        auto& contact = request["customer"];
+        contact["name"] = customer.name;
+        if (customer.phone) {
+            contact["phone"] = *customer.phone;
+        }
+        if (customer.email) {
+            contact["email"] = *customer.email;
+        }
+    }
+
+    Json::Value items(Json::arrayValue);
+    for (const auto& item : input.items) {
+        Json::Value line;
+        line["itemId"] = static_cast<Json::UInt64>(item.itemId);
+        line["quantity"] = item.quantity;
+        if (item.variantId) {
+            line["variantId"] = static_cast<Json::UInt64>(*item.variantId);
+        }
+        if (item.notes) {
+            line["notes"] = *item.notes;
+        }
+        Json::Value addons(Json::arrayValue);
+        for (const auto addonId : item.addonIds) {
+            addons.append(static_cast<Json::UInt64>(addonId));
+        }
+        line["addonIds"] = std::move(addons);
+        items.append(std::move(line));
+    }
+    request["items"] = std::move(items);
+    Json::StreamWriterBuilder writer;
+    writer["indentation"] = "";
+    return utils::Crypto::sha256Hex(Json::writeString(writer, request));
 }
 
 std::string generateOrderNumber() {
@@ -82,11 +119,16 @@ std::string generateOrderNumber() {
 
 PublicOrderService::PublicOrderService(
     std::shared_ptr<repositories::IPublicOrderRepository> repo,
+    std::string_view recoveryKeyMaterial,
     std::shared_ptr<KitchenEventHub> eventHub,
     std::shared_ptr<repositories::IKitchenRepository> kitchenRepo)
     : repo_(std::move(repo)),
       eventHub_(std::move(eventHub)),
       kitchenRepo_(std::move(kitchenRepo)) {
+    if (recoveryKeyMaterial.size() < 32) {
+        throw std::invalid_argument("Public order recovery requires at least 32 bytes of key material");
+    }
+    recoveryKey_ = utils::Crypto::hmacSha256Hex(recoveryKeyMaterial, "restaurant/public-order/recovery/v1");
     if (!repo_) {
         throw std::invalid_argument(
             "PublicOrderService requires a non-null IPublicOrderRepository");
@@ -161,7 +203,6 @@ PublicOrderServiceResult<PublicOrderPlacePayload> PublicOrderService::placeOrder
     models::PlacePublicOrderInput input;
     input.slug = slug;
 
-    std::optional<std::string> generatedRawSessionToken;
     if (hasSess) {
         const std::string st = validators::AuthValidator::trim(*raw.sessionToken);
         if (!validators::AuthValidator::isValidToken(st, err)) {
@@ -176,19 +217,21 @@ PublicOrderServiceResult<PublicOrderPlacePayload> PublicOrderService::placeOrder
                     std::nullopt};
         }
         input.qrTokenHash = utils::Crypto::sha256Hex(qr);
-        generatedRawSessionToken = utils::Crypto::generateRandomTokenHex(32);
-        input.generatedSessionTokenHash = utils::Crypto::sha256Hex(*generatedRawSessionToken);
     }
 
     if (raw.idempotencyKey.has_value()) {
-        const std::string ik = validators::AuthValidator::trim(*raw.idempotencyKey);
+        std::string ik = validators::AuthValidator::trim(*raw.idempotencyKey);
         if (!ik.empty()) {
             if (!isValidIdempotencyKey(ik)) {
                 return {false, PublicOrderErrorCode::ValidationError,
                         "Idempotency-Key must be 8 to 128 safe ASCII characters",
                         std::nullopt};
             }
-            input.idempotencyKey = ik;
+            // The database's unique index compares these ASCII keys case-insensitively.
+            std::transform(ik.begin(), ik.end(), ik.begin(), [](char ch) {
+                return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch + ('a' - 'A')) : ch;
+            });
+            input.idempotencyKey = std::move(ik);
         }
     }
 
@@ -271,7 +314,29 @@ PublicOrderServiceResult<PublicOrderPlacePayload> PublicOrderService::placeOrder
         input.items.push_back(std::move(itemIn));
     }
 
-    input.requestHash = buildCanonicalRequestHash(raw, slug);
+    std::optional<std::string> recoveryTokenHash;
+    if (raw.recoveryToken) {
+        if (!input.qrTokenHash || !input.idempotencyKey || !isValidRecoveryToken(*raw.recoveryToken)) {
+            return {false, PublicOrderErrorCode::ValidationError,
+                    "Recovery requires a QR order, an idempotency key, and a 64-character lowercase hex token",
+                    std::nullopt};
+        }
+        recoveryTokenHash = utils::Crypto::sha256Hex(*raw.recoveryToken);
+    }
+    input.requestHash = buildCanonicalRequestHash(input, recoveryTokenHash);
+
+    std::optional<std::string> generatedRawSessionToken;
+    if (input.qrTokenHash) {
+        if (recoveryTokenHash) {
+            // Include the private proof itself so database digests cannot reconstruct the token.
+            generatedRawSessionToken = utils::Crypto::hmacSha256Hex(
+                recoveryKey_, input.requestHash + ":" + *raw.recoveryToken + ":" + *input.idempotencyKey);
+            input.recoverableQrSession = true;
+        } else {
+            generatedRawSessionToken = utils::Crypto::generateRandomTokenHex(32);
+        }
+        input.generatedSessionTokenHash = utils::Crypto::sha256Hex(*generatedRawSessionToken);
+    }
 
     const auto res = repo_->placePublicOrder(input, generateOrderNumber());
     using repositories::PublicOrderRepoStatus;
@@ -298,6 +363,9 @@ PublicOrderServiceResult<PublicOrderPlacePayload> PublicOrderService::placeOrder
             payload.isReplay = true;
             payload.replayStatus = res.replayStatus;
             payload.replayJson = res.replayJson;
+            if (res.recoverSessionToken) {
+                payload.sessionToken = generatedRawSessionToken;
+            }
             return {true, PublicOrderErrorCode::None, "Order replayed", std::move(payload)};
         }
         case PublicOrderRepoStatus::IdempotencyConflict:
@@ -313,6 +381,10 @@ PublicOrderServiceResult<PublicOrderPlacePayload> PublicOrderService::placeOrder
         case PublicOrderRepoStatus::SessionClosed:
             return {false, PublicOrderErrorCode::SessionClosed,
                     "Dining session has already closed", std::nullopt};
+        case PublicOrderRepoStatus::SessionExpired:
+            return {false, PublicOrderErrorCode::SessionExpired,
+                    "Dining session expired. Scan the current table QR to open a new session.",
+                    std::nullopt};
         case PublicOrderRepoStatus::ItemUnavailable:
             return {false, PublicOrderErrorCode::ItemUnavailable,
                     "One or more selected menu items are currently unavailable", std::nullopt};
@@ -338,11 +410,15 @@ PublicOrderServiceResult<models::OrderRecord> PublicOrderService::getOrder(
                 "Valid dining sessionToken is required to view this order", std::nullopt};
     }
     const std::string stHash = utils::Crypto::sha256Hex(st);
-    auto ord = repo_->findPublicOrder(slug, orderId, stHash);
-    if (!ord.has_value()) {
+    auto result = repo_->findPublicOrder(slug, orderId, stHash);
+    if (result.status == repositories::PublicOrderRepoStatus::SessionExpired) {
+        return {false, PublicOrderErrorCode::SessionExpired, "Order tracking access has expired",
+                std::nullopt};
+    }
+    if (result.status != repositories::PublicOrderRepoStatus::Ok || !result.order.has_value()) {
         return {false, PublicOrderErrorCode::NotFound, "Order not found", std::nullopt};
     }
-    return {true, PublicOrderErrorCode::None, "OK", std::move(ord)};
+    return {true, PublicOrderErrorCode::None, "OK", std::move(result.order)};
 }
 
 }  // namespace restaurant::services

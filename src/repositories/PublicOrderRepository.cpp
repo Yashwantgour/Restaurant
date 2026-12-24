@@ -1,12 +1,15 @@
 #include "repositories/PublicOrderRepository.h"
 
+#include "models/PublicDiningSessionLifetime.h"
 #include "repositories/OrderSqlHelper.h"
 
 #include <drogon/orm/Exception.h>
 #include <json/json.h>
 
+#include <chrono>
 #include <cstdint>
 #include <iomanip>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -257,6 +260,121 @@ std::optional<models::OrderRecord> fetchOrderHydrated(const drogon::orm::DbClien
     return ord;
 }
 
+// MySQL provides the reference time at its DATETIME(3) precision. Keep the
+// duration policy in publicSessionLifetime so all authorization paths agree.
+const std::string kSessionLifetimeColumns =
+    "ds.status AS session_status, "
+    "TIMESTAMPDIFF(MICROSECOND, ds.opened_at, UTC_TIMESTAMP(3)) AS open_age_us, "
+    "TIMESTAMPDIFF(MICROSECOND, ds.closed_at, UTC_TIMESTAMP(3)) AS close_age_us ";
+
+models::PublicSessionLifetime sessionLifetime(const drogon::orm::Row& row) {
+    using std::chrono::microseconds;
+    std::optional<microseconds> ageSinceClose;
+    if (!row["close_age_us"].isNull()) {
+        ageSinceClose = microseconds{row["close_age_us"].as<std::int64_t>()};
+    }
+    return models::publicSessionLifetime(row["session_status"].as<std::string>(),
+                                        microseconds{row["open_age_us"].as<std::int64_t>()},
+                                        ageSinceClose);
+}
+
+std::optional<PlacePublicOrderRepoResult> rejectNonOpenSession(const drogon::orm::Row& row) {
+    const auto lifetime = sessionLifetime(row);
+    if (lifetime == models::PublicSessionLifetime::Open) {
+        return std::nullopt;
+    }
+    if (lifetime == models::PublicSessionLifetime::ClosedGrace) {
+        return PlacePublicOrderRepoResult{
+            PublicOrderRepoStatus::SessionClosed, std::nullopt, 409, "", false};
+    }
+    return PlacePublicOrderRepoResult{
+        PublicOrderRepoStatus::SessionExpired, std::nullopt, 401, "", false};
+}
+
+PlacePublicOrderRepoResult authorizeOrderReplay(
+    const drogon::orm::DbClientPtr& client,
+    std::uint64_t restaurantId,
+    const models::PlacePublicOrderInput& input,
+    const order_sql::IdempotencyClaimResult& replay) {
+    const bool usesSession = input.sessionTokenHash.has_value();
+    const auto context = usesSession
+        ? client->execSqlSync(
+            "SELECT t.table_id, t.status AS table_status, ds.session_id, " + kSessionLifetimeColumns +
+            "FROM restaurants r JOIN restaurant_tables t ON t.restaurant_id = r.restaurant_id "
+            "JOIN dining_sessions ds ON ds.restaurant_id = t.restaurant_id AND ds.table_id = t.table_id "
+            "WHERE r.restaurant_id = ? AND r.slug = ? AND r.status = 'ACTIVE' "
+            "AND ds.session_token_hash = ? LIMIT 1",
+            restaurantId, input.slug, *input.sessionTokenHash)
+        : client->execSqlSync(
+            "SELECT t.table_id, t.status AS table_status FROM restaurants r "
+            "JOIN restaurant_tables t ON t.restaurant_id = r.restaurant_id "
+            "WHERE r.restaurant_id = ? AND r.slug = ? AND r.status = 'ACTIVE' "
+            "AND t.qr_token_hash = ? LIMIT 1",
+            restaurantId, input.slug, input.qrTokenHash.value_or(""));
+    if (context.empty()) {
+        return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
+    }
+    if (usesSession) {
+        if (const auto rejected = rejectNonOpenSession(context[0])) {
+            return *rejected;
+        }
+    }
+    if (context[0]["table_status"].as<std::string>() == "INACTIVE") {
+        return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
+    }
+    if (replay.status == order_sql::IdempotencyClaimStatus::Conflict) {
+        return {PublicOrderRepoStatus::IdempotencyConflict, std::nullopt, 409, "", false};
+    }
+    if (!usesSession && (!input.recoverableQrSession || !input.generatedSessionTokenHash)) {
+        return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
+    }
+
+    Json::CharReaderBuilder builder;
+    const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+    Json::Value snapshot;
+    const auto& json = replay.replayJson;
+    if (!reader->parse(json.data(), json.data() + json.size(), &snapshot, nullptr) ||
+        !snapshot.isObject() || !snapshot["order"].isObject()) {
+        throw std::runtime_error("Invalid stored public order response");
+    }
+    const auto& order = snapshot["order"];
+    if (!order["orderId"].isUInt64() || !order["tableId"].isUInt64() ||
+        !order["sessionId"].isUInt64()) {
+        throw std::runtime_error("Stored public order response has no dining context");
+    }
+    const auto tableId = context[0]["table_id"].as<std::uint64_t>();
+    if (order["tableId"].asUInt64() != tableId ||
+        (usesSession && order["sessionId"].asUInt64() != context[0]["session_id"].as<std::uint64_t>())) {
+        return {PublicOrderRepoStatus::IdempotencyConflict, std::nullopt, 409, "", false};
+    }
+
+    if (!usesSession) {
+        // Recheck the QR and original order/session together before releasing the credential.
+        const auto tracking = client->execSqlSync(
+            "SELECT " + kSessionLifetimeColumns +
+            "FROM orders o JOIN restaurants r ON r.restaurant_id = o.restaurant_id "
+            "JOIN dining_sessions ds ON ds.restaurant_id = o.restaurant_id "
+            "AND ds.session_id = o.session_id AND ds.table_id = o.table_id "
+            "JOIN restaurant_tables t ON t.restaurant_id = ds.restaurant_id AND t.table_id = ds.table_id "
+            "WHERE o.restaurant_id = ? AND o.order_id = ? AND o.table_id = ? AND o.session_id = ? "
+            "AND r.slug = ? AND r.status = 'ACTIVE' AND t.status <> 'INACTIVE' "
+            "AND t.qr_token_hash = ? AND ds.session_token_hash = ? LIMIT 1",
+            restaurantId, order["orderId"].asUInt64(), tableId, order["sessionId"].asUInt64(),
+            input.slug, *input.qrTokenHash, *input.generatedSessionTokenHash);
+        if (tracking.empty()) {
+            return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
+        }
+        if (const auto rejected = rejectNonOpenSession(tracking[0])) {
+            if (rejected->status == PublicOrderRepoStatus::SessionClosed) {
+                return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 401, "", false};
+            }
+            return *rejected;
+        }
+    }
+    return {PublicOrderRepoStatus::IdempotencyReplay, std::nullopt,
+            replay.replayStatus, replay.replayJson, false, !usesSession};
+}
+
 }  // namespace
 
 MySqlPublicOrderRepository::MySqlPublicOrderRepository(std::shared_ptr<DrogonDatabase> database)
@@ -399,391 +517,418 @@ PublicSessionOpenRepoResult MySqlPublicOrderRepository::openPublicTableSession(
     const std::string& slug,
     const std::string& qrTokenHash,
     const std::string& sessionTokenHash) {
-    TransactionScope tx(db());
-    try {
-        const auto rows = tx->execSqlSync(
-            "SELECT r.restaurant_id, r.status AS rest_status, rt.table_id, rt.table_name, "
-            "rt.status AS table_status "
-            "FROM restaurants r "
-            "INNER JOIN restaurant_tables rt ON rt.restaurant_id = r.restaurant_id "
-            "WHERE r.slug = ? AND rt.qr_token_hash = ? LIMIT 1 FOR UPDATE",
-            slug, qrTokenHash);
-        if (rows.empty()) {
-            tx.rollback();
-            return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt};
-        }
-        const std::string restStatus = rows[0]["rest_status"].as<std::string>();
-        const std::string tblStatus = rows[0]["table_status"].as<std::string>();
-        if (restStatus != "ACTIVE" || tblStatus == "INACTIVE") {
-            tx.rollback();
-            return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt};
-        }
-
-        const auto restaurantId = rows[0]["restaurant_id"].as<std::uint64_t>();
-        const auto tableId = rows[0]["table_id"].as<std::uint64_t>();
-        const std::string tableName = rows[0]["table_name"].as<std::string>();
-
-        const auto ins = tx->execSqlSync(
-            "INSERT INTO dining_sessions (restaurant_id, table_id, session_token_hash, status) "
-            "VALUES (?, ?, ?, 'OPEN')",
-            restaurantId, tableId, sessionTokenHash);
-        const auto sessionId = ins.insertId();
-
-        if (tblStatus != "OCCUPIED") {
-            const std::string occ = "OCCUPIED";
-            tx->execSqlSync(
-                "UPDATE restaurant_tables SET status = ? WHERE restaurant_id = ? AND table_id = ?",
-                occ, restaurantId, tableId);
-        }
-
-        const std::string action = "PUBLIC_DINING_SESSION_OPENED";
-        const std::string entType = "dining_sessions";
-        const std::string entId = std::to_string(sessionId);
-        tx->execSqlSync(
-            "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
-            "VALUES (?, NULL, ?, ?, ?, JSON_OBJECT('tableId', ?))",
-            restaurantId, action, entType, entId, tableId);
-
-        const auto sRow = tx->execSqlSync(
-            "SELECT DATE_FORMAT(opened_at, '%Y-%m-%dT%H:%i:%sZ') AS opened_at "
-            "FROM dining_sessions WHERE session_id = ? LIMIT 1",
-            sessionId);
-
-        models::DiningSessionRecord rec;
-        rec.sessionId = sessionId;
-        rec.restaurantId = restaurantId;
-        rec.tableId = tableId;
-        rec.tableName = tableName;
-        rec.status = "OPEN";
-        rec.openedAt = sRow.empty() ? "" : sRow[0]["opened_at"].as<std::string>();
-
-        tx.commit();
-        return {PublicOrderRepoStatus::Ok, std::move(rec)};
-    } catch (...) {
-        tx.rollback();
-        throw;
-    }
-}
-
-PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
-    const models::PlacePublicOrderInput& input,
-    const std::string& generatedOrderNumber) {
-    TransactionScope tx(db());
-    try {
-        const auto restRows = tx->execSqlSync(
-            "SELECT restaurant_id, status, currency, CAST(tax_rate_percent AS CHAR) AS tax_rate_percent "
-            "FROM restaurants WHERE slug = ? LIMIT 1",
-            input.slug);
-        if (restRows.empty() || restRows[0]["status"].as<std::string>() != "ACTIVE") {
-            tx.rollback();
-            return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
-        }
-
-        const auto restaurantId = restRows[0]["restaurant_id"].as<std::uint64_t>();
-        const auto taxBps =
-            taxRateToBasisPoints(restRows[0]["tax_rate_percent"].as<std::string>());
-
-        if (input.idempotencyKey.has_value() && !input.idempotencyKey->empty()) {
-            const std::string scope = "public:order:" + std::to_string(restaurantId);
-            const auto idemRows = tx->execSqlSync(
-                "SELECT request_hash, response_status, response_json "
-                "FROM idempotency_keys WHERE scope = ? AND idempotency_key = ? FOR UPDATE",
-                scope, *input.idempotencyKey);
-            if (!idemRows.empty()) {
-                const std::string prevHash = idemRows[0]["request_hash"].as<std::string>();
-                if (prevHash != input.requestHash) {
-                    tx.rollback();
-                    return {PublicOrderRepoStatus::IdempotencyConflict, std::nullopt, 409, "", false};
-                }
-                const auto replayStatus = idemRows[0]["response_status"].as<std::uint16_t>();
-                const std::string replayJson = idemRows[0]["response_json"].as<std::string>();
-                tx.rollback();
-                return {PublicOrderRepoStatus::IdempotencyReplay, std::nullopt,
-                        replayStatus, replayJson, false};
-            }
-        }
-
-        std::uint64_t tableId = 0;
-        std::uint64_t sessionId = 0;
-        bool openedNewSession = false;
-
-        if (input.sessionTokenHash.has_value()) {
-            const auto sRows = tx->execSqlSync(
-                "SELECT ds.session_id, ds.table_id, ds.status AS session_status, "
+    const auto client = db();
+    return executeWithDeadlockRetry([&]() -> PublicSessionOpenRepoResult {
+        TransactionScope tx(client);
+        try {
+            const auto rows = tx->execSqlSync(
+                "SELECT r.restaurant_id, r.status AS rest_status, rt.table_id, rt.table_name, "
                 "rt.status AS table_status "
-                "FROM dining_sessions ds "
-                "INNER JOIN restaurant_tables rt ON rt.restaurant_id = ds.restaurant_id AND rt.table_id = ds.table_id "
-                "WHERE ds.restaurant_id = ? AND ds.session_token_hash = ? LIMIT 1 FOR UPDATE",
-                restaurantId, *input.sessionTokenHash);
-            if (sRows.empty()) {
+                "FROM restaurants r "
+                "INNER JOIN restaurant_tables rt ON rt.restaurant_id = r.restaurant_id "
+                "WHERE r.slug = ? AND rt.qr_token_hash = ? LIMIT 1 FOR UPDATE",
+                slug, qrTokenHash);
+            if (rows.empty()) {
                 tx.rollback();
-                return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 404, "", false};
+                return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt};
             }
-            if (sRows[0]["session_status"].as<std::string>() != "OPEN") {
+            const std::string restStatus = rows[0]["rest_status"].as<std::string>();
+            const std::string tblStatus = rows[0]["table_status"].as<std::string>();
+            if (restStatus != "ACTIVE" || tblStatus == "INACTIVE") {
                 tx.rollback();
-                return {PublicOrderRepoStatus::SessionClosed, std::nullopt, 409, "", false};
+                return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt};
             }
-            if (sRows[0]["table_status"].as<std::string>() == "INACTIVE") {
-                tx.rollback();
-                return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
-            }
-            sessionId = sRows[0]["session_id"].as<std::uint64_t>();
-            tableId = sRows[0]["table_id"].as<std::uint64_t>();
-        } else if (input.qrTokenHash.has_value() && input.generatedSessionTokenHash.has_value()) {
-            const auto tRows = tx->execSqlSync(
-                "SELECT table_id, status FROM restaurant_tables "
-                "WHERE restaurant_id = ? AND qr_token_hash = ? LIMIT 1 FOR UPDATE",
-                restaurantId, *input.qrTokenHash);
-            if (tRows.empty()) {
-                tx.rollback();
-                return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 404, "", false};
-            }
-            const std::string tStatus = tRows[0]["status"].as<std::string>();
-            if (tStatus == "INACTIVE") {
-                tx.rollback();
-                return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
-            }
-            tableId = tRows[0]["table_id"].as<std::uint64_t>();
 
-            const auto insSess = tx->execSqlSync(
+            const auto restaurantId = rows[0]["restaurant_id"].as<std::uint64_t>();
+            const auto tableId = rows[0]["table_id"].as<std::uint64_t>();
+            const std::string tableName = rows[0]["table_name"].as<std::string>();
+
+            const auto ins = tx->execSqlSync(
                 "INSERT INTO dining_sessions (restaurant_id, table_id, session_token_hash, status) "
                 "VALUES (?, ?, ?, 'OPEN')",
-                restaurantId, tableId, *input.generatedSessionTokenHash);
-            sessionId = insSess.insertId();
-            openedNewSession = true;
+                restaurantId, tableId, sessionTokenHash);
+            const auto sessionId = ins.insertId();
 
-            if (tStatus != "OCCUPIED") {
+            if (tblStatus != "OCCUPIED") {
                 const std::string occ = "OCCUPIED";
                 tx->execSqlSync(
                     "UPDATE restaurant_tables SET status = ? WHERE restaurant_id = ? AND table_id = ?",
                     occ, restaurantId, tableId);
             }
-        } else {
+
+            const std::string action = "PUBLIC_DINING_SESSION_OPENED";
+            const std::string entType = "dining_sessions";
+            const std::string entId = std::to_string(sessionId);
+            tx->execSqlSync(
+                "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
+                "VALUES (?, NULL, ?, ?, ?, JSON_OBJECT('tableId', ?))",
+                restaurantId, action, entType, entId, tableId);
+
+            const auto sRow = tx->execSqlSync(
+                "SELECT DATE_FORMAT(opened_at, '%Y-%m-%dT%H:%i:%sZ') AS opened_at "
+                "FROM dining_sessions WHERE session_id = ? LIMIT 1",
+                sessionId);
+
+            models::DiningSessionRecord rec;
+            rec.sessionId = sessionId;
+            rec.restaurantId = restaurantId;
+            rec.tableId = tableId;
+            rec.tableName = tableName;
+            rec.status = "OPEN";
+            rec.openedAt = sRow.empty() ? "" : sRow[0]["opened_at"].as<std::string>();
+
+            tx.commit();
+            return {PublicOrderRepoStatus::Ok, std::move(rec)};
+        } catch (...) {
             tx.rollback();
-            return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 400, "", false};
+            throw;
         }
+    });
+}
 
-        std::optional<std::uint64_t> customerId;
-        if (input.customer.has_value()) {
-            const std::string phoneVal = input.customer->phone.value_or("");
-            const std::string emailVal = input.customer->email.value_or("");
-            const auto cRes = tx->execSqlSync(
-                "INSERT INTO customers (restaurant_id, name, phone, email) "
-                "VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''))",
-                restaurantId, input.customer->name, phoneVal, emailVal);
-            customerId = cRes.insertId();
+PlacePublicOrderRepoResult MySqlPublicOrderRepository::placePublicOrder(
+    const models::PlacePublicOrderInput& input,
+    const std::string& generatedOrderNumber) {
+    const auto client = db();
+    const bool hasIdempotencyKey =
+        input.idempotencyKey.has_value() && !input.idempotencyKey->empty();
+
+    if (hasIdempotencyKey) {
+        const auto preRestRows = client->execSqlSync(
+            "SELECT restaurant_id, status FROM restaurants WHERE slug = ? LIMIT 1",
+            input.slug);
+        if (preRestRows.empty() || preRestRows[0]["status"].as<std::string>() != "ACTIVE") {
+            return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
         }
+        const std::string preScope =
+            "public:order:" + std::to_string(preRestRows[0]["restaurant_id"].as<std::uint64_t>());
+        if (const auto pre = order_sql::lookupCommittedIdempotency(
+                client, preScope, *input.idempotencyKey, input.requestHash);
+            pre.has_value()) {
+            return authorizeOrderReplay(
+                client, preRestRows[0]["restaurant_id"].as<std::uint64_t>(), input, *pre);
+        }
+    }
 
-        struct ComputedAddon {
-            std::uint64_t addonId{0};
-            std::string name;
-            std::string priceDecimal;
-            std::int64_t priceCents{0};
-        };
-        struct ComputedLine {
-            std::uint64_t itemId{0};
-            std::optional<std::uint64_t> variantId;
-            std::string itemName;
-            std::optional<std::string> variantName;
-            std::int64_t unitCents{0};
-            std::uint32_t quantity{1};
-            std::int64_t lineTotalCents{0};
-            std::optional<std::string> notes;
-            std::vector<ComputedAddon> addons;
-        };
-
-        std::vector<ComputedLine> computedLines;
-        computedLines.reserve(input.items.size());
-        std::int64_t subtotalCents = 0;
-
-        for (const auto& lineReq : input.items) {
-            const auto itemRows = tx->execSqlSync(
-                "SELECT item_id, name, CAST(price AS CHAR) AS price, availability_status "
-                "FROM menu_items WHERE restaurant_id = ? AND item_id = ? LIMIT 1",
-                restaurantId, lineReq.itemId);
-            if (itemRows.empty()) {
+    return executeWithDeadlockRetry([&]() -> PlacePublicOrderRepoResult {
+        TransactionScope tx(client);
+        try {
+            const auto restRows = tx->execSqlSync(
+                "SELECT restaurant_id, status, currency, CAST(tax_rate_percent AS CHAR) AS tax_rate_percent "
+                "FROM restaurants WHERE slug = ? LIMIT 1",
+                input.slug);
+            if (restRows.empty() || restRows[0]["status"].as<std::string>() != "ACTIVE") {
                 tx.rollback();
-                return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
+                return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
             }
-            if (itemRows[0]["availability_status"].as<std::string>() != "AVAILABLE") {
+
+            const auto restaurantId = restRows[0]["restaurant_id"].as<std::uint64_t>();
+            const auto taxBps =
+                taxRateToBasisPoints(restRows[0]["tax_rate_percent"].as<std::string>());
+            const std::string idemScope = "public:order:" + std::to_string(restaurantId);
+
+            if (hasIdempotencyKey) {
+                const auto claim = order_sql::claimOrReplayIdempotency(
+                    tx, client, idemScope, *input.idempotencyKey, input.requestHash);
+                if (claim.status != order_sql::IdempotencyClaimStatus::Claimed) {
+                    return authorizeOrderReplay(client, restaurantId, input, claim);
+                }
+            }
+
+            std::uint64_t tableId = 0;
+            std::uint64_t sessionId = 0;
+            bool openedNewSession = false;
+
+            if (input.sessionTokenHash.has_value()) {
+                const auto sRows = tx->execSqlSync(
+                    "SELECT ds.session_id, ds.table_id, rt.status AS table_status, " +
+                    kSessionLifetimeColumns +
+                    "FROM dining_sessions ds "
+                    "INNER JOIN restaurant_tables rt ON rt.restaurant_id = ds.restaurant_id AND rt.table_id = ds.table_id "
+                    "WHERE ds.restaurant_id = ? AND ds.session_token_hash = ? LIMIT 1 FOR UPDATE",
+                    restaurantId, *input.sessionTokenHash);
+                if (sRows.empty()) {
+                    tx.rollback();
+                    return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 404, "", false};
+                }
+                if (const auto rejected = rejectNonOpenSession(sRows[0])) {
+                    tx.rollback();
+                    return *rejected;
+                }
+                if (sRows[0]["table_status"].as<std::string>() == "INACTIVE") {
+                    tx.rollback();
+                    return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
+                }
+                sessionId = sRows[0]["session_id"].as<std::uint64_t>();
+                tableId = sRows[0]["table_id"].as<std::uint64_t>();
+            } else if (input.qrTokenHash.has_value() && input.generatedSessionTokenHash.has_value()) {
+                const auto tRows = tx->execSqlSync(
+                    "SELECT table_id, status FROM restaurant_tables "
+                    "WHERE restaurant_id = ? AND qr_token_hash = ? LIMIT 1 FOR UPDATE",
+                    restaurantId, *input.qrTokenHash);
+                if (tRows.empty()) {
+                    tx.rollback();
+                    return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 404, "", false};
+                }
+                const std::string tStatus = tRows[0]["status"].as<std::string>();
+                if (tStatus == "INACTIVE") {
+                    tx.rollback();
+                    return {PublicOrderRepoStatus::RestaurantInactive, std::nullopt, 404, "", false};
+                }
+                tableId = tRows[0]["table_id"].as<std::uint64_t>();
+
+                const auto insSess = tx->execSqlSync(
+                    "INSERT INTO dining_sessions (restaurant_id, table_id, session_token_hash, status) "
+                    "VALUES (?, ?, ?, 'OPEN')",
+                    restaurantId, tableId, *input.generatedSessionTokenHash);
+                sessionId = insSess.insertId();
+                openedNewSession = true;
+
+                if (tStatus != "OCCUPIED") {
+                    const std::string occ = "OCCUPIED";
+                    tx->execSqlSync(
+                        "UPDATE restaurant_tables SET status = ? WHERE restaurant_id = ? AND table_id = ?",
+                        occ, restaurantId, tableId);
+                }
+            } else {
+                tx.rollback();
+                return {PublicOrderRepoStatus::InvalidQrOrSession, std::nullopt, 400, "", false};
+            }
+
+            std::optional<std::uint64_t> customerId;
+            if (input.customer.has_value()) {
+                const std::string phoneVal = input.customer->phone.value_or("");
+                const std::string emailVal = input.customer->email.value_or("");
+                const auto cRes = tx->execSqlSync(
+                    "INSERT INTO customers (restaurant_id, name, phone, email) "
+                    "VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''))",
+                    restaurantId, input.customer->name, phoneVal, emailVal);
+                customerId = cRes.insertId();
+            }
+
+            struct ComputedAddon {
+                std::uint64_t addonId{0};
+                std::string name;
+                std::string priceDecimal;
+                std::int64_t priceCents{0};
+            };
+            struct ComputedLine {
+                std::uint64_t itemId{0};
+                std::optional<std::uint64_t> variantId;
+                std::string itemName;
+                std::optional<std::string> variantName;
+                std::int64_t unitCents{0};
+                std::uint32_t quantity{1};
+                std::int64_t lineTotalCents{0};
+                std::optional<std::string> notes;
+                std::vector<ComputedAddon> addons;
+            };
+
+            std::vector<ComputedLine> computedLines;
+            computedLines.reserve(input.items.size());
+            std::int64_t subtotalCents = 0;
+
+            for (const auto& lineReq : input.items) {
+                const auto itemRows = tx->execSqlSync(
+                    "SELECT item_id, name, CAST(price AS CHAR) AS price, availability_status "
+                    "FROM menu_items WHERE restaurant_id = ? AND item_id = ? LIMIT 1",
+                    restaurantId, lineReq.itemId);
+                if (itemRows.empty()) {
+                    tx.rollback();
+                    return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
+                }
+                if (itemRows[0]["availability_status"].as<std::string>() != "AVAILABLE") {
+                    tx.rollback();
+                    return {PublicOrderRepoStatus::ItemUnavailable, std::nullopt, 409, "", false};
+                }
+
+                ComputedLine line;
+                line.itemId = lineReq.itemId;
+                line.itemName = itemRows[0]["name"].as<std::string>();
+                line.unitCents = decimalToCents(itemRows[0]["price"].as<std::string>());
+                line.quantity = lineReq.quantity;
+                line.notes = lineReq.notes;
+
+                if (lineReq.variantId.has_value()) {
+                    const auto varRows = tx->execSqlSync(
+                        "SELECT variant_id, name, CAST(price_delta AS CHAR) AS price_delta "
+                        "FROM item_variants "
+                        "WHERE restaurant_id = ? AND item_id = ? AND variant_id = ? AND is_active = 1 "
+                        "LIMIT 1",
+                        restaurantId, lineReq.itemId, *lineReq.variantId);
+                    if (varRows.empty()) {
+                        tx.rollback();
+                        return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
+                    }
+                    line.variantId = *lineReq.variantId;
+                    line.variantName = varRows[0]["name"].as<std::string>();
+                    line.unitCents += decimalToCents(varRows[0]["price_delta"].as<std::string>());
+                }
+
+                if (line.unitCents < 0) {
+                    line.unitCents = 0;
+                }
+
+                std::int64_t addonSumCents = 0;
+                for (const auto addonId : lineReq.addonIds) {
+                    const auto aoRows = tx->execSqlSync(
+                        "SELECT ao.addon_id, ao.name, CAST(ao.price AS CHAR) AS price "
+                        "FROM item_addons ia "
+                        "INNER JOIN add_ons ao ON ao.restaurant_id = ia.restaurant_id AND ao.addon_id = ia.addon_id "
+                        "WHERE ia.restaurant_id = ? AND ia.item_id = ? AND ia.addon_id = ? AND ao.is_active = 1 "
+                        "LIMIT 1",
+                        restaurantId, lineReq.itemId, addonId);
+                    if (aoRows.empty()) {
+                        tx.rollback();
+                        return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
+                    }
+                    ComputedAddon ca;
+                    ca.addonId = addonId;
+                    ca.name = aoRows[0]["name"].as<std::string>();
+                    ca.priceDecimal = aoRows[0]["price"].as<std::string>();
+                    ca.priceCents = decimalToCents(ca.priceDecimal);
+                    addonSumCents += ca.priceCents;
+                    line.addons.push_back(std::move(ca));
+                }
+
+                line.lineTotalCents =
+                    (line.unitCents + addonSumCents) * static_cast<std::int64_t>(line.quantity);
+                subtotalCents += line.lineTotalCents;
+                computedLines.push_back(std::move(line));
+            }
+
+            const std::int64_t taxCents = (subtotalCents * taxBps + 5000) / 10000;
+            const std::int64_t totalCents = subtotalCents + taxCents;
+
+            const std::string subtotalDec = centsToDecimal(subtotalCents);
+            const std::string taxDec = centsToDecimal(taxCents);
+            const std::string discountDec = "0.00";
+            const std::string totalDec = centsToDecimal(totalCents);
+            const std::string orderNotes = input.notes.value_or("");
+            const std::string source = "QR_CUSTOMER";
+            const std::string statusPlaced = "PLACED";
+            const std::string payUnpaid = "UNPAID";
+
+            std::uint64_t orderId = 0;
+            if (customerId.has_value()) {
+                const auto oRes = tx->execSqlSync(
+                    "INSERT INTO orders (restaurant_id, customer_id, table_id, session_id, order_number, "
+                    "order_source, status, payment_status, subtotal, tax_amount, discount_amount, total_amount, notes) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))",
+                    restaurantId, *customerId, tableId, sessionId, generatedOrderNumber,
+                    source, statusPlaced, payUnpaid, subtotalDec, taxDec, discountDec, totalDec, orderNotes);
+                orderId = oRes.insertId();
+            } else {
+                const auto oRes = tx->execSqlSync(
+                    "INSERT INTO orders (restaurant_id, customer_id, table_id, session_id, order_number, "
+                    "order_source, status, payment_status, subtotal, tax_amount, discount_amount, total_amount, notes) "
+                    "VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))",
+                    restaurantId, tableId, sessionId, generatedOrderNumber,
+                    source, statusPlaced, payUnpaid, subtotalDec, taxDec, discountDec, totalDec, orderNotes);
+                orderId = oRes.insertId();
+            }
+
+            for (const auto& line : computedLines) {
+                const std::string unitPriceDec = centsToDecimal(line.unitCents);
+                const std::string lineTotalDec = centsToDecimal(line.lineTotalCents);
+                const std::string varNameVal = line.variantName.value_or("");
+                const std::string lineNotesVal = line.notes.value_or("");
+
+                std::uint64_t orderItemId = 0;
+                if (line.variantId.has_value()) {
+                    const auto oiRes = tx->execSqlSync(
+                        "INSERT INTO order_items (restaurant_id, order_id, item_id, variant_id, "
+                        "item_name_snapshot, variant_name_snapshot, unit_price_snapshot, quantity, line_total, notes) "
+                        "VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''))",
+                        restaurantId, orderId, line.itemId, *line.variantId,
+                        line.itemName, varNameVal, unitPriceDec, line.quantity, lineTotalDec, lineNotesVal);
+                    orderItemId = oiRes.insertId();
+                } else {
+                    const auto oiRes = tx->execSqlSync(
+                        "INSERT INTO order_items (restaurant_id, order_id, item_id, variant_id, "
+                        "item_name_snapshot, variant_name_snapshot, unit_price_snapshot, quantity, line_total, notes) "
+                        "VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, ?, NULLIF(?, ''))",
+                        restaurantId, orderId, line.itemId,
+                        line.itemName, unitPriceDec, line.quantity, lineTotalDec, lineNotesVal);
+                    orderItemId = oiRes.insertId();
+                }
+
+                for (const auto& a : line.addons) {
+                    tx->execSqlSync(
+                        "INSERT INTO order_item_addons (restaurant_id, order_item_id, addon_id, "
+                        "addon_name_snapshot, price_snapshot) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        restaurantId, orderItemId, a.addonId, a.name, a.priceDecimal);
+                }
+            }
+
+            order_sql::createKitchenTicketForOrder(tx.tx(), restaurantId, orderId);
+
+            const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
+                tx.tx(), restaurantId, orderId, statusPlaced, std::nullopt);
+            if (!invRes.ok) {
                 tx.rollback();
                 return {PublicOrderRepoStatus::ItemUnavailable, std::nullopt, 409, "", false};
             }
 
-            ComputedLine line;
-            line.itemId = lineReq.itemId;
-            line.itemName = itemRows[0]["name"].as<std::string>();
-            line.unitCents = decimalToCents(itemRows[0]["price"].as<std::string>());
-            line.quantity = lineReq.quantity;
-            line.notes = lineReq.notes;
-
-            if (lineReq.variantId.has_value()) {
-                const auto varRows = tx->execSqlSync(
-                    "SELECT variant_id, name, CAST(price_delta AS CHAR) AS price_delta "
-                    "FROM item_variants "
-                    "WHERE restaurant_id = ? AND item_id = ? AND variant_id = ? AND is_active = 1 "
-                    "LIMIT 1",
-                    restaurantId, lineReq.itemId, *lineReq.variantId);
-                if (varRows.empty()) {
-                    tx.rollback();
-                    return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
-                }
-                line.variantId = *lineReq.variantId;
-                line.variantName = varRows[0]["name"].as<std::string>();
-                line.unitCents += decimalToCents(varRows[0]["price_delta"].as<std::string>());
-            }
-
-            if (line.unitCents < 0) {
-                line.unitCents = 0;
-            }
-
-            std::int64_t addonSumCents = 0;
-            for (const auto addonId : lineReq.addonIds) {
-                const auto aoRows = tx->execSqlSync(
-                    "SELECT ao.addon_id, ao.name, CAST(ao.price AS CHAR) AS price "
-                    "FROM item_addons ia "
-                    "INNER JOIN add_ons ao ON ao.restaurant_id = ia.restaurant_id AND ao.addon_id = ia.addon_id "
-                    "WHERE ia.restaurant_id = ? AND ia.item_id = ? AND ia.addon_id = ? AND ao.is_active = 1 "
-                    "LIMIT 1",
-                    restaurantId, lineReq.itemId, addonId);
-                if (aoRows.empty()) {
-                    tx.rollback();
-                    return {PublicOrderRepoStatus::InvalidMenuSelection, std::nullopt, 400, "", false};
-                }
-                ComputedAddon ca;
-                ca.addonId = addonId;
-                ca.name = aoRows[0]["name"].as<std::string>();
-                ca.priceDecimal = aoRows[0]["price"].as<std::string>();
-                ca.priceCents = decimalToCents(ca.priceDecimal);
-                addonSumCents += ca.priceCents;
-                line.addons.push_back(std::move(ca));
-            }
-
-            line.lineTotalCents =
-                (line.unitCents + addonSumCents) * static_cast<std::int64_t>(line.quantity);
-            subtotalCents += line.lineTotalCents;
-            computedLines.push_back(std::move(line));
-        }
-
-        const std::int64_t taxCents = (subtotalCents * taxBps + 5000) / 10000;
-        const std::int64_t totalCents = subtotalCents + taxCents;
-
-        const std::string subtotalDec = centsToDecimal(subtotalCents);
-        const std::string taxDec = centsToDecimal(taxCents);
-        const std::string discountDec = "0.00";
-        const std::string totalDec = centsToDecimal(totalCents);
-        const std::string orderNotes = input.notes.value_or("");
-        const std::string source = "QR_CUSTOMER";
-        const std::string statusPlaced = "PLACED";
-        const std::string payUnpaid = "UNPAID";
-
-        std::uint64_t orderId = 0;
-        if (customerId.has_value()) {
-            const auto oRes = tx->execSqlSync(
-                "INSERT INTO orders (restaurant_id, customer_id, table_id, session_id, order_number, "
-                "order_source, status, payment_status, subtotal, tax_amount, discount_amount, total_amount, notes) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))",
-                restaurantId, *customerId, tableId, sessionId, generatedOrderNumber,
-                source, statusPlaced, payUnpaid, subtotalDec, taxDec, discountDec, totalDec, orderNotes);
-            orderId = oRes.insertId();
-        } else {
-            const auto oRes = tx->execSqlSync(
-                "INSERT INTO orders (restaurant_id, customer_id, table_id, session_id, order_number, "
-                "order_source, status, payment_status, subtotal, tax_amount, discount_amount, total_amount, notes) "
-                "VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))",
-                restaurantId, tableId, sessionId, generatedOrderNumber,
-                source, statusPlaced, payUnpaid, subtotalDec, taxDec, discountDec, totalDec, orderNotes);
-            orderId = oRes.insertId();
-        }
-
-        for (const auto& line : computedLines) {
-            const std::string unitPriceDec = centsToDecimal(line.unitCents);
-            const std::string lineTotalDec = centsToDecimal(line.lineTotalCents);
-            const std::string varNameVal = line.variantName.value_or("");
-            const std::string lineNotesVal = line.notes.value_or("");
-
-            std::uint64_t orderItemId = 0;
-            if (line.variantId.has_value()) {
-                const auto oiRes = tx->execSqlSync(
-                    "INSERT INTO order_items (restaurant_id, order_id, item_id, variant_id, "
-                    "item_name_snapshot, variant_name_snapshot, unit_price_snapshot, quantity, line_total, notes) "
-                    "VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''))",
-                    restaurantId, orderId, line.itemId, *line.variantId,
-                    line.itemName, varNameVal, unitPriceDec, line.quantity, lineTotalDec, lineNotesVal);
-                orderItemId = oiRes.insertId();
-            } else {
-                const auto oiRes = tx->execSqlSync(
-                    "INSERT INTO order_items (restaurant_id, order_id, item_id, variant_id, "
-                    "item_name_snapshot, variant_name_snapshot, unit_price_snapshot, quantity, line_total, notes) "
-                    "VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, ?, NULLIF(?, ''))",
-                    restaurantId, orderId, line.itemId,
-                    line.itemName, unitPriceDec, line.quantity, lineTotalDec, lineNotesVal);
-                orderItemId = oiRes.insertId();
-            }
-
-            for (const auto& a : line.addons) {
-                tx->execSqlSync(
-                    "INSERT INTO order_item_addons (restaurant_id, order_item_id, addon_id, "
-                    "addon_name_snapshot, price_snapshot) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    restaurantId, orderItemId, a.addonId, a.name, a.priceDecimal);
-            }
-        }
-
-        order_sql::createKitchenTicketForOrder(tx.tx(), restaurantId, orderId);
-
-        const auto invRes = order_sql::syncInventoryForOrderLifecycleLocked(
-            tx.tx(), restaurantId, orderId, statusPlaced, std::nullopt);
-        if (!invRes.ok) {
-            tx.rollback();
-            return {PublicOrderRepoStatus::ItemUnavailable, std::nullopt, 409, "", false};
-        }
-
-        const std::string reason = "Customer placed QR order";
-        tx->execSqlSync(
-            "INSERT INTO order_status_history (restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "
-            "VALUES (?, ?, NULL, ?, NULL, ?)",
-            restaurantId, orderId, statusPlaced, reason);
-
-        const std::string auditAction = "ORDER_PLACED";
-        const std::string auditEnt = "orders";
-        const std::string auditEntId = std::to_string(orderId);
-        tx->execSqlSync(
-            "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
-            "VALUES (?, NULL, ?, ?, ?, JSON_OBJECT('orderNumber', ?, 'totalAmount', ?))",
-            restaurantId, auditAction, auditEnt, auditEntId, generatedOrderNumber, totalDec);
-
-        auto hydrated = fetchOrderHydrated(tx.tx(), restaurantId, orderId);
-        if (!hydrated.has_value()) {
-            tx.rollback();
-            throw std::runtime_error("Failed to reload created order");
-        }
-
-        if (input.idempotencyKey.has_value() && !input.idempotencyKey->empty()) {
-            const std::string scope = "public:order:" + std::to_string(restaurantId);
-            const std::uint16_t status201 = 201;
-            const std::string respJson = serializeOrderSnapshotJson(*hydrated);
+            const std::string reason = "Customer placed QR order";
             tx->execSqlSync(
-                "INSERT INTO idempotency_keys (scope, idempotency_key, request_hash, response_status, response_json) "
-                "VALUES (?, ?, ?, ?, ?)",
-                scope, *input.idempotencyKey, input.requestHash, status201, respJson);
-        }
+                "INSERT INTO order_status_history (restaurant_id, order_id, old_status, new_status, changed_by_user_id, reason) "
+                "VALUES (?, ?, NULL, ?, NULL, ?)",
+                restaurantId, orderId, statusPlaced, reason);
 
-        tx.commit();
-        return {PublicOrderRepoStatus::Ok, std::move(hydrated), 201, "", openedNewSession};
-    } catch (...) {
-        tx.rollback();
-        throw;
-    }
+            const std::string auditAction = "ORDER_PLACED";
+            const std::string auditEnt = "orders";
+            const std::string auditEntId = std::to_string(orderId);
+            tx->execSqlSync(
+                "INSERT INTO audit_logs (restaurant_id, actor_user_id, action, entity_type, entity_id, metadata_json) "
+                "VALUES (?, NULL, ?, ?, ?, JSON_OBJECT('orderNumber', ?, 'totalAmount', ?))",
+                restaurantId, auditAction, auditEnt, auditEntId, generatedOrderNumber, totalDec);
+
+            auto hydrated = fetchOrderHydrated(tx.tx(), restaurantId, orderId);
+            if (!hydrated.has_value()) {
+                tx.rollback();
+                throw std::runtime_error("Failed to reload created order");
+            }
+
+            if (hasIdempotencyKey) {
+                const std::uint16_t status201 = 201;
+                const std::string respJson = serializeOrderSnapshotJson(*hydrated);
+                order_sql::finalizeIdempotencySlotLocked(
+                    tx.tx(), idemScope, *input.idempotencyKey, status201, respJson);
+            }
+
+            // The initial locking read can wait, and pricing/writes take time.
+            // Check the existing session against the database clock once more before commit.
+            if (!openedNewSession) {
+                const auto finalSession = tx->execSqlSync(
+                    "SELECT " + kSessionLifetimeColumns +
+                    "FROM dining_sessions ds WHERE ds.restaurant_id = ? AND ds.session_id = ? FOR UPDATE",
+                    restaurantId, sessionId);
+                if (finalSession.empty()) {
+                    throw std::runtime_error("Dining session disappeared before order commit");
+                }
+                if (const auto rejected = rejectNonOpenSession(finalSession[0])) {
+                    tx.rollback();
+                    return *rejected;
+                }
+            }
+            tx.commit();
+            return {PublicOrderRepoStatus::Ok, std::move(hydrated), 201, "", openedNewSession};
+        } catch (...) {
+            tx.rollback();
+            throw;
+        }
+    });
 }
 
-std::optional<models::OrderRecord> MySqlPublicOrderRepository::findPublicOrder(
+FindPublicOrderRepoResult MySqlPublicOrderRepository::findPublicOrder(
     const std::string& slug,
     std::uint64_t orderId,
     const std::string& sessionTokenHash) {
     const auto client = db();
     const auto rows = client->execSqlSync(
-        "SELECT o.restaurant_id "
+        "SELECT o.restaurant_id, " + kSessionLifetimeColumns +
         "FROM orders o "
         "INNER JOIN restaurants r ON r.restaurant_id = o.restaurant_id "
         "INNER JOIN dining_sessions ds ON ds.restaurant_id = o.restaurant_id AND ds.session_id = o.session_id "
@@ -791,9 +936,16 @@ std::optional<models::OrderRecord> MySqlPublicOrderRepository::findPublicOrder(
         "AND ds.session_token_hash = ? LIMIT 1",
         slug, orderId, sessionTokenHash);
     if (rows.empty()) {
-        return std::nullopt;
+        return {};
     }
-    return fetchOrderHydrated(client, rows[0]["restaurant_id"].as<std::uint64_t>(), orderId);
+    if (sessionLifetime(rows[0]) == models::PublicSessionLifetime::Expired) {
+        return {PublicOrderRepoStatus::SessionExpired, std::nullopt};
+    }
+    auto order = fetchOrderHydrated(client, rows[0]["restaurant_id"].as<std::uint64_t>(), orderId);
+    if (!order) {
+        return {};
+    }
+    return {PublicOrderRepoStatus::Ok, std::move(order)};
 }
 
 }  // namespace restaurant::repositories

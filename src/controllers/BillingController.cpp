@@ -114,6 +114,9 @@ Json::Value mutationToJson(const services::PaymentMutationPayload& payload,
     if (payload.idempotentReplay) {
         out["idempotentReplay"] = true;
     }
+    if (!payload.providerEventStatus.empty()) {
+        out["providerEventStatus"] = payload.providerEventStatus;
+    }
     if (payload.payment.has_value()) {
         out["payment"] = dto::paymentToJson(*payload.payment);
     }
@@ -423,30 +426,30 @@ void BillingController::verifyPayment(
         return;
     }
 
-    std::optional<std::string> providerOrderId;
-    std::optional<std::string> providerPaymentId;
+    std::optional<std::string> providerEvent;
     std::optional<std::string> signature;
-    if (!readOptionalString(*json, "providerOrderId", providerOrderId, fieldErr) ||
-        !readOptionalString(*json, "providerPaymentId", providerPaymentId, fieldErr) ||
+    if (!readOptionalString(*json, "providerEvent", providerEvent, fieldErr) ||
         !readOptionalString(*json, "signature", signature, fieldErr)) {
         callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
+        return;
+    }
+    if (!providerEvent || providerEvent->empty() || !signature || signature->empty()) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                           "A signed providerEvent is required"));
         return;
     }
 
     try {
         const auto res = billingService_->verifyOnlinePayment(
-            *auth.context, paymentId,
-            providerOrderId.value_or(""),
-            providerPaymentId.value_or(""),
-            signature.value_or(""));
+            *auth.context, paymentId, *providerEvent, *signature);
         if (!res.ok || !res.data.has_value()) {
             callback(mapBillingError(res.errorCode, res.message));
             return;
         }
         callback(drogon::HttpResponse::newHttpJsonResponse(mutationToJson(*res.data)));
-    } catch (const std::exception& ex) {
+    } catch (const std::exception&) {
         utils::Logger::instance().error("BillingController",
-                                        std::string("verifyPayment error: ") + ex.what());
+                                        "Provider payment verification transaction failed");
         callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
                            "Unable to verify payment"));
     }
@@ -473,42 +476,17 @@ void BillingController::webhook(
     const std::string rawBody(req->body());
     const std::string sigHeader = req->getHeader("x-payment-signature");
 
-    const auto json = req->getJsonObject();
-    if (!json || !json->isObject()) {
-        callback(jsonError(drogon::k400BadRequest, "INVALID_JSON",
-                           "Webhook body must be a JSON object"));
-        return;
-    }
-
-    std::optional<std::string> eventId;
-    std::optional<std::string> eventType;
-    std::optional<std::string> providerOrderId;
-    std::optional<std::string> providerPaymentId;
-    std::string fieldErr;
-    if (!readOptionalString(*json, "eventId", eventId, fieldErr) ||
-        !readOptionalString(*json, "eventType", eventType, fieldErr) ||
-        !readOptionalString(*json, "providerOrderId", providerOrderId, fieldErr) ||
-        !readOptionalString(*json, "providerPaymentId", providerPaymentId, fieldErr)) {
-        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
-        return;
-    }
-
     try {
-        const auto res = billingService_->processWebhook(
-            rawBody, sigHeader,
-            eventId.value_or(""),
-            eventType.value_or(""),
-            providerOrderId,
-            providerPaymentId);
+        const auto res = billingService_->processWebhook(rawBody, sigHeader);
         if (!res.ok || !res.data.has_value()) {
             callback(mapBillingError(res.errorCode, res.message));
             return;
         }
         callback(drogon::HttpResponse::newHttpJsonResponse(
             mutationToJson(*res.data, res.message)));
-    } catch (const std::exception& ex) {
+    } catch (const std::exception&) {
         utils::Logger::instance().error("BillingController",
-                                        std::string("webhook error: ") + ex.what());
+                                        "Provider webhook transaction failed");
         callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
                            "Unable to process webhook"));
     }
@@ -547,6 +525,11 @@ void BillingController::refundPayment(
             return;
         }
         std::string fieldErr;
+        if (json->isMember("amount")) {
+            callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR",
+                               "Local refunds always record the full settled amount"));
+            return;
+        }
         if (!readOptionalString(*json, "reason", reason, fieldErr)) {
             callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
             return;

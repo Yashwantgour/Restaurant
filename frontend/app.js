@@ -8,6 +8,7 @@
     verifyTab: document.getElementById("verifyTab"),
     loginSessionResult: document.getElementById("loginSessionResult"),
     verifyEmailForm: document.getElementById("verifyEmailForm"),
+    resendVerificationForm: document.getElementById("resendVerificationForm"),
     acceptInviteForm: document.getElementById("acceptInviteForm"),
     customerLaunchForm: document.getElementById("customerLaunchForm"),
   };
@@ -107,12 +108,10 @@
         method: "POST",
         body: JSON.stringify(payload),
       });
-      const rName = data.restaurant?.restaurantName || payload.restaurantName;
-      const rSlug = data.restaurant?.slug || "";
       els.registerTab.reset();
-      showNotice(
-        `Workspace "${rName}" (${rSlug}) created on Free plan! Verify email before signing in.`
-      );
+      document.getElementById("resendVerificationEmail").value = payload.email;
+      document.querySelector('.tab-btn[data-tab="verifyTab"]').click();
+      showNotice(data.message);
     } catch (err) {
       showError(err.message);
     }
@@ -182,9 +181,28 @@
         body: JSON.stringify({ token }),
       });
       els.verifyEmailForm.reset();
+      document.querySelector('.tab-btn[data-tab="loginTab"]').click();
       showNotice(data.message || "Email verified! You can now sign in.");
     } catch (err) {
       showError(err.message);
+    }
+  });
+
+  els.resendVerificationForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = els.resendVerificationForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      const email = document.getElementById("resendVerificationEmail").value.trim();
+      const data = await api("/auth/resend-verification", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      showNotice(data.message);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      button.disabled = false;
     }
   });
 
@@ -211,9 +229,18 @@
     const qr = document.getElementById("launchQrInput").value.trim();
     const params = new URLSearchParams();
     if (slug) params.set("slug", slug);
-    if (qr) params.set("qr", qr);
-    window.location.href = "/customer/" + (params.toString() ? `?${params.toString()}` : "");
+    const landing = new URL("/customer/", window.location.origin);
+    landing.search = params.toString();
+    if (qr) landing.hash = new URLSearchParams({ qr }).toString();
+    window.location.href = landing.href;
   });
 
+  const verificationToken = new URLSearchParams(window.location.hash.slice(1)).get("verify-token");
+  if (verificationToken) {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    document.querySelector('.tab-btn[data-tab="verifyTab"]').click();
+    document.getElementById("verifyTokenInput").value = verificationToken;
+    els.verifyEmailForm.querySelector("button[type=submit]").focus();
+  }
   checkHealth();
 })();

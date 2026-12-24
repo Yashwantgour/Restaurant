@@ -1,6 +1,7 @@
 #include "services/EmployeeService.h"
 
 #include "utils/Crypto.h"
+#include "utils/Logger.h"
 #include "validators/AuthValidator.h"
 
 #include <algorithm>
@@ -129,16 +130,21 @@ EmployeeResult EmployeeService::inviteEmployee(const middleware::TenantContext& 
     const auto repoRes = repo_->inviteOrCreateEmployee(ctx, input);
     switch (repoRes.status) {
         case repositories::InviteEmployeeRepoStatus::Created: {
-            if (repoRes.newUserCreated && rawInviteToken.has_value()) {
-                const std::string inviteUrl =
-                    frontendBaseUrl_ + "/accept-invite?token=" + *rawInviteToken;
-                emailSender_->sendEmployeeInviteEmail(
-                    normalizedEmail, cleanedName, role, inviteUrl, *rawInviteToken);
-            }
             EmployeeResult out;
             out.ok = true;
             out.message = "Employee added to restaurant workspace";
             out.employee = repoRes.employee;
+            if (repoRes.newUserCreated && rawInviteToken.has_value()) {
+                const std::string inviteUrl =
+                    frontendBaseUrl_ + "/accept-invite?token=" + *rawInviteToken;
+                try {
+                    emailSender_->sendEmployeeInviteEmail(
+                        normalizedEmail, cleanedName, role, inviteUrl, *rawInviteToken);
+                } catch (const std::exception&) {
+                    utils::Logger::instance().warn("EmployeeService", "Employee invitation email delivery failed");
+                    out.message = "Employee added to restaurant workspace. Invitation email delivery failed.";
+                }
+            }
             return out;
         }
         case repositories::InviteEmployeeRepoStatus::AlreadyMember:

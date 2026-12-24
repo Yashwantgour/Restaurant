@@ -282,6 +282,45 @@ void AuthController::verifyEmail(
     }
 }
 
+void AuthController::resendVerificationEmail(
+    const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!checkRateLimit(req, rateLimiter_, "auth:resend-verification", callback)) return;
+    if (!authService_) {
+        callback(jsonError(drogon::k500InternalServerError, "SERVICE_UNAVAILABLE",
+                           "Auth service is not configured"));
+        return;
+    }
+
+    const auto json = req->getJsonObject();
+    if (!json || !json->isObject()) {
+        callback(jsonError(drogon::k400BadRequest, "INVALID_JSON", "Expected JSON object body"));
+        return;
+    }
+    std::string email;
+    std::string fieldError;
+    if (!readOptionalStringField(*json, "email", email, fieldError)) {
+        callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldError));
+        return;
+    }
+    try {
+        const auto result = authService_->resendVerificationEmail(email);
+        if (!result.ok) {
+            callback(mapAuthError(result));
+            return;
+        }
+        Json::Value body;
+        body["message"] = result.message;
+        auto response = drogon::HttpResponse::newHttpJsonResponse(body);
+        response->setStatusCode(drogon::k202Accepted);
+        callback(response);
+    } catch (const std::exception&) {
+        utils::Logger::instance().error("AuthController", "Verification resend request failed");
+        callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
+                           "Unable to process verification request"));
+    }
+}
+
 void AuthController::login(
     const drogon::HttpRequestPtr& req,
     std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {

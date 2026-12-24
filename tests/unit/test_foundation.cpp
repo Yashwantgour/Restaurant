@@ -1,15 +1,20 @@
 #include "config/AppConfig.h"
 #include "controllers/HealthController.h"
 #include "repositories/Database.h"
+#include "utils/Crypto.h"
 #include "utils/Logger.h"
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -94,6 +99,32 @@ TEST(AppConfigTest, RejectsMalformedNumericEnvValues) {
     unsetEnvVar("APP_THREADS");
 }
 
+TEST(AppConfigTest, RequiresStrongPrivateSigningSecretWhenPaymentAccountIsConfigured) {
+    restaurant::config::AppConfig cfg;
+    cfg.appEnv = "production";
+    cfg.jwtAccessSecret = restaurant::utils::Crypto::generateRandomTokenHex(32);
+    cfg.jwtRefreshSecret = restaurant::utils::Crypto::generateRandomTokenHex(32);
+
+    EXPECT_NO_THROW(cfg.validate());
+    cfg.paymentProviderAccountId = "acct_isolated_fixture";
+    const std::string invalidSecrets[] = {
+        "", std::string(48, ' '), "short",
+        "change_me_payment_webhook_secret_32_chars",
+        "dev_only_payment_webhook_secret_min_32_chars",
+        "Example-Signing-PLACEHOLDER-With-Many-Characters-12345",
+        "abcdefghijklmnopqrstuvwxyz0123456789",
+        "r7P!f4WzD9%v5T2jKxr7P!f4WzD9%v5T2jKx"
+    };
+    for (const auto& invalidSecret : invalidSecrets) {
+        cfg.paymentWebhookSecret = invalidSecret;
+        EXPECT_THROW(cfg.validate(), std::invalid_argument);
+    }
+    cfg.paymentWebhookSecret = restaurant::utils::Crypto::generateRandomTokenHex(32);
+    EXPECT_NO_THROW(cfg.validate());
+    cfg.paymentProviderAccountId = cfg.paymentWebhookSecret;
+    EXPECT_THROW(cfg.validate(), std::invalid_argument);
+}
+
 TEST(HealthControllerTest, BuildsExpectedJsonPayload) {
     const auto okPayload =
         restaurant::controllers::HealthController::buildHealthPayload("testing", true);
@@ -175,6 +206,217 @@ TEST(LoggerTest, ParsesLogLevelsSafely) {
     EXPECT_EQ(logger.level(), restaurant::utils::LogLevel::Error);
     logger.setLevelFromString("info");
     EXPECT_EQ(logger.level(), restaurant::utils::LogLevel::Info);
+}
+
+class FakeOrmTransaction final : public drogon::orm::Transaction {
+public:
+    FakeOrmTransaction(std::function<void(bool)> commitCb,
+                       std::optional<bool> commitResult,
+                       std::atomic<int>& rollbackCounter)
+        : commitCb_(std::move(commitCb)),
+          commitResult_(commitResult),
+          rollbackCounter_(rollbackCounter) {}
+
+    ~FakeOrmTransaction() override {
+        if (!rolledBack_ && commitCb_ && commitResult_) {
+            commitCb_(*commitResult_);
+        }
+    }
+
+    void rollback() override {
+        if (!rolledBack_) {
+            rolledBack_ = true;
+            rollbackCounter_.fetch_add(1);
+        }
+    }
+
+    void setCommitCallback(const std::function<void(bool)>& commitCallback) override {
+        commitCb_ = commitCallback;
+    }
+
+    std::shared_ptr<drogon::orm::Transaction> newTransaction(
+        const std::function<void(bool)>&, drogon::orm::TransactionType) override {
+        return nullptr;
+    }
+
+    void newTransactionAsync(const std::function<void(const std::shared_ptr<drogon::orm::Transaction>&)>&,
+                             drogon::orm::TransactionType) override {}
+
+    bool hasAvailableConnections() const noexcept override { return true; }
+    void setTimeout(double) override {}
+    void setReconnectInterval(double) override {}
+
+private:
+    void execSql(const char*,
+                 size_t,
+                 size_t,
+                 std::vector<const char*>&&,
+                 std::vector<int>&&,
+                 std::vector<int>&&,
+                 drogon::orm::ResultCallback&&,
+                 std::function<void(const std::exception_ptr&)>&&) override {}
+
+    std::function<void(bool)> commitCb_;
+    std::optional<bool> commitResult_;
+    bool rolledBack_{false};
+    std::atomic<int>& rollbackCounter_;
+};
+
+class FakeOrmDbClient final : public drogon::orm::DbClient {
+public:
+    explicit FakeOrmDbClient(std::optional<bool> commitResult = true) : commitResult_(commitResult) {}
+
+    std::shared_ptr<drogon::orm::Transaction> newTransaction(
+        const std::function<void(bool)>& commitCallback,
+        drogon::orm::TransactionType) override {
+        lastCreated = std::make_shared<FakeOrmTransaction>(commitCallback, commitResult_, rollbackCount);
+        return lastCreated;
+    }
+
+    void newTransactionAsync(const std::function<void(const std::shared_ptr<drogon::orm::Transaction>&)>& cb,
+                             drogon::orm::TransactionType) override {
+        cb(nullptr);
+    }
+
+    bool hasAvailableConnections() const noexcept override { return true; }
+    void setTimeout(double) override {}
+    void setReconnectInterval(double) override {}
+    void closeAll() override {}
+
+    std::atomic<int> rollbackCount{0};
+    std::shared_ptr<drogon::orm::Transaction> lastCreated;
+
+private:
+    void execSql(const char*,
+                 size_t,
+                 size_t,
+                 std::vector<const char*>&&,
+                 std::vector<int>&&,
+                 std::vector<int>&&,
+                 drogon::orm::ResultCallback&&,
+                 std::function<void(const std::exception_ptr&)>&&) override {}
+
+    std::optional<bool> commitResult_;
+};
+
+TEST(TransactionScopeTest, CommitsCleanlyAndPreventsDoubleRollback) {
+    auto client = std::make_shared<FakeOrmDbClient>(true);
+    {
+        restaurant::repositories::TransactionScope tx(client);
+        client->lastCreated.reset();
+        EXPECT_NO_THROW(tx.commit());
+        EXPECT_THROW(tx.commit(), std::logic_error);
+        EXPECT_NO_THROW(tx.rollback());
+    }
+    EXPECT_EQ(client->rollbackCount.load(), 0);
+}
+
+TEST(TransactionScopeTest, AllowsTransientBackgroundReferenceToDrainBeforeCommit) {
+    auto client = std::make_shared<FakeOrmDbClient>(true);
+    restaurant::repositories::TransactionScope tx(client);
+    std::shared_ptr<drogon::orm::Transaction> transientRef = client->lastCreated;
+    client->lastCreated.reset();
+
+    std::thread ioUnwindThread([ref = std::move(transientRef)]() mutable {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+        ref.reset();
+    });
+
+    EXPECT_NO_THROW(tx.commit());
+    ioUnwindThread.join();
+    EXPECT_EQ(client->rollbackCount.load(), 0);
+}
+
+TEST(TransactionScopeTest, RejectsCommitWhenExternalReferenceRemainsLeaked) {
+    auto client = std::make_shared<FakeOrmDbClient>(true);
+    std::shared_ptr<drogon::orm::Transaction> leakedRef;
+    {
+        restaurant::repositories::TransactionScope tx(client);
+        leakedRef = client->lastCreated;
+        client->lastCreated.reset();
+        EXPECT_THROW(tx.commit(), std::runtime_error);
+    }
+    EXPECT_EQ(client->rollbackCount.load(), 1);
+    leakedRef.reset();
+}
+
+TEST(TransactionScopeTest, FailedCommitAndUncommittedDestructionHaveDistinctOutcomes) {
+    auto failCommitClient = std::make_shared<FakeOrmDbClient>(false);
+    {
+        restaurant::repositories::TransactionScope tx(failCommitClient);
+        failCommitClient->lastCreated.reset();
+        EXPECT_THROW(tx.commit(), std::runtime_error);
+    }
+    EXPECT_EQ(failCommitClient->rollbackCount.load(), 0);
+
+    auto autoRollbackClient = std::make_shared<FakeOrmDbClient>(true);
+    {
+        restaurant::repositories::TransactionScope tx(autoRollbackClient);
+        autoRollbackClient->lastCreated.reset();
+    }
+    EXPECT_EQ(autoRollbackClient->rollbackCount.load(), 1);
+}
+
+TEST(DeadlockRetryTest, RetriesOnlyDeadlockErrorsUpToBound) {
+    int calls = 0;
+    const int result = restaurant::repositories::executeWithDeadlockRetry([&]() -> int {
+        ++calls;
+        if (calls < 3) {
+            throw drogon::orm::SqlError("Deadlock found", "SELECT ...", 1213, 0);
+        }
+        return 42;
+    }, 5);
+    EXPECT_EQ(result, 42);
+    EXPECT_EQ(calls, 3);
+
+    int dupCalls = 0;
+    EXPECT_THROW(
+        restaurant::repositories::executeWithDeadlockRetry([&]() -> int {
+            ++dupCalls;
+            throw drogon::orm::SqlError("Duplicate entry", "INSERT ...", 1062, 0);
+        }, 5),
+        drogon::orm::SqlError);
+    EXPECT_EQ(dupCalls, 1);
+
+    int timeoutCalls = 0;
+    EXPECT_THROW(
+        restaurant::repositories::executeWithDeadlockRetry([&]() {
+            ++timeoutCalls;
+            throw std::runtime_error("Timed out waiting for database transaction commit");
+        }),
+        std::runtime_error);
+    EXPECT_EQ(timeoutCalls, 1);
+
+    int exhaustedCalls = 0;
+    EXPECT_THROW(
+        restaurant::repositories::executeWithDeadlockRetry([&]() -> int {
+            ++exhaustedCalls;
+            throw drogon::orm::DeadlockDetected("deadlocked");
+        }, 3),
+        drogon::orm::DeadlockDetected);
+    EXPECT_EQ(exhaustedCalls, 3);
+}
+
+TEST(DeadlockRetryTest, CommitFailuresDoNotStartAnotherTransaction) {
+    for (const auto& acknowledgement : {std::optional<bool>{false}, std::optional<bool>{}}) {
+        auto client = std::make_shared<FakeOrmDbClient>(acknowledgement);
+        int attempts = 0;
+        try {
+            restaurant::repositories::executeWithDeadlockRetry([&]() {
+                ++attempts;
+                restaurant::repositories::TransactionScope tx(client);
+                client->lastCreated.reset();
+                tx.commit();
+            });
+            ADD_FAILURE() << "Commit failure must be propagated";
+        } catch (const std::runtime_error& error) {
+            EXPECT_STREQ(error.what(), acknowledgement ?
+                "Database transaction failed to commit" :
+                "Timed out waiting for database transaction commit");
+        }
+        EXPECT_EQ(attempts, 1);
+        EXPECT_EQ(client->rollbackCount.load(), 0);
+    }
 }
 
 }  // namespace

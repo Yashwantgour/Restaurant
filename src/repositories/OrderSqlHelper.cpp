@@ -700,4 +700,74 @@ void syncKitchenTicketStatus(const drogon::orm::DbClientPtr& tx,
     }
 }
 
+std::optional<IdempotencyClaimResult> lookupCommittedIdempotency(
+    const drogon::orm::DbClientPtr& client,
+    const std::string& scope,
+    const std::string& idempotencyKey,
+    const std::string& requestHash) {
+    const auto rows = client->execSqlSync(
+        "SELECT request_hash, response_status, response_json "
+        "FROM idempotency_keys "
+        "WHERE scope = ? AND idempotency_key = ? AND response_status > 0 LIMIT 1",
+        scope, idempotencyKey);
+    if (rows.empty()) {
+        return std::nullopt;
+    }
+
+    IdempotencyClaimResult res;
+    if (rows[0]["request_hash"].as<std::string>() != requestHash) {
+        res.status = IdempotencyClaimStatus::Conflict;
+        res.replayStatus = 409;
+        return res;
+    }
+
+    res.status = IdempotencyClaimStatus::Replay;
+    res.replayStatus = rows[0]["response_status"].as<std::uint16_t>();
+    res.replayJson = rows[0]["response_json"].as<std::string>();
+    return res;
+}
+
+IdempotencyClaimResult claimOrReplayIdempotency(
+    TransactionScope& tx,
+    const drogon::orm::DbClientPtr& client,
+    const std::string& scope,
+    const std::string& idempotencyKey,
+    const std::string& requestHash) {
+    try {
+        tx->execSqlSync(
+            "INSERT INTO idempotency_keys "
+            "(scope, idempotency_key, request_hash, response_status, response_json) "
+            "VALUES (?, ?, ?, 0, JSON_OBJECT())",
+            scope, idempotencyKey, requestHash);
+        return {IdempotencyClaimStatus::Claimed, 0, ""};
+    } catch (const drogon::orm::DrogonDbException& ex) {
+        const auto* sqlError = dynamic_cast<const drogon::orm::SqlError*>(&ex.base());
+        if (sqlError == nullptr || sqlError->errcode() != 1062) {
+            throw;
+        }
+    }
+
+    // Avoid reading via the old repeatable-read snapshot after the winner commits.
+    tx.rollback();
+    if (auto existing = lookupCommittedIdempotency(client, scope, idempotencyKey, requestHash)) {
+        return std::move(*existing);
+    }
+    throw std::runtime_error("Duplicate idempotency key has no committed response");
+}
+
+void finalizeIdempotencySlotLocked(
+    const drogon::orm::DbClientPtr& tx,
+    const std::string& scope,
+    const std::string& idempotencyKey,
+    std::uint16_t responseStatus,
+    const std::string& responseJson) {
+    const auto result = tx->execSqlSync(
+        "UPDATE idempotency_keys SET response_status = ?, response_json = ? "
+        "WHERE scope = ? AND idempotency_key = ? AND response_status = 0",
+        responseStatus, responseJson, scope, idempotencyKey);
+    if (result.affectedRows() != 1) {
+        throw std::runtime_error("Failed to finalize claimed idempotency key");
+    }
+}
+
 }  // namespace restaurant::repositories::order_sql

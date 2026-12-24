@@ -2,8 +2,20 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace restaurant::config {
+
+bool isSecurePaymentWebhookSecret(std::string_view secret);
+
+struct SmtpConfig {
+    std::string host;
+    std::uint16_t port{587};
+    std::string tlsMode{"starttls"};
+    std::string fromAddress;
+    std::string username;
+    std::string password;
+};
 
 /**
  * Immutable runtime configuration loaded from environment variables (and optional .env file).
@@ -21,6 +33,9 @@ struct AppConfig {
     std::string dbName{"restaurant_saas"};
     std::string dbUser{"restaurant_app"};
     std::string dbPassword;
+    std::string dbBillingUser;
+    std::string dbBillingPassword;
+    std::string dbMigrationUser;
     std::size_t dbPoolSize{10};
     std::size_t dbTimeoutSeconds{5};
 
@@ -32,7 +47,9 @@ struct AppConfig {
 
     std::string frontendBaseUrl{"http://localhost:5173"};
     std::string corsAllowedOrigins{"http://localhost:5173"};
-    std::string paymentWebhookSecret{"dev_only_payment_webhook_secret_min_32_chars"};
+    SmtpConfig smtp;
+    std::string paymentWebhookSecret;
+    std::string paymentProviderAccountId;
 
     /**
      * Load configuration from process environment, optionally reading a .env file first
@@ -45,6 +62,7 @@ struct AppConfig {
      * Throws std::invalid_argument on invalid values.
      */
     void validate() const;
+    bool hasSeparateDatabaseIdentities() const;
 };
 
 }  // namespace restaurant::config

@@ -312,8 +312,7 @@ AdminRestaurantStatusRepoResult MySqlPlatformAdminRepository::updateRestaurantSt
         }
         const std::string oldStatus = lockRows[0]["status"].as<std::string>();
         tx->execSqlSync(
-            "UPDATE restaurants SET status = ? WHERE restaurant_id = ?",
-            targetStatus, restaurantId);
+            "CALL billing012_restaurant_status(?, ?, ?)", actorUserId, restaurantId, targetStatus);
 
         const std::string action =
             (targetStatus == "SUSPENDED") ? "PLATFORM_RESTAURANT_SUSPENDED"

@@ -4,6 +4,41 @@
 **Scope:** Phase 4 Clean Build, Full 59-Case Regression, Transaction/Concurrency Stress, Security Audit, 10-Portal × 4-Viewport Responsive UI Audit, Database Integrity Audit, Feature-Gap Review, and Production Readiness Assessment (zero source code modified during Phase 4).  
 **Environment:** `http://localhost:8080/` (`restaurant_saas_backend` C++20/Drogon + `restaurant_saas_mysql` MySQL 8.0 on Docker/Windows)
 
+
+## Task 6A.2.1 historical currency and signing secret follow-up
+
+The clean Docker build passed all 62 C++ tests. On isolated MySQL 8.0.46, migration 007 resumed after the schema step and preserved existing payment records and provider bindings. All 26 currency and configuration HTTP checks and 87 grouped settlement checks passed. Seven invalid production startup configurations failed without exposing their credentials. Production-mode startup, signed event tests, and log checks used local fixtures. [Currency and signing secret fix report](BILLING_CURRENCY_AND_SECRET_SECURITY_FIX_REPORT.md)
+
+## Task 6A.2 billing settlement follow-up
+
+All settlement paths now synchronize on the order. Signed ONLINE capture and refund evidence is bound to the payment, provider account, amount, and currency. The local QA run passed 87 grouped HTTP checks and found zero duplicate settlements. All 61 C++ tests passed, including the failed and unacknowledged COMMIT cases. Live gateway operation and reconciliation of historical payments remain outside this verification. [Billing settlement fix report](BILLING_SETTLEMENT_FIX_REPORT.md)
+
+## Task 6A.1.5 tracking expiration follow-up — 2026-12-22
+
+The customer tracker now stops polling and clears stale order details when its authenticated session expires. Local Chrome verified the persistent notice, preserved order records, transient-failure behavior, and successful QR rescan and lost-response recovery. All 60 C++ tests passed. [Tracking expiration UI fix report](TRACKING_EXPIRATION_UI_FIX_REPORT.md)
+
+## Task 6A.1.4 customer route follow-up — 2026-12-22
+
+The mixed-case referrer-policy mismatch and static fallback caching gap are fixed. All required customer landing paths returned the expected HTML and both security headers over direct HTTP and local Nginx TLS. The Docker build passed 60 C++ tests and the local HTTP suite passed all 54 checks. [Customer route security fix report](CUSTOMER_ROUTE_SECURITY_FIX_REPORT.md)
+
+## UI-02 responsive follow-up
+
+The signed-in owner and inventory layouts passed all eight headless Chrome checks using local API fixtures. Both portals had zero page-level horizontal overflow at 360 × 800, 390 × 844, 768 × 1024, and 1280 × 800. Wide tables remained scrollable inside their cards. [Functional retest results](FUNCTIONAL_TEST_REPORT.md#ui-02-responsive-retest)
+
+## Task 6A.1.3 follow-up — 2026-12-21
+
+The public APIs now enforce a shared dining-session lifetime. Live QA rejected over-age placement, replay, and QR recovery, and confirmed the tracked grace period, tenant isolation, and one order for five concurrent duplicates. The clean Docker build passed **60/60** tests. Browser and TLS tests used local infrastructure and the production Nginx configuration. [Session lifetime security fix report](SESSION_LIFETIME_SECURITY_FIX_REPORT.md)
+
+## Task 6A.1.2 follow-up — 2026-12-21
+
+The customer QR validation and tracking APIs now use credential headers and reject legacy credential query parameters. Chrome verified query-free requests and no Referer value. A loopback test of the production Nginx configuration verified path-only access logs, retained compatibility with existing printed links, and confirmed recovered-token tracking over TLS. The backend passed **57/57** C++ tests. [Tracking Credential Security Fix Report](TRACKING_CREDENTIAL_SECURITY_FIX_REPORT.md)
+
+## Task 6A follow-up — 2026-12-21
+
+**POS-01 and OS-01 passed the Task 6A retest.** A clean Docker backend build ran 56 C++ tests with zero failures. Ten CASH payment races each produced one settlement and one HTTP 409 duplicate rejection. Ten five-request idempotency rounds returned 50 HTTP 201 responses for ten orders. MySQL confirmed one order, one dining session, one invoice, and one successful payment per test key. Tenant isolation and integrity checks passed. The run recorded no deadlocks or transaction timeouts.
+
+The Phase 4 figures below are the historical baseline. [Task 6A transaction and concurrency report](TRANSACTION_CONCURRENCY_FIX_REPORT.md)
+
 ---
 
 ## 1. Executive Summary Table

@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace restaurant::services {
@@ -21,6 +22,7 @@ enum class PublicOrderErrorCode {
     NotFound,
     InvalidQrOrSession,
     SessionClosed,
+    SessionExpired,
     ItemUnavailable,
     IdempotencyConflict
 };
@@ -46,6 +48,7 @@ struct PublicOrderPlaceRequest {
     std::optional<std::string> notes;
     std::optional<std::string> idempotencyKey;
     std::vector<models::PlaceOrderItemInput> items;
+    std::optional<std::string> recoveryToken;
 };
 
 struct PublicOrderPlacePayload {
@@ -60,6 +63,7 @@ class PublicOrderService {
 public:
     PublicOrderService(
         std::shared_ptr<repositories::IPublicOrderRepository> repo,
+        std::string_view recoveryKeyMaterial,
         std::shared_ptr<KitchenEventHub> eventHub = nullptr,
         std::shared_ptr<repositories::IKitchenRepository> kitchenRepo = nullptr);
 
@@ -82,6 +86,7 @@ private:
     std::shared_ptr<repositories::IPublicOrderRepository> repo_;
     std::shared_ptr<KitchenEventHub> eventHub_;
     std::shared_ptr<repositories::IKitchenRepository> kitchenRepo_;
+    std::string recoveryKey_;
 };
 
 }  // namespace restaurant::services
