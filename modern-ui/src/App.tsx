@@ -10,6 +10,7 @@ import {Dialog,DialogContent,DialogTitle,DialogDescription} from './components/u
 import {Status} from './components/Status'
 import {Metric} from './components/Metric'
 import {DataTable} from './components/DataTable'
+const KitchenConsole=lazy(()=>import('./components/KitchenConsole').then(m=>({default:m.KitchenConsole})))
 const WaiterConsole=lazy(()=>import('./components/WaiterConsole').then(m=>({default:m.WaiterConsole})))
 const Chart=lazy(()=>import('./components/Chart').then(m=>({default:m.Chart})))
 import {Operations} from './components/Operations'
@@ -157,8 +158,9 @@ function AuthorizedWorkspace(props:Parameters<typeof Workspace>[0]){
  })
  const ctx=check.data?.tenantContext
  if(check.isPending)return <div className="p-8" role="status">Verifying workspace access…</div>
- if(check.isError||!ctx||String(ctx.restaurantId)!==id||ctx.role!==membership.role||!['OWNER','MANAGER','CASHIER','WAITER'].includes(ctx.role??'')||!Array.isArray(ctx.permissions))
+ if(check.isError||!ctx||String(ctx.restaurantId)!==id||ctx.role!==membership.role||!['OWNER','MANAGER','CASHIER','WAITER','CHEF'].includes(ctx.role??'')||!Array.isArray(ctx.permissions))
   return <div className="p-8" role="alert">Workspace access denied or changed. Sign in again with your assigned role. <Button onClick={onSignOut}>Sign out</Button></div>
+ if(ctx.role==='CHEF')return <Suspense fallback={<div role="status" className="p-8">Loading Kitchen Display…</div>}><KitchenConsole {...props} tenant={ctx} restaurant={check.data?.restaurant}/></Suspense>
  if(ctx.role==='WAITER')return <Suspense fallback={<div role="status" className="p-8">Loading Waiter Console…</div>}><WaiterConsole {...props} tenant={ctx} restaurant={check.data?.restaurant}/></Suspense>
  return <Workspace {...props}/>
 }
