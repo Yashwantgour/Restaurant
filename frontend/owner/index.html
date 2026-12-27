@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/owner/ultra.css?v=3">
 <script src="/owner/ultra.js?v=3" defer></script>
 </head>
-<body class="ultra-owner">
+<body class="ultra-owner" style="visibility:hidden">
   <a class="ultra-skip" href="#ultraPageTitle">Skip to content</a><div class="app-shell">
     <aside class="sidebar" id="ultraSidebar">
       <div class="brand">
@@ -474,7 +474,8 @@
 
   <script src="/shared/workspace.js"></script>
   <script src="/vendor/qrcode-generator/qrcode.js"></script>
-  <script src="/owner/app.js"></script>
+  <script src="/shared/role-access.js?v=1"></script>
+  <script>window.RoleAccess.boot("owner", "/owner/app.js?v=rbac1");</script>
 <dialog id="ultraPalette" class="ultra-palette" aria-labelledby="ultraPaletteTitle"><div class="ultra-card-head">
 <h3 id="ultraPaletteTitle">Go to a page</h3>
 <button type="button" class="ultra-action" id="ultraPaletteClose">Close</button>

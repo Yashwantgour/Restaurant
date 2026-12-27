@@ -188,6 +188,12 @@ void TableController::createTable(
         callback(auth.errorResponse);
         return;
     }
+    // Waiters need tables.manage for service status/session operations, not administration.
+    if (auth.context->role != "OWNER" && auth.context->role != "MANAGER") {
+        callback(rbac::RbacGuard::permissionDeniedResponse("tables.admin"));
+        return;
+    }
+
     const auto json = req->getJsonObject();
     if (!json || !json->isObject()) {
         callback(jsonError(drogon::k400BadRequest, "INVALID_JSON", "Expected JSON object body"));
@@ -283,6 +289,12 @@ void TableController::updateTable(
         callback(auth.errorResponse);
         return;
     }
+    // Waiters need tables.manage for service status/session operations, not administration.
+    if (auth.context->role != "OWNER" && auth.context->role != "MANAGER") {
+        callback(rbac::RbacGuard::permissionDeniedResponse("tables.admin"));
+        return;
+    }
+
     const auto parsedId = middleware::TenantMiddleware::parsePositiveId(tableId);
     if (!parsedId.has_value()) {
         callback(jsonError(drogon::k400BadRequest, "INVALID_TABLE_ID",
@@ -339,6 +351,12 @@ void TableController::deleteTable(
         callback(auth.errorResponse);
         return;
     }
+    // Waiters need tables.manage for service status/session operations, not administration.
+    if (auth.context->role != "OWNER" && auth.context->role != "MANAGER") {
+        callback(rbac::RbacGuard::permissionDeniedResponse("tables.admin"));
+        return;
+    }
+
     const auto parsedId = middleware::TenantMiddleware::parsePositiveId(tableId);
     if (!parsedId.has_value()) {
         callback(jsonError(drogon::k400BadRequest, "INVALID_TABLE_ID",
@@ -380,6 +398,12 @@ void TableController::generateQr(
         callback(auth.errorResponse);
         return;
     }
+    // Waiters need tables.manage for service status/session operations, not administration.
+    if (auth.context->role != "OWNER" && auth.context->role != "MANAGER") {
+        callback(rbac::RbacGuard::permissionDeniedResponse("tables.admin"));
+        return;
+    }
+
     const auto parsedId = middleware::TenantMiddleware::parsePositiveId(tableId);
     if (!parsedId.has_value()) {
         callback(jsonError(drogon::k400BadRequest, "INVALID_TABLE_ID",
@@ -429,6 +453,12 @@ void TableController::rotateQr(
         callback(auth.errorResponse);
         return;
     }
+    // Waiters need tables.manage for service status/session operations, not administration.
+    if (auth.context->role != "OWNER" && auth.context->role != "MANAGER") {
+        callback(rbac::RbacGuard::permissionDeniedResponse("tables.admin"));
+        return;
+    }
+
     const auto parsedId = middleware::TenantMiddleware::parsePositiveId(tableId);
     if (!parsedId.has_value()) {
         callback(jsonError(drogon::k400BadRequest, "INVALID_TABLE_ID",
@@ -478,6 +508,12 @@ void TableController::revokeQr(
         callback(auth.errorResponse);
         return;
     }
+    // Waiters need tables.manage for service status/session operations, not administration.
+    if (auth.context->role != "OWNER" && auth.context->role != "MANAGER") {
+        callback(rbac::RbacGuard::permissionDeniedResponse("tables.admin"));
+        return;
+    }
+
     const auto parsedId = middleware::TenantMiddleware::parsePositiveId(tableId);
     if (!parsedId.has_value()) {
         callback(jsonError(drogon::k400BadRequest, "INVALID_TABLE_ID",

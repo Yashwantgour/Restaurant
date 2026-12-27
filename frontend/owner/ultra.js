@@ -120,7 +120,7 @@
     function paletteRender(){
       const q=normalize(search.value), items=[];
       if(visibleWorkspace())for(const [id,r] of Object.entries(ROUTES))items.push(["#"+id,id==="menuCategories"?"Menu · categories":id==="menuModifiers"?"Menu · add-ons and variants":r.title,r.desc]);
-      for(const [href,label] of portalItems)items.push([href,label,"Workspace portal"]);
+      for(const [href,label] of portalItems.filter(([href])=>!window.RoleAccess||window.RoleAccess.allowsLink(href)))items.push([href,label,"Workspace portal"]);
       result.replaceChildren();
       for(const [href,label,desc] of items.filter(i=>normalize(i.join(" ")).includes(q))){
         const a=make("a","ultra-palette-link",label);a.href=href;a.append(make("small","",desc));a.addEventListener("click",()=>palette.close());result.append(a);

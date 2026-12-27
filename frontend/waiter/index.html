@@ -11,7 +11,7 @@
   <script src="/shared/premium.js?v=2" defer></script>
 </head>
 
-<body>
+<body style="visibility:hidden">
     <div class="app-shell">
         <aside class="sidebar">
             <div class="brand">
@@ -142,7 +142,8 @@
     </div>
 
     <script src="/shared/workspace.js" defer></script>
-    <script src="/waiter/app.js" defer></script>
+    <script src="/shared/role-access.js?v=1"></script>
+  <script>window.RoleAccess.boot("waiter", "/waiter/app.js?v=rbac1");</script>
 </body>
 
 </html>

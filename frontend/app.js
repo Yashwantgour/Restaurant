@@ -97,6 +97,10 @@
     });
   });
 
+  if (new URLSearchParams(location.search).get("signin") === "1") {
+    document.querySelector('.tab-btn[data-tab="loginTab"]')?.click();
+  }
+
   els.registerTab.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -128,6 +132,7 @@
 
   els.loginTab.addEventListener("submit", async (e) => {
     e.preventDefault();
+    window.RoleAccess.clear();
     try {
       const data = await api("/auth/login", {
         method: "POST",
@@ -136,45 +141,8 @@
           password: document.getElementById("loginPassword").value,
         }),
       });
-      const memberships = data.memberships || [];
-      const first = memberships.find((m) => m.status === "ACTIVE") || memberships[0];
-      sessionStorage.removeItem("owner_access_token");
-      sessionStorage.removeItem("owner_refresh_token");
-      sessionStorage.removeItem("owner_user");
-      sessionStorage.removeItem("owner_memberships");
-      sessionStorage.removeItem("owner_restaurant_id");
-      if (first) {
-        sessionStorage.setItem("owner_access_token", data.accessToken || "");
-        sessionStorage.setItem("owner_refresh_token", data.refreshToken || "");
-        sessionStorage.setItem("owner_user", JSON.stringify(data.user || {}));
-        sessionStorage.setItem("owner_memberships", JSON.stringify(memberships));
-        sessionStorage.setItem("owner_restaurant_id", String(first.restaurantId));
-      }
-      const listHtml = memberships.length
-        ? memberships
-            .map(
-              (m) =>
-                `<li><strong>${escapeHtml(m.restaurantName)}</strong> (<code>${escapeHtml(
-                  m.restaurantSlug
-                )}</code>) — ${escapeHtml(m.role)} [${escapeHtml(m.status)}]</li>`
-            )
-            .join("")
-        : "<li>Platform-level account (no restaurant memberships)</li>";
-      els.loginSessionResult.innerHTML = `
-        <p><strong>Signed in as:</strong> ${escapeHtml(data.user?.name || data.user?.email)}</p>
-        <ul style="margin:6px 0 10px 18px">${listHtml}</ul>
-        ${
-          first
-            ? '<a href="/owner/" class="btn btn-primary btn-full">Launch Owner Dashboard →</a>'
-            : '<a href="/admin/" class="btn btn-secondary btn-full">Open Super Admin Console →</a>'
-        }
-      `;
-      els.loginSessionResult.classList.remove("hidden");
-      showNotice(
-        first
-          ? "Authenticated successfully. Your Owner Console session is primed."
-          : "Authenticated without restaurant memberships."
-      );
+      const session = await window.RoleAccess.fromLogin(data);
+      window.RoleAccess.navigate(session);
     } catch (err) {
       els.loginSessionResult.classList.add("hidden");
       showError(err.message);

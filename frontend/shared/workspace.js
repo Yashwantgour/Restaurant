@@ -35,7 +35,7 @@
     const grid = document.createElement("div");
     grid.className = "portal-nav-grid";
 
-    PORTAL_LINKS.forEach((item) => {
+    PORTAL_LINKS.filter(item => !window.RoleAccess || window.RoleAccess.allowsLink(item.href)).forEach((item) => {
       const a = document.createElement("a");
       a.href = item.href;
       a.className = "portal-pill";

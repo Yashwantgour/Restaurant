@@ -52,7 +52,7 @@
       const sections = links
         .filter(a => shown(document.getElementById(a.getAttribute("href").slice(1))))
         .map(a => [a.getAttribute("href"), a.textContent.trim(), "Current workspace"]);
-      return [...sections, ...portals];
+      return [...sections, ...portals.filter(([href]) => !window.RoleAccess || window.RoleAccess.allowsLink(href))];
     }
     function render() {
       const q = input.value.toLowerCase().trim();

@@ -14,7 +14,7 @@ try {
  page.on('pageerror',e=>errors.push(e.message))
  await page.route('http://restro.test/modern/**',async route=>{
    let path=new URL(route.request().url()).pathname.slice('/modern/'.length)||'index.html'
-   if(!/^(index\.html|assets\/[A-Za-z0-9_.-]+)$/.test(path))return route.fulfill({status:404})
+   if(!/^(index\.html|role-access\.js|assets\/[A-Za-z0-9_.-]+)$/.test(path))return route.fulfill({status:404})
    const body=await readFile(new URL('../dist/'+path,import.meta.url))
    return route.fulfill({status:200,body,contentType:path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':'text/html'})
  })

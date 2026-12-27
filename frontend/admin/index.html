@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/shared/premium.css?v=2" />
   <script src="/shared/premium.js?v=2" defer></script>
 </head>
-<body>
+<body style="visibility:hidden">
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
@@ -159,6 +159,7 @@
     </main>
   </div>
   <script src="/shared/workspace.js" defer></script>
-  <script src="/admin/app.js" defer></script>
+  <script src="/shared/role-access.js?v=1"></script>
+  <script>window.RoleAccess.boot("admin", "/admin/app.js?v=rbac1");</script>
 </body>
 </html>
