@@ -39,3 +39,19 @@ tmp/
 
 # Source documentation archive (extracted to docs/)
 restaurant_saas_mdfiles.zip
+
+# Local update archives
+*.zip
+
+# Local source rollback snapshots
+/.*-backup-*/
+
+# JavaScript dependencies and caches
+node_modules/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Local temporary files
+*.tmp
+*.bak
