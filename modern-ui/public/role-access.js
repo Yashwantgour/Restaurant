@@ -44,6 +44,7 @@
     const target=new URL(href,location.origin);
     if(target.origin!==location.origin)return true;
     const p=target.pathname.split('/').filter(Boolean)[0];
+    if(p==='modern'&&target.searchParams.get('platform')==='admin')return stored()?.role==='SUPER_ADMIN';
     if(!p||p==='customer'||!Object.values(allowed).some(a=>a.includes(p)))return true;
     const s=stored();return !!s&&canOpen(s.role,p);
   }
