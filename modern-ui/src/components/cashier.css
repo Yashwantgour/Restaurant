@@ -1,0 +1,8 @@
+.cashier-print-sheet{display:none}
+@media print{
+ body.cashier-print-active{background:white!important;color:black!important}
+ body.cashier-print-active > :not(.cashier-print-sheet){display:none!important}
+ body.cashier-print-active > .cashier-print-sheet{display:block!important;color:#111!important;background:#fff!important;margin:0 auto;padding:12mm;max-width:100%;font-size:11pt}
+ .cashier-print-sheet *{color:#111!important;background:transparent!important;box-shadow:none!important}
+ .cashier-print-sheet tr{break-inside:avoid}
+}
