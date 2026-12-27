@@ -67,3 +67,12 @@ th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: 
 @media (max-width: 960px) {
   .app-shell, .stats-grid, .plan-form { grid-template-columns: 1fr; }
 }
+
+.plan-feature-controls { display:flex; flex-direction:column; gap:6px; white-space:normal; min-width:220px; }
+.plan-feature-controls label { display:flex; align-items:center; gap:8px; font-size:.84rem; }
+.plan-feature-controls input[type=checkbox] { width:auto; flex:none; }
+.plan-create-features { grid-column:1/-1; background:#f1f5f9; padding:12px; border-radius:8px; }
+.plan-feedback { padding:10px 12px; border-radius:8px; margin:8px 0 14px; overflow-wrap:anywhere; }
+.plan-feedback.pending { background:#eff6ff; color:#1e40af; }
+.plan-feedback.success { background:#ecfdf5; color:#065f46; }
+.plan-feedback.error { background:#fef2f2; color:#991b1b; }

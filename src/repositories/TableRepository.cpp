@@ -199,9 +199,9 @@ TableRepoResult<models::DiningTableRecord> MySqlTableRepository::createTable(
         }
 
         const auto res = tx->execSqlSync(
-            "INSERT INTO restaurant_tables (restaurant_id, table_name, capacity, status) "
-            "VALUES (?, ?, ?, ?)",
-            restaurantId, input.tableName, input.capacity, input.status);
+            "INSERT INTO restaurant_tables (restaurant_id, table_name, capacity, status, qr_token_hash, qr_rotated_at) "
+            "VALUES (?, ?, ?, ?, NULLIF(?, ''), IF(? = '', NULL, UTC_TIMESTAMP(3)))",
+            restaurantId, input.tableName, input.capacity, input.status, input.qrTokenHash, input.qrTokenHash);
         const std::uint64_t tableId = res.insertId();
         writeTableAudit(tx.tx(), restaurantId, actorUserId, "TABLE_CREATED",
                         "restaurant_tables", tableId, serializeDetail("tableName", input.tableName));

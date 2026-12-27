@@ -3,7 +3,8 @@ WITH protected_tables AS (
     ('orders','invoices','payments','payment_events','billing_order_settlement_claims','payment_refunds',
      'payment_reconciliations','payment_compensation_attempts','payment_reconciliation_reviews',
      'payment_event_security_conflicts','schema_migrations','restaurants','users','restaurant_members',
-     'roles','permissions','role_permissions','platform_roles','email_verification_tokens','password_reset_tokens','refresh_tokens')
+     'roles','permissions','role_permissions','platform_roles','email_verification_tokens','password_reset_tokens','refresh_tokens',
+     'first_super_admin_bootstrap','refund_requests','password_reset_otps')
 ), definitions AS (
     SELECT CONCAT('trigger:',trigger_name) object_key,
         JSON_ARRAY(event_object_table,event_manipulation,action_timing,action_order,sql_mode,
@@ -15,12 +16,12 @@ WITH protected_tables AS (
         IF(routine_definition IS NULL,NULL,JSON_ARRAY(routine_type,security_type,sql_mode,is_deterministic,
             sql_data_access,REPLACE(routine_definition,CHAR(13),''))),definer
     FROM information_schema.routines WHERE routine_schema=DATABASE()
-      AND REGEXP_LIKE(routine_name,'^billing[0-9]+_','c')
+      AND (REGEXP_LIKE(routine_name,'^billing[0-9]+_','c') OR routine_name='bootstrap_first_super_admin')
     UNION ALL
     SELECT CONCAT('parameter:',specific_name,':',ordinal_position),
         JSON_ARRAY(parameter_mode,parameter_name,dtd_identifier,collation_name),NULL
     FROM information_schema.parameters WHERE specific_schema=DATABASE()
-      AND REGEXP_LIKE(specific_name,'^billing[0-9]+_','c')
+      AND (REGEXP_LIKE(specific_name,'^billing[0-9]+_','c') OR specific_name='bootstrap_first_super_admin')
     UNION ALL
     SELECT CONCAT('view:',table_name),
         IF(view_definition IS NULL,NULL,JSON_ARRAY(security_type,check_option,

@@ -1,0 +1,1066 @@
+[
+  {
+    "path": ".dockerignore",
+    "sha256": "71fab0efefc9b474c8ee57bbad418e70ca1bd805ebb6028ab1f26a188f232325"
+  },
+  {
+    "path": ".env.example",
+    "sha256": "b22ccae55834ba498ca7212d1144184c54ab8a04b01b797d691db05cd10ca636"
+  },
+  {
+    "path": ".gitattributes",
+    "sha256": "1d5d71dcc6ccd28ab46a335349ecc74742ca4b81f4fcad212f8d134f70f1f13e"
+  },
+  {
+    "path": ".gitignore",
+    "sha256": "8313ae1ada84959603ed1a6bafc2db671ff759b6952b34f0f713c53f361d4398"
+  },
+  {
+    "path": "CMakeLists.txt",
+    "sha256": "d5d790d74a208fe654837349ba4d5b11a2d9ac1abd52e1cb41e607647b136fad"
+  },
+  {
+    "path": "ENTERPRISE-UI.md",
+    "sha256": "fa400ec87ba4c80a9781c4add44c4eb43c15bc3b24f27a846f42f63aa3e92ba4"
+  },
+  {
+    "path": "README.md",
+    "sha256": "0834265eed2017379498f63f34a686826f2c830f0572bbccd0412f007e3bb29c"
+  },
+  {
+    "path": "docker-compose.prod.yml",
+    "sha256": "0673d47adef2bf3941b5357934ab2478f652b5a6cad82a260671594964fe00c2"
+  },
+  {
+    "path": "docker-compose.yml",
+    "sha256": "ab2e4585791f454cd84de9a0491e247c2729b2334d455abbf99b098a60f414af"
+  },
+  {
+    "path": "docker/Dockerfile",
+    "sha256": "53bc3b9b8c60eb8de858c1e6619ad65315297c77f2f72110c90884f2b2d47c5c"
+  },
+  {
+    "path": "docker/billing-catalog.expected",
+    "sha256": "9348533cba380fb624277ca83b0bddaa9fe1bcb75ca6d7cff3d1e165feac8010"
+  },
+  {
+    "path": "docker/billing-catalog.sql",
+    "sha256": "6104fb3c69674aaddbf041f059b646993cbfe62bb621c3dda746b7d0bc473c35"
+  },
+  {
+    "path": "docker/billing-catalog.v014.expected",
+    "sha256": "9348533cba380fb624277ca83b0bddaa9fe1bcb75ca6d7cff3d1e165feac8010"
+  },
+  {
+    "path": "docker/billing-grants.conf",
+    "sha256": "2a88e9c9de71ba07cfec2a095a97b8674629e471d81e444c5c607b8aff4991d8"
+  },
+  {
+    "path": "docker/nginx/Dockerfile",
+    "sha256": "fb11100030dbf079754d30435703cb2b3a043bc2bc0d94d4ab12007182e4c63a"
+  },
+  {
+    "path": "docker/nginx/entrypoint.sh",
+    "sha256": "ff2414009c3034fa8ead75daaeec53f072bacc8d8c625c1cefb0d3dd986a0772"
+  },
+  {
+    "path": "docker/nginx/nginx.conf",
+    "sha256": "2a34a7e8954eb6b6d823938977cd7865c069214a8a09e92d8fdf86f2a9242037"
+  },
+  {
+    "path": "frontend/admin/app.js",
+    "sha256": "5226b10b52e90c177c732845a56483f3d3ad039f93075529c81b985bc2d22e1c"
+  },
+  {
+    "path": "frontend/admin/index.html",
+    "sha256": "63c4b4bc9ffa1b149b23718f624e1f9d963b5674a30ca3e5d66fb7e5fb5f5c9a"
+  },
+  {
+    "path": "frontend/admin/styles.css",
+    "sha256": "c4b0110bb18d80f630f863bcd0cb6058fc59746a8d470250c2e7b62c6f6b543d"
+  },
+  {
+    "path": "frontend/app.js",
+    "sha256": "496a926879403b1d6c6e1fedbf3b9de733c59c4f8695d5771762c4fc90773c6c"
+  },
+  {
+    "path": "frontend/cashier/app.js",
+    "sha256": "cee8d56ddc78e891f101e7b2c037aa53b2f7364e208ec621a9be78864256c81e"
+  },
+  {
+    "path": "frontend/cashier/index.html",
+    "sha256": "340babae5e49dcb41700554bb334eb424f7de012b7e856c440ade47d35dead34"
+  },
+  {
+    "path": "frontend/cashier/styles.css",
+    "sha256": "285f792ece63cae231a49866c8a4064550502b71e18aba1a10bd53b8b86cf81c"
+  },
+  {
+    "path": "frontend/customer/app.js",
+    "sha256": "36b5951870f3f6cc8bd28585f814ae31d62c359bd97cf41d9beae9bbb3bbb067"
+  },
+  {
+    "path": "frontend/customer/index.html",
+    "sha256": "837c1c2328ffedfc17541b353f5248846d7d41aaffe261e079e0ba9096d8d314"
+  },
+  {
+    "path": "frontend/customer/styles.css",
+    "sha256": "a9d392dbfed24839993fe06b70a20f9ff837ed5eeb6591a3c611d9b549afc0d5"
+  },
+  {
+    "path": "frontend/favicon.ico",
+    "sha256": "8bf59ab856e4e33ad194002348f27ec670c4ac3fd49d5d473a1086643233f2eb"
+  },
+  {
+    "path": "frontend/index.html",
+    "sha256": "510446bab8f09170cd7f4c50ca90c53ca96fe0925c41d871050a665faf416a43"
+  },
+  {
+    "path": "frontend/inventory/app.js",
+    "sha256": "e5111d1dd7710fec64408a59ab94ead51ca6d1085bac08fa24d130178af6cb02"
+  },
+  {
+    "path": "frontend/inventory/index.html",
+    "sha256": "accac6ba078fe451704702b396f53c7cab987ecaa07c2fe8b0c515cada36603f"
+  },
+  {
+    "path": "frontend/inventory/styles.css",
+    "sha256": "6f05620e64406b662c0eed13c28ad161e779656f31ce24341d7672083bd0cc4a"
+  },
+  {
+    "path": "frontend/kitchen/app.js",
+    "sha256": "3383ce9c817edd765cf98785e6a2495b42a7793be1787a530e451069cb7c2701"
+  },
+  {
+    "path": "frontend/kitchen/index.html",
+    "sha256": "13b0af8fc9a0b48d0b62ebe942e331cd203b3eaec2cc091a6df88fd524eee076"
+  },
+  {
+    "path": "frontend/kitchen/styles.css",
+    "sha256": "f47346f562ff358ce5529f0a3fe1262f9642ecc090a648fc735216478da7eef5"
+  },
+  {
+    "path": "frontend/owner/app.js",
+    "sha256": "b8207e5edebc7467b4f81d42a09d3c5adf94a71dde340566aab08f12193a74fb"
+  },
+  {
+    "path": "frontend/owner/index.html",
+    "sha256": "d9ca24e76ce0e4cf6ecd34186d3b1584d1bc5665c9faae2b28e5c3166574641f"
+  },
+  {
+    "path": "frontend/owner/styles.css",
+    "sha256": "b22aafd454294f9c31b28df9791ae9fc2447efa0cacb5c18261d57303ed941e1"
+  },
+  {
+    "path": "frontend/reports/app.js",
+    "sha256": "e49ed3b976dcfbc27487d3518351ebf3057af244eb3ad50a9000b557afa147ef"
+  },
+  {
+    "path": "frontend/reports/index.html",
+    "sha256": "db9fe4bf980aa0cd62e34765d042132bfc13eb8c07934222b17350d9dddd6437"
+  },
+  {
+    "path": "frontend/reports/styles.css",
+    "sha256": "2eff3b97c51ec9c357104534aab0f9ed1aff77a0d4596612a1befdd660a2671f"
+  },
+  {
+    "path": "frontend/shared/premium.css",
+    "sha256": "aeb69bb158b83caaf6d4dc871c853b9385371a27ae6ee1ad7b957aa6d7839174"
+  },
+  {
+    "path": "frontend/shared/premium.js",
+    "sha256": "4aee75188f0baea19dd62265ee7c3f06361e92b0418ea64d0ea57d3a95063159"
+  },
+  {
+    "path": "frontend/shared/workspace.js",
+    "sha256": "8f5e4d5d698a375fe3bcfa84e720572f16db9147f955291fd59d157c1837cba4"
+  },
+  {
+    "path": "frontend/styles.css",
+    "sha256": "ab5e5991e18de81c09cdc7e8409450d672e8c218b93c6b8755ab869c03f8635e"
+  },
+  {
+    "path": "frontend/subscriptions/app.js",
+    "sha256": "9f5545008d5f5eb1ff0ccc18dbc3fc503440d60cf0ea0779e37b59978986da85"
+  },
+  {
+    "path": "frontend/subscriptions/index.html",
+    "sha256": "c90568eabd74735c826758ff6867d2c0b90f6da315c220a1f1dc26c34d15be1c"
+  },
+  {
+    "path": "frontend/subscriptions/styles.css",
+    "sha256": "07fec6842bc8c078f03ab0b83aa1eb92e00bbdc721f07aa85e6fe6fb812f28d5"
+  },
+  {
+    "path": "frontend/vendor/qrcode-generator/LICENSE",
+    "sha256": "3a850fa5f08101db6f40676c2786e10bd2cd5fff7b12ffdf1e0c434d4e49d90c"
+  },
+  {
+    "path": "frontend/vendor/qrcode-generator/qrcode.js",
+    "sha256": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780"
+  },
+  {
+    "path": "frontend/waiter/app.js",
+    "sha256": "58b3558f205de6731019ce6c22d7441bdfe01667176cde5c6c92c2a28cb07cb2"
+  },
+  {
+    "path": "frontend/waiter/index.html",
+    "sha256": "c11372acfcb03c0c60f875da75aade31b45aa55b0eacc1293e1a3afa7c2b5b54"
+  },
+  {
+    "path": "frontend/waiter/styles.css",
+    "sha256": "4632837c41f57ae8da722ee116753e3b6709770973b198f345ad23159f0caa1d"
+  },
+  {
+    "path": "include/config/AppConfig.h",
+    "sha256": "8fb068208173c95596321ccf21ec4b957d7b828b2e4364ef9ad14f95bc2edb18"
+  },
+  {
+    "path": "include/config/BillingGrantPolicy.h.in",
+    "sha256": "23ff6eaab817de42c13f64eb5e0537109cdd3ad0f3c3cd6cd43a534c51e7334b"
+  },
+  {
+    "path": "include/controllers/AuthController.h",
+    "sha256": "f7d300765c53f95a5e0852247bf62485cf6c1d467b59e9a6d5ae4b25c2697d68"
+  },
+  {
+    "path": "include/controllers/BillingController.h",
+    "sha256": "cfb5e69accf7ebb40232d43b6ea40964a03b4476103c8549d65f7b1f077db014"
+  },
+  {
+    "path": "include/controllers/EmployeeController.h",
+    "sha256": "3f9dd33f4364edb8877ad49705acf865a8684807049dbd5a37cb2334df2bc6d5"
+  },
+  {
+    "path": "include/controllers/HealthController.h",
+    "sha256": "a0ce19b8be10a24485109841c01b717d405f614a43d3c9ea4606bd2c6442c47c"
+  },
+  {
+    "path": "include/controllers/InventoryController.h",
+    "sha256": "165c11d072ac47f9bc474c3501657c01bd5f439e8b75bbf7ab38a35b49d1d82b"
+  },
+  {
+    "path": "include/controllers/KitchenController.h",
+    "sha256": "c1d534fdf7c8015a88a5e19f7386b6c9643c018a7eab254ad71e177529b32e13"
+  },
+  {
+    "path": "include/controllers/KitchenWebSocketController.h",
+    "sha256": "cb951a68b2518b80ea820c53b77d5b56e8392bc614c8bde568f2e3f571af34a0"
+  },
+  {
+    "path": "include/controllers/MenuController.h",
+    "sha256": "ecf70b3a0bcbbd1042e49a1759e5ccb552509449c3ad00ba4e669539909847e1"
+  },
+  {
+    "path": "include/controllers/OrderController.h",
+    "sha256": "1b1fdc8b09f8bb16a6594fa4205cfc2f0ccb054370d775bf87fe004b6563c21c"
+  },
+  {
+    "path": "include/controllers/PlatformAdminController.h",
+    "sha256": "243b7ea9c5bc77c251d2801004ba73e335aab5f10c0e7dbccfcd04a3361e30fe"
+  },
+  {
+    "path": "include/controllers/PublicOrderController.h",
+    "sha256": "18c5f2a19f1dec074652b626198486f3d4633c42aafc092d13e88367309fb72b"
+  },
+  {
+    "path": "include/controllers/RbacController.h",
+    "sha256": "e95177805a108582a5ede894f1eaeebacc5069a6c85f15aec5842bbe04438ace"
+  },
+  {
+    "path": "include/controllers/ReportsController.h",
+    "sha256": "0f6245dda4884448bf2c5054fb4a5d79928f3a4d4a9d9fff210a7ada165405c8"
+  },
+  {
+    "path": "include/controllers/RestaurantController.h",
+    "sha256": "edffdf5f6a0009dd3f60ba8dca62fdc350cec63264ebaba131f027c9b96554a8"
+  },
+  {
+    "path": "include/controllers/SubscriptionController.h",
+    "sha256": "75a70044662e7070f0a926c46159f6c6db2349660956d2c137aaa2552bf93eb3"
+  },
+  {
+    "path": "include/controllers/TableController.h",
+    "sha256": "d84a5f69d9c2c697b9248db7e5b1c251bf40d9fc6bb45169ffeb8b4d0959b6a2"
+  },
+  {
+    "path": "include/controllers/WaiterController.h",
+    "sha256": "7db6f2ebc62c261ba079bb384c2eef8010d7c9e9e230741a2903323f44765795"
+  },
+  {
+    "path": "include/controllers/WaiterWebSocketController.h",
+    "sha256": "a459c4d8344fd1044ba7142e7bb179abdca73430f1dfccd5156fd7e897e16a41"
+  },
+  {
+    "path": "include/dto/JsonSerializers.h",
+    "sha256": "17579a53835093e564a099bd1c7b136d3d3cd8d309763e5140fcfacd3c91af40"
+  },
+  {
+    "path": "include/middleware/PlatformAuthMiddleware.h",
+    "sha256": "b35cf6efdc69662c4f2c43badbcc24d7cd33b0ad5dfcba4fcc952f86fe726bb1"
+  },
+  {
+    "path": "include/middleware/RateLimiter.h",
+    "sha256": "dd0b0dff72d5afdd3fd97a73a382ea89c0501d712a570cff11f8a123f3b2cd11"
+  },
+  {
+    "path": "include/middleware/Rbac.h",
+    "sha256": "26d987385128257ee42f190abe19da378544d6345182e2cefc93134d4ad4f0da"
+  },
+  {
+    "path": "include/middleware/TenantContext.h",
+    "sha256": "ee277fa4c985e8c8eeb77a04f8cec713dd93bd418750d66b4721a91c4dd03004"
+  },
+  {
+    "path": "include/middleware/TenantMiddleware.h",
+    "sha256": "d3b6ddec7e74ddba2f4395920b64d7e1773ea69f39b2d33d970955755c9a306f"
+  },
+  {
+    "path": "include/models/Billing.h",
+    "sha256": "3d506129dbd7f975393965973319970d2def1aa23ffb1bb9d627982c1778baf5"
+  },
+  {
+    "path": "include/models/Employee.h",
+    "sha256": "8b687abe8da664203e6b2bd87509fe64fef84d4cd413122fc907dde655dfa69f"
+  },
+  {
+    "path": "include/models/Inventory.h",
+    "sha256": "31bfe0e39b7d15bf5fc49a11111b1f97a0aa262a44a7c35aab6be9fab5b2c56f"
+  },
+  {
+    "path": "include/models/Kitchen.h",
+    "sha256": "86e0bb602acaedbbdafb4eb18ca8bcbc4c468701430e877bf4ab161d2f7e4211"
+  },
+  {
+    "path": "include/models/Menu.h",
+    "sha256": "8e620c6353e817757f4e1081e76d1ee0b38436b5ef7df8cb21dcc1898ff8fb59"
+  },
+  {
+    "path": "include/models/Order.h",
+    "sha256": "4e81fba2d7b0837a6abb4efcae109319f82fe3911c45d4c465c3233e036f2efb"
+  },
+  {
+    "path": "include/models/PlanFeatures.h",
+    "sha256": "bfab54eb3e20864503d57a123be5b468607e98386937e623604add210f25a503"
+  },
+  {
+    "path": "include/models/PlatformAdmin.h",
+    "sha256": "24964bed36bc376649999b76124cb26bb38474fe88acaafaa6a0138125955b9b"
+  },
+  {
+    "path": "include/models/PublicDiningSessionLifetime.h",
+    "sha256": "151c464cbe2a58723fcd2dea09296337018cb29782c40f36209a8bb950b7db56"
+  },
+  {
+    "path": "include/models/Report.h",
+    "sha256": "afbef7074f9b21f8bc3cfa34d881c3b518d3090ca874219334c494ea182ebe3c"
+  },
+  {
+    "path": "include/models/Restaurant.h",
+    "sha256": "ab0d7f97d5b69d25626eaa208ee8bf7f50fe8f63a9a361442c2b7ab0a9fb04a2"
+  },
+  {
+    "path": "include/models/Subscription.h",
+    "sha256": "546a224a1828054af7df520ba266e943abd6a16a37ea6f802be7a02951511a0d"
+  },
+  {
+    "path": "include/models/Table.h",
+    "sha256": "3be99e19d637ddeefac25604dbbe3e1613d0cede16eb277c906498082bede163"
+  },
+  {
+    "path": "include/models/User.h",
+    "sha256": "5e348626a7525a88d8db4632fb7e56fa8f1a4c9fdfb35f31e3ffce74fc100438"
+  },
+  {
+    "path": "include/repositories/AuthRepository.h",
+    "sha256": "67c638d71d4fcd2f3296ce2967406865ed488f5b7d5aae30d332c038460fbd97"
+  },
+  {
+    "path": "include/repositories/BillingCatalog.h",
+    "sha256": "4c66d88db16c601d4e82ce47060de7f1ff5cf6f63b8f4a30b8402b41adfc2708"
+  },
+  {
+    "path": "include/repositories/BillingRepository.h",
+    "sha256": "7ae4b2123db0e41d15c7438d5b86e269044d0c791a5512ad518042aa9ad723e2"
+  },
+  {
+    "path": "include/repositories/Database.h",
+    "sha256": "312a06972a4059033e8380619b58f062db584684d13c74a3cd3220b6db21cdfa"
+  },
+  {
+    "path": "include/repositories/EmployeeRepository.h",
+    "sha256": "6b7548bc445467827d6a9c2cf0c3806d2ee5aba7e9f853246077e54cb51e5f28"
+  },
+  {
+    "path": "include/repositories/InventoryRepository.h",
+    "sha256": "c02ca697eec2b3c6e1533409afbc8f6cb916c33dea5e3d4b1e5fa9421d804311"
+  },
+  {
+    "path": "include/repositories/KitchenRepository.h",
+    "sha256": "0b8f06e5aa9d4a378ac82c14744e16a9edd408cce58031c73ebb73308b8ddc8c"
+  },
+  {
+    "path": "include/repositories/MenuRepository.h",
+    "sha256": "5c9a487556c0c8998077ae30291cf80146c067d16eff1b4af63ce6e25e68a91b"
+  },
+  {
+    "path": "include/repositories/OrderRepository.h",
+    "sha256": "006e3751ac1c4055f8d72a6ffc2938134b162f116bf7942cce36504852f3713b"
+  },
+  {
+    "path": "include/repositories/OrderSqlHelper.h",
+    "sha256": "048438034af77bd1b3b61c879bfd17d80fe6621263ca542909c57fc916eaeed4"
+  },
+  {
+    "path": "include/repositories/PlatformAdminRepository.h",
+    "sha256": "9293034cbfd1140f41f090c21f2e6b1004147d3387064a18cdfb03258d4c2f58"
+  },
+  {
+    "path": "include/repositories/PlatformRoleRepository.h",
+    "sha256": "48d10472c0d3c50c302b1ac3e5bec9282de3e1c009e6cf105b7edc2e665f6114"
+  },
+  {
+    "path": "include/repositories/PublicOrderRepository.h",
+    "sha256": "aadf2a14db521eccabc69342b0afc1b6b7e4e335856cf3ba15bc75e7ad802a97"
+  },
+  {
+    "path": "include/repositories/ReportRepository.h",
+    "sha256": "1e2b0378e9086656472ccc42eff67e1932f4b5e6ade7280fbf3786dad36fc3f2"
+  },
+  {
+    "path": "include/repositories/RestaurantRepository.h",
+    "sha256": "79181732d5a728ba793f879111443fc3c1a74f3a633fa4af9906535053235a49"
+  },
+  {
+    "path": "include/repositories/SubscriptionRepository.h",
+    "sha256": "0d2beb96598ba9a7ae427d470c72a47a56f0d3fcf022008f26468d071db8dd9d"
+  },
+  {
+    "path": "include/repositories/TableRepository.h",
+    "sha256": "e3955ca870dd6f1485198cc41f92e268d85454bf1a6bad2d02d368deb82f9a16"
+  },
+  {
+    "path": "include/repositories/TenantRepository.h",
+    "sha256": "d161e97d616f05b0965246d701f1383da60c87afa0e3012f096d853383a6a795"
+  },
+  {
+    "path": "include/services/AuthService.h",
+    "sha256": "65543a8a9c835fd4349a538a9443d14f87617585fd403ba2d7053874c8b15c41"
+  },
+  {
+    "path": "include/services/BillingService.h",
+    "sha256": "e625992fcdccbc615cfac73589fee35cbf43bb052013f1845d34804a75ebdc03"
+  },
+  {
+    "path": "include/services/EmailSender.h",
+    "sha256": "2d0d8db56929d7cee0432a1b32a496ae51644f416ea2cc75e418adfc47598cb5"
+  },
+  {
+    "path": "include/services/EmployeeService.h",
+    "sha256": "841fbc8ae76823beb7b5be40d1432c3b6348d54744297d92d50c3ae6ce5ed2e3"
+  },
+  {
+    "path": "include/services/InventoryService.h",
+    "sha256": "a82de38aa7c2181217f1990432e959007c98e1940476e804481aa26541ba7a52"
+  },
+  {
+    "path": "include/services/KitchenEventHub.h",
+    "sha256": "6b3b41db772ccf9bf65986d789cd5206234bf05cb82c92ce9bb18c5ffe1bacca"
+  },
+  {
+    "path": "include/services/KitchenService.h",
+    "sha256": "ec5ebce711b459ccd30fb1cdf8314026b2b9bcb0a552e847352894e2aa27b6ee"
+  },
+  {
+    "path": "include/services/MenuService.h",
+    "sha256": "dc0884a4eef2032e343e023d40771c708bc199196e2f2e4049af6ef38c14d267"
+  },
+  {
+    "path": "include/services/OrderService.h",
+    "sha256": "4a9b813880687df962960a6aa8009254680f096ef5eb57e7841f7256c40d4e73"
+  },
+  {
+    "path": "include/services/PlatformAdminService.h",
+    "sha256": "edd9935ac8968349e101fbf6b927bb758d66394d1ebfd56eb11f2c5ad33289e9"
+  },
+  {
+    "path": "include/services/PublicOrderService.h",
+    "sha256": "8340628756e156a0982879bba2872739408ddd415f5d1942afb56b0c2b0578ca"
+  },
+  {
+    "path": "include/services/ReportService.h",
+    "sha256": "666398e041e1d77957850a353192a6e26c9a926bba20000d9bf77fa573a9e07e"
+  },
+  {
+    "path": "include/services/RestaurantService.h",
+    "sha256": "daa349daf44226db36722c6b748b2998d7967ee7c571c9f10575d5a510c5011c"
+  },
+  {
+    "path": "include/services/SubscriptionService.h",
+    "sha256": "f84a81308919eb3f5deb1d239237a070f4bc78e6004b4a4d0e670198bf92d530"
+  },
+  {
+    "path": "include/services/TableService.h",
+    "sha256": "d1d86c1ebe64de3a85d469d8d57dcbdd6f5428b9da056ec35fb1564fa03ea507"
+  },
+  {
+    "path": "include/services/WaiterService.h",
+    "sha256": "08e81f8acc63783e532ef814e2d709cd95a27a6b4b8f7722da8a44d6f0fda205"
+  },
+  {
+    "path": "include/utils/Crypto.h",
+    "sha256": "1c8801f50b315aa0c9cb3d69caaa2b53d39b9cc41018e9295546e50442c30f8d"
+  },
+  {
+    "path": "include/utils/JwtService.h",
+    "sha256": "477643f88f9bcb6f8c013e50c41cc70950e21982bf331eda185c34092be90954"
+  },
+  {
+    "path": "include/utils/Logger.h",
+    "sha256": "61e28464e7100ba60a98de701a625b6104fdc6e4b31bb4d3297f0d442c9ae33c"
+  },
+  {
+    "path": "include/utils/PasswordHasher.h",
+    "sha256": "5baecff7d00cd4f110ced2177282409b435dc98f5fc871518f1f95ebb59a31ef"
+  },
+  {
+    "path": "include/validators/AuthValidator.h",
+    "sha256": "2cb8ce7754617d413cb71a3ab316b0e237ffb9f517372b60a479c81451d07cfa"
+  },
+  {
+    "path": "include/validators/MenuValidator.h",
+    "sha256": "4b9ea02a0fe6dfc78e4ff61a94b577887d8130351cccb1aa0451f88a4db9f315"
+  },
+  {
+    "path": "include/validators/RestaurantValidator.h",
+    "sha256": "677d927ecbe110bbaa6a386c118280eb27440890558676eb2aa41e28618907c3"
+  },
+  {
+    "path": "migrations/001_identity_tenants_plans.sql",
+    "sha256": "41db2abb34a62aff4a40389b8280a6fed57f53d3593b052e683bc899587880f1"
+  },
+  {
+    "path": "migrations/002_menu_tables_qr_customers.sql",
+    "sha256": "7da45461dbfd2ac85033fc1e93ef04894049a1fea0b9d917a696adfa1843bdd4"
+  },
+  {
+    "path": "migrations/003_orders_kitchen_billing.sql",
+    "sha256": "544426a7c95b692591d135d4271054393fedf8c25b773c80e8e06fd7a8d94902"
+  },
+  {
+    "path": "migrations/004_inventory_audit_idempotency.sql",
+    "sha256": "6ee81f8d0b83417935beeb992666210907ed86aad0135a92694114bd7c28252a"
+  },
+  {
+    "path": "migrations/005_seed_baseline.sql",
+    "sha256": "20e1c44bc86a50f7b1405e1806f24214d365fbdb1dd9c1954af5cba70ad7a8f7"
+  },
+  {
+    "path": "migrations/006_billing_provider_account.sql",
+    "sha256": "c9b7204f8c513f8b29820f64667a6717621fd68187309a02b21d422d3cb721bc"
+  },
+  {
+    "path": "migrations/007_invoice_currency_snapshot.sql",
+    "sha256": "3716785e64de3836b80539ed6191a1c5ee96e751b07d6fbf09c9677f9b8dd525"
+  },
+  {
+    "path": "migrations/008_payment_webhook_reconciliation.sql",
+    "sha256": "73af69260f27905e03b1cbbbd769980f39c89aae2daeee0b187f71442d5494a3"
+  },
+  {
+    "path": "migrations/009_billing_writer_integrity.sql",
+    "sha256": "e703c12a06238b9a2bfc84632680f1462e93b72f3d66d4f152c78126a37079f1"
+  },
+  {
+    "path": "migrations/010_billing_privilege_boundary.sql",
+    "sha256": "0fcad8f58db196a76341760195e6a2dbe94458f87194b3c66b71599bab2f8e8f"
+  },
+  {
+    "path": "migrations/011_billing_readiness_probe.sql",
+    "sha256": "8768a66abb30c7827cc32d1d295ac07b2156a0ccebf6c3327feb12eaa18260b5"
+  },
+  {
+    "path": "migrations/012_billing_identity_and_evidence.sql",
+    "sha256": "5476c5683610c8866ae9c308d003a175d5313e3a6d6dc9b20316d3396556d958"
+  },
+  {
+    "path": "migrations/013_billing_receipt_bytes.sql",
+    "sha256": "2642f723e8519a7c5d8de967a7471d22df64993d70c7f6bcf60bd919ae341e8a"
+  },
+  {
+    "path": "migrations/014_first_super_admin.sql",
+    "sha256": "e15d3f52f44db2ef4e1e63ba7bf0bf8d23276f3d1681926b982d9d4bbda3ad8f"
+  },
+  {
+    "path": "migrations/015_refund_approvals.sql",
+    "sha256": "643ace4171e66f4bddb9c25fc51808442dfea563cf99eb4cea24c0f6b7fb8da9"
+  },
+  {
+    "path": "migrations/016_password_reset_otp.sql",
+    "sha256": "431ca6f231ddeb9d93fd637108df515e7546b1a8c000738d26ec3dc9e0b4d370"
+  },
+  {
+    "path": "migrations/017_plan_entitlements.sql",
+    "sha256": "41d69d25bff75d88095f89b24b9ad0557923557849a28525ea4a453cfd38afb0"
+  },
+  {
+    "path": "scripts/apply-feature-db.ps1",
+    "sha256": "02995a0029ce61d48fab860f895aa640d179ff3dff00e51b999bb866e0678a54"
+  },
+  {
+    "path": "scripts/apply-password-otp-db.ps1",
+    "sha256": "5ad45c5e510af13b0a388901ec0d27e0ddb1604bd230face78888e4b5ba11cca"
+  },
+  {
+    "path": "scripts/backup.sh",
+    "sha256": "dcbc133871cca0bb861a8fc32b8db153fd492fb63107f988993540c953a014ab"
+  },
+  {
+    "path": "scripts/enterprise-ui-files.json",
+    "sha256": "bc10c972fb48317e59989017b5eef94406df16ceb9f671911e65f59c9f2102d1"
+  },
+  {
+    "path": "scripts/install-enterprise-ui.ps1",
+    "sha256": "a42a7db06da36b2c67b348a5f747481efa94ae8a9f9a6e9e5002cc97c090612b"
+  },
+  {
+    "path": "scripts/install-existing-source.ps1",
+    "sha256": "fd2f96b23f428d3a66c5bea26b2ddb87bed70177a49eee31956a513803e0bd89"
+  },
+  {
+    "path": "scripts/migrate.sh",
+    "sha256": "7f58f0b205916d034b24a75596a0259e3331c7f944839eb33e3803492626498a"
+  },
+  {
+    "path": "scripts/prepare-complete-catalog.ps1",
+    "sha256": "24396dd99ba4dab35838264179f1645e073a3ffa17641cd9b590050c0003dddc"
+  },
+  {
+    "path": "scripts/prepare-feature-catalog.ps1",
+    "sha256": "62f383c9a8a946feae1cf44d59572864a0c96d511405ec592ea1751c9882d1eb"
+  },
+  {
+    "path": "scripts/prepare-password-otp-catalog.ps1",
+    "sha256": "13d313ccad7374672073da55b5f9132786e20568802972da91d53652786054eb"
+  },
+  {
+    "path": "scripts/prepare-refund-catalog.ps1",
+    "sha256": "30fc365350ae43bcfddafa4c77692db3c4a13940f7b505b5a1609733073273f1"
+  },
+  {
+    "path": "scripts/provision-billing-db.sh",
+    "sha256": "7a2402378500177ae91f16a6157c50947550edb0a8681309ae027c7abb6691e2"
+  },
+  {
+    "path": "scripts/restore.sh",
+    "sha256": "581f8170a8c8307b3b83fee96c95ca2e7c85f120710dd1e0881ada760f34b1ed"
+  },
+  {
+    "path": "scripts/rollback-enterprise-ui.ps1",
+    "sha256": "46e7663f69db1032786b130d91acef068fc7a79cf3e0753fa448a600439398ad"
+  },
+  {
+    "path": "scripts/setup-fresh-local.ps1",
+    "sha256": "c03092b15296bd4888cac82ee69aecfa3ce3246e3de2660b93afd36acdca1381"
+  },
+  {
+    "path": "scripts/test-feature-access.ps1",
+    "sha256": "21a8afc3f375920495528e0af2c8f8ea378a6d022ba3e6407dd6b41115117c95"
+  },
+  {
+    "path": "src/cli/BootstrapSuperAdmin.cpp",
+    "sha256": "fb0dd9cdfef50da8b30b4dbc3c6fd9df75fefa3078c62128cd2b7040760a552a"
+  },
+  {
+    "path": "src/config/AppConfig.cpp",
+    "sha256": "17123f108b0d69bc38388f984895fd8c148e29cffeb578c2944a936841549b22"
+  },
+  {
+    "path": "src/controllers/AuthController.cpp",
+    "sha256": "1a69509c9551bc31b1a648a1c4581be12e9bb34db59f23fd888b182f3633ca12"
+  },
+  {
+    "path": "src/controllers/BillingController.cpp",
+    "sha256": "acc46c4a02575127b575dc64cfdb0d95feab27746c2453d731fe15800f751a6d"
+  },
+  {
+    "path": "src/controllers/EmployeeController.cpp",
+    "sha256": "839e180c8098988dd6012724eedeb3e671d8b78ed7ccadca170e1237a930c6fa"
+  },
+  {
+    "path": "src/controllers/HealthController.cpp",
+    "sha256": "38b806c09776230960d0e2c75f57b842cffe567968f8ac4f67ccdc0384648074"
+  },
+  {
+    "path": "src/controllers/InventoryController.cpp",
+    "sha256": "0884216c2da2bb34f4f4e40e3bd1b215b2190c71307404a3607390948f139ba3"
+  },
+  {
+    "path": "src/controllers/KitchenController.cpp",
+    "sha256": "7713b549e8eded13528958f268ae6b47d570babf213851717e6bcbfd151d7ed2"
+  },
+  {
+    "path": "src/controllers/KitchenWebSocketController.cpp",
+    "sha256": "6b7cc47bc2632af6968949d8fb4cad3658ca8ec0e8fce7ab36fbdff98046bbad"
+  },
+  {
+    "path": "src/controllers/MenuController.cpp",
+    "sha256": "33dd9d4749bddd0fc7b328c8f3d555f1674854afbbad85967dc53c1425894aa9"
+  },
+  {
+    "path": "src/controllers/OrderController.cpp",
+    "sha256": "a5fe3da7d81b146258bce47ed3d61b3de9697900b17e58b605c157d64a501e3c"
+  },
+  {
+    "path": "src/controllers/PlatformAdminController.cpp",
+    "sha256": "31caa5be9eed9c3d123c1dd4c1b861d66830bc1c99a4840019df31f3650a2752"
+  },
+  {
+    "path": "src/controllers/PublicOrderController.cpp",
+    "sha256": "aac73d9643c752ae48f10336d02fe232ed8256ac812e642357118de1844198e5"
+  },
+  {
+    "path": "src/controllers/RbacController.cpp",
+    "sha256": "c041ee5e0ad45d7d0a211de3b1c9f29100e29ec190e4b808aa8e5c70e4d007bc"
+  },
+  {
+    "path": "src/controllers/ReportsController.cpp",
+    "sha256": "e763ebd6bdd0f7f3631a6f5c36f180ecd5dd38167a71bc886cc65aebe0352eb1"
+  },
+  {
+    "path": "src/controllers/RestaurantController.cpp",
+    "sha256": "4d8722612a5dea6746be2403d221d27832bf9fbce82493da450bc44a4239fd65"
+  },
+  {
+    "path": "src/controllers/SubscriptionController.cpp",
+    "sha256": "02fd0d07e6d7c72d95630d3a6e3b890154295c82f3a7a657e71083c68bf069c7"
+  },
+  {
+    "path": "src/controllers/TableController.cpp",
+    "sha256": "004256a84efe4304a9a368cc0c2d9a6425702ef71be85a5d706a332dabfb5287"
+  },
+  {
+    "path": "src/controllers/WaiterController.cpp",
+    "sha256": "f1f8f1bcaa3659c6b2f540e7a17f27216bb995d8bf59ba3bd08add295d504ae0"
+  },
+  {
+    "path": "src/controllers/WaiterWebSocketController.cpp",
+    "sha256": "4de2a6f03412e5a20162379a7fdeb7a59cbe3502095c848d33088c662b2d8217"
+  },
+  {
+    "path": "src/dto/JsonSerializers.cpp",
+    "sha256": "211544e67bcb79781d0bcfc82c3f8e69b60b875887735b83940c586a82f93894"
+  },
+  {
+    "path": "src/main.cpp",
+    "sha256": "530abcca3f5bb90e00b35052d462aa1c81a60414269f9497e669ccb46e16ef94"
+  },
+  {
+    "path": "src/middleware/PlatformAuthMiddleware.cpp",
+    "sha256": "b41aee596235445714f8cfde0ed4e54633ce63679300262045b85dbf6b2e2c62"
+  },
+  {
+    "path": "src/middleware/RateLimiter.cpp",
+    "sha256": "2e660fcfe45161a21cb54f285c4410acb2f5ce650cac68305aa00ef33251d3d2"
+  },
+  {
+    "path": "src/middleware/Rbac.cpp",
+    "sha256": "b02cb204affa5f281c412a0ddb2911a36d062aa07cb4466e39707fa9601044c1"
+  },
+  {
+    "path": "src/middleware/TenantMiddleware.cpp",
+    "sha256": "c42a5a0cceb5a53408953756a38e0c2ceeffed79cd74e3e2bc09b304f3443cdf"
+  },
+  {
+    "path": "src/repositories/AuthRepository.cpp",
+    "sha256": "66c100604ac70e9e35805f27680fb8351c8367f7137439d0db7d0b98102524cf"
+  },
+  {
+    "path": "src/repositories/BillingCatalog.cpp",
+    "sha256": "9c5ac076c5b65a191c469d539fe01d3c0a7e5c65007cdd20073da154a58fd06e"
+  },
+  {
+    "path": "src/repositories/BillingRepository.cpp",
+    "sha256": "4545b7dfdfb2cc7d475300dfebfe90573c3986cb88e6323cd71c46210562e8ee"
+  },
+  {
+    "path": "src/repositories/Database.cpp",
+    "sha256": "ecf4ed59d76852e485bca2a2c69faa766bfa8a5fdba432aecdbf6aa84093daab"
+  },
+  {
+    "path": "src/repositories/EmployeeRepository.cpp",
+    "sha256": "1cff66d9fc4b35c549aa112312067081b50b79f3ea94a302baefa415768c9ad4"
+  },
+  {
+    "path": "src/repositories/InventoryRepository.cpp",
+    "sha256": "0f152fb6517a99964b57bcc1cf10bf7b8e8dad7009a6034fc14ca9bb04085121"
+  },
+  {
+    "path": "src/repositories/KitchenRepository.cpp",
+    "sha256": "ec9d6d06bd84bee5f4d0d9b261fd6a77b4e00f3122a807777a02ee993130f982"
+  },
+  {
+    "path": "src/repositories/MenuRepository.cpp",
+    "sha256": "0c7a37a1c82456bb1ae988739be1499e5a38cc59d586a9f2388d37dcd2381ee1"
+  },
+  {
+    "path": "src/repositories/OrderRepository.cpp",
+    "sha256": "b23ce06a10c41422fb1c75a78be520e587cf4f5bef48c64d266118c29a2792e7"
+  },
+  {
+    "path": "src/repositories/OrderSqlHelper.cpp",
+    "sha256": "365f1fdd7f2444bcf0fe5018e9c23e9ff99542dbfc78787cb2a964aad2ad362f"
+  },
+  {
+    "path": "src/repositories/PlatformAdminRepository.cpp",
+    "sha256": "3f0916f7e7d68b84b0fa1394b5a22f31abf1b1314000c71fa4e9a8c3122e42af"
+  },
+  {
+    "path": "src/repositories/PlatformRoleRepository.cpp",
+    "sha256": "d0511d2e89f6cc201629006a93702e98e396be395a54583c99aff337e22ea0d2"
+  },
+  {
+    "path": "src/repositories/PublicOrderRepository.cpp",
+    "sha256": "162e4b4aa0893f089cb4b87303f449e3b333b96de04995e43a18bdf969e1a10d"
+  },
+  {
+    "path": "src/repositories/ReportRepository.cpp",
+    "sha256": "178d72f615618f8ac9b5b1cc5ec9b09bff4f08c5e1a1e1af0aa4b748d289114b"
+  },
+  {
+    "path": "src/repositories/RestaurantRepository.cpp",
+    "sha256": "5fd76dba97d4c6fe5d69f1c57fadc15100ceee1570bace0eeaa0cf6609157f77"
+  },
+  {
+    "path": "src/repositories/SubscriptionRepository.cpp",
+    "sha256": "0adbdaf1001d264976a5da2946e8b266744968c995a59c03f71bef63cb5e5e5e"
+  },
+  {
+    "path": "src/repositories/TableRepository.cpp",
+    "sha256": "a4bc2be8237a812cbc3dc24923de1dc4b4693f059e8905ce8b49121e9eb862f7"
+  },
+  {
+    "path": "src/repositories/TenantRepository.cpp",
+    "sha256": "616e7f774a632a3502179e2b62570b5b4a23e74b38cb8a764d5c6c6e975b2b26"
+  },
+  {
+    "path": "src/services/AuthService.cpp",
+    "sha256": "fa7cc9fc9de483a026c1bb289809b7bf656ade2ede8a5f5d80fb069c2d914d92"
+  },
+  {
+    "path": "src/services/BillingService.cpp",
+    "sha256": "f22d9606948f01ddbe214fdbdce651942a652774622a0a2b089801dc1fd4a903"
+  },
+  {
+    "path": "src/services/EmailSender.cpp",
+    "sha256": "b96963dedb2cfead2f19aad660c8b5637c5b8f719f60a1aa8101247800b17230"
+  },
+  {
+    "path": "src/services/EmployeeService.cpp",
+    "sha256": "697abb11d9abdac4ad1687e32efdd69ac7ada998fba52ed116c6c92541f567b2"
+  },
+  {
+    "path": "src/services/InventoryService.cpp",
+    "sha256": "02c698ac0fa681afd5cd0550b4878fafe4bbaf228a547d801d8647328277d099"
+  },
+  {
+    "path": "src/services/KitchenEventHub.cpp",
+    "sha256": "43e0b2aaebd22a85a8bfedebd5aadcc44e5393eedfa5c636cab8cd97aa609884"
+  },
+  {
+    "path": "src/services/KitchenService.cpp",
+    "sha256": "092ecaf896619d3ab2efcf50b18134abe3be4c3996a812cdc2244080ea41773c"
+  },
+  {
+    "path": "src/services/MenuService.cpp",
+    "sha256": "6b3abc509166069a52dd1997eb5872ad1404a3cd4841b65ffae46cc0685f0fd2"
+  },
+  {
+    "path": "src/services/OrderService.cpp",
+    "sha256": "6a0ff8174db0c7d5ded7c868a0082e29bbc08c9a5a7e4e82eb4047f072f14b94"
+  },
+  {
+    "path": "src/services/PlatformAdminService.cpp",
+    "sha256": "c8f98ab9874eeff9ef3e1b040187ac4c391dcef95e27aa4c3d7fca3401c020af"
+  },
+  {
+    "path": "src/services/PublicOrderService.cpp",
+    "sha256": "c66f7868a9341a2cbc5076598823b8aca4498622f5213bcf4dcbc0ee97cd84be"
+  },
+  {
+    "path": "src/services/ReportService.cpp",
+    "sha256": "351bffad944712b511db530f339e75c260b1966aa610b742f9668a970230e517"
+  },
+  {
+    "path": "src/services/RestaurantService.cpp",
+    "sha256": "4ef8ce0f02e7c8c3ec66844a69e4e18adf4db4a88cf90ba06518ca6638366a6b"
+  },
+  {
+    "path": "src/services/SubscriptionService.cpp",
+    "sha256": "3697407bd7dd54a0b02822698ff4ce008b1d1b25d958c851c71518e726211394"
+  },
+  {
+    "path": "src/services/TableService.cpp",
+    "sha256": "90dcb24601592578d20777c95bbd47c06c29eadf4da0916491120648780fe9ec"
+  },
+  {
+    "path": "src/services/WaiterService.cpp",
+    "sha256": "27b2d744dd239010c012965f5e1f2abd24655ea00f6c3b89d63f4a7e4c5c54de"
+  },
+  {
+    "path": "src/utils/Crypto.cpp",
+    "sha256": "ac2481422cabcdedd94d87aa758eea7c07976722ffd003cba359cbc27b9f81cb"
+  },
+  {
+    "path": "src/utils/JwtService.cpp",
+    "sha256": "8e755f295a3dce0e0c76510202c09b51f28c45962fcbc27876f7d39f52d84922"
+  },
+  {
+    "path": "src/utils/Logger.cpp",
+    "sha256": "beac280c51cddb16625c6a8e6f68e35da270ce55384289e5cd261e14cd3f0d74"
+  },
+  {
+    "path": "src/utils/PasswordHasher.cpp",
+    "sha256": "0db43685c91b8cc338dd85a904b049e119d539d862b4e5f2e1f59a2215f24bc1"
+  },
+  {
+    "path": "src/validators/AuthValidator.cpp",
+    "sha256": "f6558b2674f61f35486cc4f7b4411b0a76613358b00cba93b39f486fe68c3dc3"
+  },
+  {
+    "path": "src/validators/MenuValidator.cpp",
+    "sha256": "9d2542896387e72d8b6be910bbf9de27c98b5f43efd73464f483a61eac4afc45"
+  },
+  {
+    "path": "src/validators/RestaurantValidator.cpp",
+    "sha256": "fb54b99328dfb232d8112c30718a086b0964558b253c54d316f1e9ba44adc448"
+  },
+  {
+    "path": "templates/customer/index.html",
+    "sha256": "9cb089b8d6b8d4517112c8570925bc1504e74c75245991134d8ddf5ed085f3e4"
+  },
+  {
+    "path": "tests/concurrency/test_concurrency_audit.cpp",
+    "sha256": "3585d928949d0a846b058579106e5f3507e1466cef9c9fa435f83c08da600a4d"
+  },
+  {
+    "path": "tests/integration/billing_catalog_qa.cjs",
+    "sha256": "5b7f4b23c060c8fb31961478a7fd749d18ba5ce12abec0a44f270a1dc93767ca"
+  },
+  {
+    "path": "tests/integration/billing_currency_qa.cjs",
+    "sha256": "2db7d88aa539d2398e9fcfb95c9b2e32adb70d36d7c3591b803b4db340fe457f"
+  },
+  {
+    "path": "tests/integration/billing_db_security_qa.cjs",
+    "sha256": "789ada117a6cbdc73c3e99ba14c2facd38ecc297d3eeec9c41d62d8a7f07a8bc"
+  },
+  {
+    "path": "tests/integration/billing_identity_trust_qa.cjs",
+    "sha256": "11c94718f199a3238f10f9cfbd445d7a018d25fce4eaf5b7fc19cc70c4727ba9"
+  },
+  {
+    "path": "tests/integration/billing_integrity_qa.cjs",
+    "sha256": "a8c2964e3ce96450e2d3a2f35a778e83aa891bce49200de5ad3e82213dd077ed"
+  },
+  {
+    "path": "tests/integration/billing_settlement_qa.cjs",
+    "sha256": "3735bcc7ea4a5098ec9c56ab895a6e72c9273e0c004a0513633960355ff03647"
+  },
+  {
+    "path": "tests/integration/billing_webhook_reconciliation_qa.cjs",
+    "sha256": "74c5b7e512d2105d35cf20e528f1d74803ff556719c9244ac9a013371921eb63"
+  },
+  {
+    "path": "tests/integration/customer_qr_qa.cjs",
+    "sha256": "2f685060c99c8c69b0f3a69248105d031d9a4c850be9b6f6a1e02bd564ce83c2"
+  },
+  {
+    "path": "tests/integration/first_admin_qa.py",
+    "sha256": "09cff585f467618023d20e7a01e9d4a3d3f7c014e0fc79bfa5cef072d881f1c8"
+  },
+  {
+    "path": "tests/integration/mailpit_verification_qa.cjs",
+    "sha256": "ab62ec366fce3a7318ab625bc0aedfc99c8d50398fc27ef5c0d12d011135526f"
+  },
+  {
+    "path": "tests/security/test_security_audit.cpp",
+    "sha256": "611b3063e0e760b499407bd81239a9dfee7b69d93be2d16e2a855175a42f8d7f"
+  },
+  {
+    "path": "tests/ui/test-enterprise-browser.cjs",
+    "sha256": "a413d3c4dae2a896da7942f38f310ca8a30539dda425c111b3d9c3bdfe377274"
+  },
+  {
+    "path": "tests/ui/test-premium-ui.cjs",
+    "sha256": "2a98c0823121b7d4e723e48cb1918efcd778263f7527f4aa9301674016ee5628"
+  },
+  {
+    "path": "tests/unit/test_auth.cpp",
+    "sha256": "6251829efd9a8ae58b2c0a4bd18fe378a1a861e1dce2df4c6d95afb377dcceaf"
+  },
+  {
+    "path": "tests/unit/test_billing.cpp",
+    "sha256": "a2bdeeb6b7d07c13136959a62407c0c811f21e9830508f25322f8b21ba6f954f"
+  },
+  {
+    "path": "tests/unit/test_employee.cpp",
+    "sha256": "7a7bf7cefa69930e3261262aaa4e6392ebf232bdaf2bdb9c55419a16803b10d7"
+  },
+  {
+    "path": "tests/unit/test_foundation.cpp",
+    "sha256": "07fe6a4a7185509fdc6542170c7c2556de391a3fb82666dc492df5ed2e009905"
+  },
+  {
+    "path": "tests/unit/test_inventory.cpp",
+    "sha256": "2781984ab2714250e6cd10d928cb67bbf41dbc206b15e59ea6ddf49c245ba543"
+  },
+  {
+    "path": "tests/unit/test_kitchen.cpp",
+    "sha256": "c6a85daa78c70d63f0975a56f94389556a45fba05c211aefc7e685e3be86e171"
+  },
+  {
+    "path": "tests/unit/test_menu.cpp",
+    "sha256": "b03ebc0a6f1b8f14857769664f43149cb03f8a8d0fc91171e3b458d521aa7657"
+  },
+  {
+    "path": "tests/unit/test_orders.cpp",
+    "sha256": "175c04c7f7de4a4f35d6fa634d56abcf981b1263157f7ca2d1cc459c5f32780a"
+  },
+  {
+    "path": "tests/unit/test_platform_admin.cpp",
+    "sha256": "758f8cbe13c5bddf8507695be3b5f215959863611abe87f68d1e3cd056c140a9"
+  },
+  {
+    "path": "tests/unit/test_public_orders.cpp",
+    "sha256": "a8efe89e6609deebb80b9325f4bd0e324269b520a91a9065424d9404cc5e9466"
+  },
+  {
+    "path": "tests/unit/test_rbac.cpp",
+    "sha256": "6f5ac383c8574138c46a040ff145d07027f048f1fb01f81c4e81ab2cc0a14c28"
+  },
+  {
+    "path": "tests/unit/test_reports.cpp",
+    "sha256": "0442c4613d1eee59393ea8388eac1417d4d749a97748e179ce4445e923486f9f"
+  },
+  {
+    "path": "tests/unit/test_restaurant.cpp",
+    "sha256": "26dcf68feedf6f0c6f370c78339248f840fd9e128a53b49a36f4c8d1da060c11"
+  },
+  {
+    "path": "tests/unit/test_subscriptions.cpp",
+    "sha256": "7fb671c63cd8a0bd09ee446496ab15fc50bbedbefb1e08bafb93885f2f76d82e"
+  },
+  {
+    "path": "tests/unit/test_tables.cpp",
+    "sha256": "74b8e3778b428284178365e681e16254ab7dca107a0ac99a36b75f7b8139bf18"
+  },
+  {
+    "path": "tests/unit/test_tenant_isolation.cpp",
+    "sha256": "d32b1103ee123d6f4368000ef37bb932f8ad8ce9ca8528c1d0b8f3b53783285c"
+  },
+  {
+    "path": "tests/unit/test_waiter.cpp",
+    "sha256": "2178d6d6ac1f35f434c922a87a085a6ac747265815501810fd1f254ed45e4d4a"
+  }
+]

@@ -24,6 +24,9 @@ public:
     ADD_METHOD_TO(BillingController::createPayment, "/api/v1/payments/create", drogon::Post);
     ADD_METHOD_TO(BillingController::verifyPayment, "/api/v1/payments/verify", drogon::Post);
     ADD_METHOD_TO(BillingController::webhook, "/api/v1/payments/webhook", drogon::Post);
+    ADD_METHOD_TO(BillingController::listRefundRequests, "/api/v1/billing/refund-requests", drogon::Get);
+    ADD_METHOD_TO(BillingController::requestRefund, "/api/v1/payments/{paymentId}/refund-requests", drogon::Post);
+    ADD_METHOD_TO(BillingController::decideRefund, "/api/v1/payments/{paymentId}/refund-requests/{requestId}/decision", drogon::Post);
     ADD_METHOD_TO(BillingController::refundPayment,
                   "/api/v1/payments/{paymentId}/refund", drogon::Post);
     ADD_METHOD_TO(BillingController::getPayment, "/api/v1/payments/{paymentId}", drogon::Get);
@@ -49,6 +52,12 @@ public:
                        std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
     void webhook(const drogon::HttpRequestPtr& req,
                  std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
+    void listRefundRequests(const drogon::HttpRequestPtr& req,
+        std::function<void(const drogon::HttpResponsePtr&)>&& callback) const;
+    void requestRefund(const drogon::HttpRequestPtr& req,
+        std::function<void(const drogon::HttpResponsePtr&)>&& callback,std::string paymentId) const;
+    void decideRefund(const drogon::HttpRequestPtr& req,
+        std::function<void(const drogon::HttpResponsePtr&)>&& callback,std::string paymentId,std::string requestId) const;
     void refundPayment(const drogon::HttpRequestPtr& req,
                        std::function<void(const drogon::HttpResponsePtr&)>&& callback,
                        std::string paymentId) const;

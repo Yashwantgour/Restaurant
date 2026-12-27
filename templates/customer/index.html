@@ -11,27 +11,31 @@
         if (!initial && !fragment.has("qr")) return;
 
         const printedSlug = /^\/+menu\/+([a-z0-9-]+)\/*$/i.exec(url.pathname)?.[1].toLowerCase();
-        const slug = url.searchParams.get("slug") || fragment.get("slug") || printedSlug || "";
-        const qr = fragment.has("qr")
-          ? fragment.get("qr")
-          : url.searchParams.get("qr") || url.searchParams.get("token");
+        const slug = printedSlug || fragment.get("slug") || (initial ? url.searchParams.get("slug") : "") || "";
+        const qr = fragment.get("qr") ?? url.searchParams.get("qr") ??
+          url.searchParams.get("token") ?? url.searchParams.get("qrToken");
         const credentialParams = ["qr", "token", "qrToken", "sessionToken", "recoveryToken"];
         const hasCredentialQuery = credentialParams.some((name) => url.searchParams.has(name));
         if (url.hash || hasCredentialQuery) {
           credentialParams.forEach((name) => url.searchParams.delete(name));
-          if (!printedSlug && slug) url.searchParams.set("slug", slug);
-          history.replaceState(history.state, "", url.pathname + url.search);
+          if (!printedSlug && slug && qr === null) url.searchParams.set("slug", slug);
+          history.replaceState(qr === null ? history.state : null, "", url.pathname + url.search);
         }
-        if (slug || qr !== null) return { slug, qr: qr || "", expectsQr: qr !== null };
+        return { slug, qr: qr || "", expectsQr: qr !== null,
+          restoredScan: qr === null && history.state?.customerTableScan === true };
       }
 
       let pending = consumeLanding(true);
       let onScan;
-      window.addEventListener("hashchange", () => {
-        const landing = consumeLanding(false);
+      function dispatchLanding(initial) {
+        const landing = consumeLanding(initial);
         if (!landing) return;
         if (onScan) onScan(landing);
         else pending = landing;
+      }
+      window.addEventListener("hashchange", () => dispatchLanding(false));
+      window.addEventListener("popstate", () => {
+        if (!location.hash) dispatchLanding(true);
       });
       window.startCustomerLanding = (handleLanding) => {
         onScan = handleLanding;
@@ -54,19 +58,21 @@
         <a href="/" class="back-pill">← Portal Hub</a>
         <div>
           <h1 id="restaurantNameHeading">Digital Restaurant Menu</h1>
-          <p id="tableContextSubtitle" class="muted">Scan a table QR code or enter a restaurant slug to start ordering</p>
+          <p id="tableContextSubtitle" class="muted">Scan your table’s QR code to order.</p>
         </div>
       </div>
       <div id="tableBadge" class="table-badge hidden"></div>
     </header>
 
-    <section id="lookupBar" class="card lookup-card">
+    <p id="landingStatus" class="card landing-status hidden" role="status" aria-live="polite"></p>
+
+    <details id="lookupBar" class="card lookup-card hidden">
+      <summary>Browse by restaurant slug</summary>
       <form id="lookupForm" class="lookup-form">
-        <input type="text" id="slugInput" placeholder="Restaurant slug (e.g. sharma-restaurant)" />
-        <input type="password" id="qrTokenInput" autocomplete="off" placeholder="Or Table QR Token" />
+        <input type="text" id="slugInput" aria-label="Restaurant slug" placeholder="Restaurant slug" required />
         <button type="submit" class="btn btn-primary">Load Menu</button>
       </form>
-    </section>
+    </details>
 
     <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
 

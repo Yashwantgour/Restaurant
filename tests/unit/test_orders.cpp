@@ -235,6 +235,11 @@ public:
             res.status = OrderRepoStatus::InvalidTransition;
             return res;
         }
+        if (targetStatus == "CANCELLED" && it->second.paymentStatus != "UNPAID") {
+            res.status = OrderRepoStatus::InvalidTransition;
+            res.detailMessage = "Only unpaid orders can be cancelled. Use the billing refund workflow for paid orders.";
+            return res;
+        }
         const std::string oldStatus = it->second.status;
         it->second.status = targetStatus;
         it->second.statusHistory.push_back(OrderStatusHistoryRecord{
@@ -410,7 +415,18 @@ TEST(OrderServiceTest, EnforcesLifecycleRbacIdempotencyAndTenantIsolation) {
     ASSERT_TRUE(order2.ok);
     EXPECT_EQ(order2.data->order->orderSource, "CASHIER_POS");
 
-    const auto cancelled = svc.cancelOrder(owner1, order2.data->order->orderId, "Duplicate order");
+    const auto secondId = order2.data->order->orderId;
+    // A stale UI must not cancel a paid or partially paid order.
+    for (const char* paidState : {"PAID", "PARTIAL", "REFUNDED"}) {
+        repo->orders[secondId].paymentStatus = paidState;
+        const auto rejected = svc.cancelOrder(owner1, secondId, "QA paid order");
+        EXPECT_FALSE(rejected.ok);
+        EXPECT_EQ(rejected.errorCode, OrderErrorCode::InvalidTransition);
+        EXPECT_NE(rejected.message.find("Only unpaid orders"), std::string::npos);
+        EXPECT_EQ(repo->orders[secondId].status, "PLACED");
+    }
+    repo->orders[secondId].paymentStatus = "UNPAID";
+    const auto cancelled = svc.cancelOrder(owner1, secondId, "Duplicate order");
     ASSERT_TRUE(cancelled.ok);
     EXPECT_EQ(cancelled.data->status, "CANCELLED");
 }

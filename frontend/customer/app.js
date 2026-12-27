@@ -28,6 +28,15 @@
   };
 
   const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "READY", "SERVED", "COMPLETED"];
+  const lookupBar = document.getElementById("lookupBar");
+  const landingStatus = document.getElementById("landingStatus");
+  const menuLayout = document.getElementById("menuLayout");
+
+  function showLandingStatus(message, error = false) {
+    landingStatus.textContent = message;
+    landingStatus.classList.toggle("hidden", !message);
+    landingStatus.classList.toggle("error", error);
+  }
 
   function showToast(msg, isError = false) {
     const el = document.getElementById("toastBanner");
@@ -70,6 +79,8 @@
     if (state.slug !== keepSlug) {
       state.cart = [];
       state.pendingIdempotencyKey = "";
+      document.getElementById("menuSearchInput").value = "";
+      document.getElementById("dietFilterSelect").value = "";
     }
     state.selectedCatId = "ALL";
     state.modalItem = null;
@@ -93,7 +104,7 @@
     document.getElementById("tableContextSubtitle").textContent = "Ordering menu";
   }
 
-  async function loadByParams({ slug, qr, expectsQr = Boolean(qr) }) {
+  async function loadByParams({ slug, qr = "", expectsQr = Boolean(qr), restoredScan = false }) {
     const pending = state.pendingLookup;
     if (pending?.slug === slug && pending.qr === qr && pending.expectsQr === expectsQr) return;
     const gen = ++state.lookupGen;
@@ -101,27 +112,33 @@
     if (state.qrToken !== qr || (!expectsQr && state.slug !== slug)) {
       clearDiningContext();
     }
+    menuLayout.classList.add("hidden");
+    lookupBar.classList.toggle("hidden", expectsQr || restoredScan);
+    showLandingStatus(expectsQr ? "Checking your table QR code…" : slug ? "Loading menu…" : "");
+    document.getElementById("restaurantNameHeading").textContent = "Digital Restaurant Menu";
+    document.getElementById("tableContextSubtitle").textContent = "Scan your table’s QR code to order.";
     renderCart();
     try {
       if (expectsQr && !qr) {
-        showToast("Please provide a valid QR token.", true);
-        return;
+        throw new Error("This QR code is incomplete. Scan the code on your table or ask staff for help.");
       }
       let resolvedSlug = slug;
       let validatedTable = null;
-      let validatedRestName = "";
 
       if (qr) {
         const val = await api("/public/qr/validate", { headers: { "X-QR-Token": qr } });
         if (gen !== state.lookupGen) return;
-        resolvedSlug = val.restaurant?.slug || resolvedSlug;
+        resolvedSlug = val.restaurant?.slug;
         validatedTable = val.table || null;
-        validatedRestName = val.restaurant?.restaurantName || resolvedSlug;
+        if (!val.valid || !resolvedSlug || !validatedTable) {
+          throw new Error("This QR code could not be validated. Scan the code on your table.");
+        }
+        if (slug && slug.toLowerCase() !== resolvedSlug.toLowerCase()) {
+          throw new Error("This QR code belongs to a different restaurant. Scan the code on your table.");
+        }
+        showLandingStatus("Loading your table’s menu…");
       }
-      if (!resolvedSlug) {
-        showToast("Please provide a restaurant slug or valid QR token.", true);
-        return;
-      }
+      if (!resolvedSlug) return;
 
       const menuData = await api(`/public/restaurants/${encodeURIComponent(resolvedSlug)}/menu`);
       if (gen !== state.lookupGen) return;
@@ -154,10 +171,10 @@
 
       if (validatedTable) {
         const badge = document.getElementById("tableBadge");
-        badge.textContent = `Table ${validatedTable.tableName || ""} (${validatedTable.capacity || ""} seats)`;
+        badge.textContent = `Table: ${validatedTable.tableName} (${validatedTable.capacity} seats)`;
         badge.classList.remove("hidden");
         document.getElementById("tableContextSubtitle").textContent =
-          `Dining at ${validatedRestName} • Table ${validatedTable.tableName || ""}`;
+          `Dining at ${state.restaurant.restaurantName}`;
       } else {
         document.getElementById("tableBadge").classList.add("hidden");
         document.getElementById("tableContextSubtitle").textContent =
@@ -173,19 +190,26 @@
           });
           if (gen !== state.lookupGen) return;
           state.sessionToken = sess.sessionToken || "";
-        } catch {
+        } catch (err) {
+          if (err.code === "INVALID_QR_OR_SESSION" || err.code === "NOT_FOUND") throw err;
           // Session can also be opened seamlessly at order placement time
         }
       }
 
       if (gen !== state.lookupGen) return;
-      document.getElementById("menuLayout").classList.remove("hidden");
+      const menuUrl = `/customer/?slug=${encodeURIComponent(resolvedSlug)}`;
+      history.replaceState({ customerTableScan: Boolean(validatedTable || restoredScan) }, "", menuUrl);
+      showLandingStatus(restoredScan ? "Scan your table’s QR code again to order from this menu." : "");
+      if (validatedTable) lookupBar.classList.add("hidden");
+      menuLayout.classList.remove("hidden");
       renderCategories();
       renderMenuItems();
     } catch (err) {
       if (gen === state.lookupGen) {
         if (expectsQr) clearDiningContext();
-        showToast(err.message, true);
+        lookupBar.classList.remove("hidden");
+        const qrMessage = ["INVALID_QR_CODE", "QR_DISABLED", "INVALID_QR_OR_SESSION"].includes(err.code);
+        showLandingStatus(qrMessage ? `${err.message}. Scan the current QR code on your table or ask staff for help.` : err.message, true);
       }
     } finally {
       if (gen === state.lookupGen) {
@@ -435,7 +459,6 @@
       ++state.lookupGen;
       state.pendingLookup = null;
       clearDiningContext();
-      document.getElementById("qrTokenInput").value = "";
       const toast = document.getElementById("toastBanner");
       toast.textContent = "";
       toast.classList.add("hidden");
@@ -450,7 +473,6 @@
     e.preventDefault();
     loadByParams({
       slug: document.getElementById("slugInput").value.trim(),
-      qr: document.getElementById("qrTokenInput").value.trim(),
     });
   });
 
@@ -621,7 +643,13 @@
       window.clearInterval(state.trackTimer);
       state.trackTimer = window.setInterval(refreshTrackedOrder, 5000);
     } catch (err) {
-      if (snapLookupGen === state.lookupGen) showToast(err.message, true);
+      if (snapLookupGen !== state.lookupGen) return;
+      if (["SESSION_EXPIRED", "SESSION_CLOSED", "INVALID_QR_OR_SESSION"].includes(err.code)) {
+        clearDiningContext();
+        showLandingStatus("This dining session is no longer available. Scan the current table QR code to order.", true);
+      } else {
+        showToast(err.message, true);
+      }
     } finally {
       state.isCheckingOut = false;
       renderCart();

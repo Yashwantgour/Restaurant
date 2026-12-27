@@ -25,6 +25,8 @@
     employees: [],
     tables: [],
     orders: [],
+    usage: null,
+    planFeatures: null,
     generation: 0,
     authSessionVersion: 0,
     refreshPromise: null,
@@ -44,16 +46,150 @@
     logoutBtn: document.getElementById("logoutBtn"),
     toastBanner: document.getElementById("toastBanner"),
     qrPreviewBanner: document.getElementById("qrPreviewBanner"),
+    cancelDialog: document.getElementById("cancelOrderDialog"),
+    cancelForm: document.getElementById("cancelOrderForm"),
+    cancelSummary: document.getElementById("cancelOrderSummary"),
+    cancelReason: document.getElementById("cancelOrderReason"),
+    cancelError: document.getElementById("cancelOrderError"),
+    cancelBack: document.getElementById("cancelOrderBack"),
+    cancelConfirm: document.getElementById("cancelOrderConfirm"),
   };
 
+  let toastTimer;
+  function hideToast() {
+    window.clearTimeout(toastTimer);
+    els.toastBanner.classList.add("hidden");
+  }
+
   function showToast(msg, isError = false) {
-    els.toastBanner.textContent = msg;
+    window.clearTimeout(toastTimer);
+    document.getElementById("toastMessage").textContent = msg;
     els.toastBanner.className = isError ? "toast error" : "toast";
-    els.toastBanner.classList.remove("hidden");
-    window.setTimeout(() => els.toastBanner.classList.add("hidden"), 5000);
+    if (!isError) toastTimer = window.setTimeout(hideToast, 5000);
+  }
+  document.getElementById("toastDismiss").addEventListener("click", hideToast);
+
+  const resourceForms = {
+    createItemForm: { label: "Menu items", used: "menuItemsUsed", max: "maxMenuItems", limit: "menuItemsAtLimit", busy: "Adding item..." },
+    inviteEmployeeForm: { label: "Employees", used: "employeesUsed", max: "maxEmployees", limit: "employeesAtLimit", busy: "Adding / inviting..." },
+    createTableForm: { label: "Dining tables", used: "tablesUsed", max: "maxTables", limit: "tablesAtLimit", busy: "Creating table..." },
+  };
+  const resourceInFlight = new Map();
+
+  function showResourceFeedback(formId, message, kind, quotaError = false) {
+    const feedback = document.getElementById(formId + "Feedback");
+    feedback.querySelector(".feedback-message").textContent = message;
+    feedback.querySelector("a").classList.toggle("hidden", !quotaError);
+    feedback.className = "form-feedback " + kind;
+  }
+
+  function renderResourceQuotas() {
+    for (const [id, config] of Object.entries(resourceForms)) {
+      const el = document.getElementById(id + "Quota");
+      const usage = state.usage;
+      if (!usage || !Number.isFinite(usage[config.used]) || !Number.isFinite(usage[config.max])) {
+        el.classList.add("hidden");
+        continue;
+      }
+      const atLimit = usage[config.limit] === true;
+      el.querySelector("span").textContent =
+        config.label + ": " + usage[config.used] + " / " + usage[config.max] +
+        (atLimit ? " — Plan limit reached" : "");
+      el.className = "resource-quota" + (atLimit ? " at-limit" : "");
+    }
+  }
+
+  function resetResourceFeedback() {
+    for (const [id, request] of resourceInFlight) {
+      request.button.disabled = false;
+      request.button.textContent = request.label;
+    }
+    resourceInFlight.clear();
+    for (const id of Object.keys(resourceForms)) {
+      document.getElementById(id).reset();
+      document.getElementById(id + "Feedback").classList.add("hidden");
+      document.getElementById(id + "Quota").classList.add("hidden");
+    }
+    hideToast();
+  }
+
+  for (const id of Object.keys(resourceForms)) {
+    document.getElementById(id).addEventListener("invalid", (e) => {
+      showResourceFeedback(id, e.target.validationMessage || "Please check the required fields.", "error");
+    }, true);
+  }
+
+  async function submitResourceForm(e, path, makeBody, successMessage, onSuccess) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    if (resourceInFlight.has(form.id)) return;
+    const button = form.querySelector('button[type="submit"]');
+    const request = { button, label: button.textContent, restaurantId: state.restaurantId, authVersion: state.authSessionVersion };
+    resourceInFlight.set(form.id, request);
+    const isCurrent = () => resourceInFlight.get(form.id) === request &&
+      state.restaurantId === request.restaurantId && state.authSessionVersion === request.authVersion;
+    button.disabled = true;
+    button.textContent = resourceForms[form.id].busy;
+    showResourceFeedback(form.id, "Submitting request...", "pending");
+
+    try {
+      const data = await api(path, { method: "POST", body: makeBody(), restaurantId: request.restaurantId });
+      if (!isCurrent()) return;
+      form.reset();
+      const message = typeof successMessage === "function" ? successMessage(data) : successMessage;
+      const warning = /email delivery failed/i.test(message);
+      showResourceFeedback(form.id, message, warning ? "warning" : "success");
+      // Keep the confirmed request result distinct from any later refresh failure.
+      try {
+        if (onSuccess) onSuccess(data);
+        await refreshAll();
+      } catch (err) {
+        if (isCurrent()) showToast("Saved, but workspace refresh failed. Click Refresh Workspace.", true);
+      }
+    } catch (err) {
+      if (!isCurrent()) return;
+      const quotaError = err.code === "PLAN_LIMIT_EXCEEDED";
+      const message = err.message || "Request failed. Please try again.";
+      showResourceFeedback(form.id, message, "error", quotaError);
+    } finally {
+      if (isCurrent()) {
+        resourceInFlight.delete(form.id);
+        button.disabled = false;
+        button.textContent = request.label;
+      }
+    }
+  }
+
+  let pendingCancellation = null;
+
+  function canCancelOrder(order) {
+    if (!order || !state.accessToken || !state.restaurantId ||
+        String(order.restaurantId) !== String(state.restaurantId) ||
+        !["PLACED", "ACCEPTED"].includes(order.status) ||
+        order.paymentStatus !== "UNPAID") return false;
+    return (state.memberships || []).some((membership) =>
+      String(membership.restaurantId) === String(state.restaurantId) &&
+      membership.status === "ACTIVE" &&
+      ["OWNER", "MANAGER"].includes(membership.role));
+  }
+
+  function resetCancelDialog() {
+    pendingCancellation = null;
+    if (els.cancelDialog.open) els.cancelDialog.close();
+    els.cancelForm.reset();
+    els.cancelSummary.textContent = "";
+    els.cancelError.textContent = "";
+    els.cancelError.classList.add("hidden");
+    els.cancelBack.disabled = false;
+    els.cancelConfirm.disabled = false;
+    els.cancelConfirm.textContent = "Confirm Cancellation";
   }
 
   function resetTenantViewState() {
+    resetCancelDialog();
+    resetResourceFeedback();
+    state.usage = null;
+    state.planFeatures = null;
     state.generation += 1;
     state.profile = null;
     state.categories = [];
@@ -161,7 +297,10 @@
 
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data?.error?.message || `Request failed (${resp.status})`);
+      const error = new Error(data?.error?.message || `Request failed (${resp.status})`);
+      error.code = data?.error?.code;
+      error.status = resp.status;
+      throw error;
     }
     return data;
   }
@@ -191,9 +330,10 @@
     }
 
     const tbody = document.getElementById("recentOrdersBody");
-    tbody.innerHTML = orders.length
-      ? orders
-          .slice(0, 12)
+    // Keep older eligible open orders accessible in addition to the 12 recent orders.
+    const visibleOrders = orders.filter((o, index) => index < 12 || canCancelOrder(o));
+    tbody.innerHTML = visibleOrders.length
+      ? visibleOrders
           .map(
             (o) => `<tr>
               <td><strong>${esc(o.orderNumber)}</strong></td>
@@ -203,10 +343,13 @@
               <td>${esc(o.paymentStatus)}</td>
               <td>${esc(o.currency || currency)} ${esc(o.totalAmount)}</td>
               <td class="muted">${esc(o.createdAt)}</td>
+              <td>${canCancelOrder(o)
+                ? `<button type="button" class="btn btn-sm btn-danger cancel-order-action" data-cancel-order="${esc(o.orderId)}">Cancel Order</button>`
+                : '<span class="muted">—</span>'}</td>
             </tr>`
           )
           .join("")
-      : `<tr><td colspan="7" class="muted">No orders yet in this restaurant workspace.</td></tr>`;
+      : `<tr><td colspan="8" class="muted">No orders yet in this restaurant workspace.</td></tr>`;
   }
 
   function renderProfileAndSettings(settingsData) {
@@ -340,11 +483,12 @@
               <td><strong>${esc(t.tableName)}</strong></td>
               <td>${esc(t.capacity)} seats</td>
               <td><span class="badge">${esc(t.status)}</span></td>
-              <td>${t.hasQrCode ? '<span class="badge badge-green">QR Active</span>' : '<span class="badge badge-amber">No QR</span>'}</td>
+              <td>${t.status === "INACTIVE" ? '<span class="badge">QR disabled</span>' : t.hasQrCode ? '<span class="badge badge-green">QR Active</span>' : '<span class="badge badge-amber">No QR</span>'}</td>
               <td>${esc(t.openSessionCount ?? 0)}</td>
               <td class="row-actions">
-                <button type="button" class="btn btn-sm btn-primary" data-gen-qr="${t.tableId}">Get / Generate QR</button>
-                <button type="button" class="btn btn-sm btn-secondary" data-rot-qr="${t.tableId}">Rotate QR</button>
+                ${t.status === "INACTIVE" ? "" : t.hasQrCode
+                  ? `<button type="button" class="btn btn-sm btn-secondary" data-rot-qr="${t.tableId}">Rotate QR</button>`
+                  : `<button type="button" class="btn btn-sm btn-primary" data-gen-qr="${t.tableId}">Generate QR</button>`}
                 <button type="button" class="btn btn-sm btn-danger" data-del-table="${t.tableId}">Delete</button>
               </td>
             </tr>`
@@ -353,18 +497,50 @@
       : `<tr><td colspan="6" class="muted">No dining tables yet.</td></tr>`;
   }
 
+  function showTableQr(tableId, tableName, scanUrl) {
+    const url = new URL(scanUrl);
+    if (!["https:", "http:"].includes(url.protocol) || !url.hash.startsWith("#qr=")) {
+      throw new Error("Could not open the table QR link.");
+    }
+    const qr = window.qrcode(0, "M");
+    qr.addData(url.href);
+    qr.make();
+    const image = new Image();
+    image.src = qr.createDataURL(7);
+    image.alt = `Scan to order at table ${tableName}`;
+
+    const title = document.createElement("strong");
+    title.textContent = `Table ${tableName} QR code`;
+    const open = document.createElement("a");
+    open.href = url.href;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.textContent = "Open customer menu";
+    const download = document.createElement("a");
+    download.href = image.src;
+    download.download = `${tableName.replace(/[^a-z0-9-]+/gi, "-") || "table"}-qr.gif`;
+    download.textContent = "Download QR image";
+    const actions = document.createElement("div");
+    actions.className = "qr-preview-actions";
+    actions.append(download, open);
+    els.qrPreviewBanner.dataset.tableId = String(tableId);
+    els.qrPreviewBanner.replaceChildren(title, image, actions);
+    els.qrPreviewBanner.classList.remove("hidden");
+  }
+
   async function refreshAll() {
     if (!state.accessToken || !state.restaurantId) return;
     const reqGen = ++state.generation;
     const targetRestId = state.restaurantId;
     try {
-      const [profileRes, settingsRes, menuRes, empRes, tableRes, orderRes] = await Promise.all([
+      const [profileRes, settingsRes, menuRes, empRes, tableRes, orderRes, usageRes] = await Promise.all([
         api("/restaurants/current", { restaurantId: targetRestId }),
         api("/restaurants/current/settings", { restaurantId: targetRestId }).catch(() => ({ settings: {} })),
         api("/menu", { restaurantId: targetRestId }),
         api("/employees", { restaurantId: targetRestId }).catch(() => ({ employees: [] })),
         api("/tables", { restaurantId: targetRestId }).catch(() => ({ tables: [] })),
         api("/orders", { restaurantId: targetRestId }).catch(() => ({ orders: [] })),
+        api("/subscriptions/current", { restaurantId: targetRestId }).catch(() => null),
       ]);
       if (reqGen !== state.generation || targetRestId !== state.restaurantId) return;
 
@@ -375,6 +551,12 @@
       state.employees = empRes.employees || [];
       state.tables = tableRes.tables || [];
       state.orders = orderRes.orders || [];
+      state.usage = usageRes?.subscription?.usage || null;
+      state.planFeatures = usageRes?.subscription?.features || null;
+      const inventoryLocked = state.planFeatures?.inventory === false;
+      document.getElementById("setDeductionStage").disabled = inventoryLocked;
+      document.getElementById("inventoryPlanNote").classList.toggle("hidden", !inventoryLocked);
+      renderResourceQuotas();
 
       renderOverview();
       renderProfileAndSettings(settingsRes);
@@ -467,6 +649,91 @@
   });
   els.refreshAllBtn.addEventListener("click", refreshAll);
 
+  document.getElementById("recentOrdersBody").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-cancel-order]");
+    if (!button || pendingCancellation) return;
+    const order = state.orders.find((o) => String(o.orderId) === button.dataset.cancelOrder);
+    if (!canCancelOrder(order)) {
+      showToast("This order is no longer eligible for cancellation. Refresh Workspace.", true);
+      return;
+    }
+    pendingCancellation = {
+      orderId: order.orderId, restaurantId: state.restaurantId,
+      authVersion: state.authSessionVersion, busy: false
+    };
+    els.cancelForm.reset();
+    els.cancelError.classList.add("hidden");
+    els.cancelSummary.textContent =
+      `${order.orderNumber} • ${order.tableName || "Counter"} • ${order.currency || "INR"} ${order.totalAmount}`;
+    els.cancelDialog.showModal();
+    els.cancelReason.focus();
+  });
+
+  els.cancelBack.addEventListener("click", () => {
+    if (!pendingCancellation?.busy) resetCancelDialog();
+  });
+  els.cancelDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    if (!pendingCancellation?.busy) resetCancelDialog();
+  });
+  els.cancelDialog.addEventListener("close", () => {
+    if (!els.cancelDialog.open && pendingCancellation && !pendingCancellation.busy) resetCancelDialog();
+  });
+
+  els.cancelForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const target = pendingCancellation;
+    if (!target || target.busy) return;
+    const order = state.orders.find((o) => String(o.orderId) === String(target.orderId));
+    const sameContext = () => pendingCancellation === target &&
+      target.authVersion === state.authSessionVersion &&
+      String(target.restaurantId) === String(state.restaurantId);
+    const showCancelError = (message) => {
+      els.cancelError.textContent = message;
+      els.cancelError.classList.remove("hidden");
+    };
+    if (!sameContext() || !canCancelOrder(order)) {
+      showCancelError("Order is no longer eligible. Close and refresh the workspace.");
+      return;
+    }
+    const reason = els.cancelReason.value.trim();
+    if (!reason || new TextEncoder().encode(reason).length > 255 || /[\x00-\x1f\x7f]/.test(reason)) {
+      showCancelError("Enter a reason of up to 255 bytes on one line.");
+      return;
+    }
+
+    target.busy = true;
+    els.cancelBack.disabled = true;
+    els.cancelConfirm.disabled = true;
+    els.cancelConfirm.textContent = "Cancelling...";
+    els.cancelError.classList.add("hidden");
+    try {
+      const data = await api(`/orders/${target.orderId}/cancel`, {
+        method: "POST", restaurantId: target.restaurantId, body: { reason }
+      });
+      if (!sameContext()) return;
+      if (data.order?.status !== "CANCELLED" ||
+          String(data.order.orderId) !== String(target.orderId) ||
+          String(data.order.restaurantId) !== String(target.restaurantId)) {
+        throw new Error("Cancellation result is unclear. Refresh Workspace before retrying.");
+      }
+      state.orders = state.orders.map((o) => String(o.orderId) === String(target.orderId) ? data.order : o);
+      resetCancelDialog();
+      renderOverview();
+      showToast(`Order ${data.order.orderNumber} cancelled successfully.`);
+      await refreshAll();
+    } catch (err) {
+      if (sameContext()) showCancelError(err.message);
+    } finally {
+      if (sameContext()) {
+        target.busy = false;
+        els.cancelBack.disabled = false;
+        els.cancelConfirm.disabled = false;
+        els.cancelConfirm.textContent = "Confirm Cancellation";
+      }
+    }
+  });
+
   document.getElementById("profileForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -496,7 +763,9 @@
         method: "PATCH",
         body: {
           settings: {
-            inventory_deduction_stage: document.getElementById("setDeductionStage").value,
+            ...(state.planFeatures?.inventory === false ? {} : {
+              inventory_deduction_stage: document.getElementById("setDeductionStage").value,
+            }),
             qr_ordering_enabled: document.getElementById("setQrOrdering").value,
             receipt_footer: document.getElementById("setReceiptFooter").value.trim(),
           },
@@ -527,27 +796,15 @@
     }
   });
 
-  document.getElementById("createItemForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await api("/menu/items", {
-        method: "POST",
-        body: {
-          categoryId: parseInt(document.getElementById("itemCatSelect").value, 10),
-          name: document.getElementById("itemNameInput").value.trim(),
-          price: document.getElementById("itemPriceInput").value,
-          dietaryLabel: document.getElementById("itemDietarySelect").value,
-          description: document.getElementById("itemDescInput").value.trim(),
-          availabilityStatus: "AVAILABLE",
-        },
-      });
-      e.target.reset();
-      showToast("Menu item added.");
-      await refreshAll();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
+  document.getElementById("createItemForm").addEventListener("submit", (e) =>
+    submitResourceForm(e, "/menu/items", () => ({
+      categoryId: parseInt(document.getElementById("itemCatSelect").value, 10),
+      name: document.getElementById("itemNameInput").value.trim(),
+      price: document.getElementById("itemPriceInput").value,
+      dietaryLabel: document.getElementById("itemDietarySelect").value,
+      description: document.getElementById("itemDescInput").value.trim(),
+      availabilityStatus: "AVAILABLE",
+    }), "Menu item added."));
 
   document.getElementById("createAddOnForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -646,9 +903,8 @@
     }
   });
 
-  document.getElementById("inviteEmployeeForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
+  document.getElementById("inviteEmployeeForm").addEventListener("submit", (e) =>
+    submitResourceForm(e, "/employees", () => {
       const body = {
         name: document.getElementById("empNameInput").value.trim(),
         email: document.getElementById("empEmailInput").value.trim(),
@@ -656,14 +912,8 @@
       };
       const pw = document.getElementById("empPasswordInput").value;
       if (pw) body.password = pw;
-      await api("/employees", { method: "POST", body });
-      e.target.reset();
-      showToast("Employee added/invited to workspace.");
-      await refreshAll();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
+      return body;
+    }, (data) => data.message || "Employee added to workspace."));
 
   document.getElementById("employeesBody").addEventListener("change", async (e) => {
     const memberId = e.target.getAttribute("data-role-member");
@@ -702,46 +952,36 @@
     }
   });
 
-  document.getElementById("createTableForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await api("/tables", {
-        method: "POST",
-        body: {
-          tableName: document.getElementById("tableNameInput").value.trim(),
-          capacity: parseInt(document.getElementById("tableCapInput").value || "4", 10),
-          status: document.getElementById("tableStatusSelect").value,
-        },
-      });
-      e.target.reset();
-      showToast("Dining table created.");
-      await refreshAll();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
+  document.getElementById("createTableForm").addEventListener("submit", (e) =>
+    submitResourceForm(e, "/tables", () => ({
+      tableName: document.getElementById("tableNameInput").value.trim(),
+      capacity: parseInt(document.getElementById("tableCapInput").value || "4", 10),
+      status: document.getElementById("tableStatusSelect").value,
+    }), "Dining table created.", (data) => {
+      if (data.scanUrl) showTableQr(data.table.tableId, data.table.tableName, data.scanUrl);
+    }));
 
   document.getElementById("tablesBody").addEventListener("click", async (e) => {
     const genId = e.target.getAttribute("data-gen-qr");
     const rotId = e.target.getAttribute("data-rot-qr");
     const delId = e.target.getAttribute("data-del-table");
+    const restaurantId = state.restaurantId;
     try {
       if (genId || rotId) {
         const id = Number(genId || rotId);
         const path = rotId ? `/tables/${id}/qr-code/rotate` : `/tables/${id}/qr-code`;
         const data = await api(path, { method: "POST" });
-        const customerLink = new URL("/menu/" + encodeURIComponent(data.restaurantSlug), window.location.origin);
-        customerLink.hash = new URLSearchParams({ qr: data.qrToken }).toString();
-        els.qrPreviewBanner.innerHTML = `
-          <strong>${esc(data.tableName)} QR Ready:</strong>
-          Token: <code>${esc(data.qrToken)}</code> •
-          <a href="${esc(customerLink.href)}" target="_blank" rel="noopener noreferrer">Open Customer Ordering Page →</a>
-        `;
-        els.qrPreviewBanner.classList.remove("hidden");
+        if (state.restaurantId !== restaurantId) return;
+        showTableQr(data.tableId, data.tableName, data.scanUrl);
         showToast(`QR ready for ${data.tableName}.`);
         await refreshAll();
       } else if (delId) {
         await api(`/tables/${Number(delId)}`, { method: "DELETE" });
+        if (state.restaurantId !== restaurantId) return;
+        if (els.qrPreviewBanner.dataset.tableId === delId) {
+          els.qrPreviewBanner.replaceChildren();
+          els.qrPreviewBanner.classList.add("hidden");
+        }
         showToast("Dining table deleted.");
         await refreshAll();
       }

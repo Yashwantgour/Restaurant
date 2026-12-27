@@ -11,7 +11,25 @@ namespace restaurant::services {
 
 namespace {
 constexpr std::uint32_t kVerificationTtlMinutes = 24 * 60;
-constexpr std::uint32_t kPasswordResetTtlMinutes = 60;
+constexpr std::uint32_t kPasswordResetTtlMinutes = 10;
+
+std::string generateResetOtp() {
+    // Rejection sampling eliminates modulo bias for all six-digit codes, including leading zeroes.
+    std::uint64_t value;
+    do {
+        value = std::stoull(utils::Crypto::generateRandomTokenHex(4), nullptr, 16);
+    } while (value >= 4294000000ULL);
+    auto digits = std::to_string(value % 1000000);
+    return std::string(6 - digits.size(), '0') + digits;
+}
+
+std::string resetOtpDigest(const std::string& key, std::uint64_t userId, const std::string& otp) {
+    return utils::Crypto::hmacSha256Hex(key, std::to_string(userId) + ":" + otp);
+}
+
+bool isResetOtp(const std::string& value) {
+    return value.size() == 6 && value.find_first_not_of("0123456789") == std::string::npos;
+}
 
 AuthResult makeError(AuthErrorCode code, std::string message) {
     AuthResult r;
@@ -27,13 +45,18 @@ AuthService::AuthService(std::shared_ptr<repositories::IAuthRepository> repo,
                          std::shared_ptr<utils::JwtService> jwtService,
                          std::shared_ptr<IEmailSender> emailSender,
                          std::string frontendBaseUrl,
+                         std::string otpKeyMaterial,
                          std::uint32_t refreshTokenTtlDays)
     : repo_(std::move(repo)),
       hasher_(std::move(hasher)),
       jwtService_(std::move(jwtService)),
       emailSender_(std::move(emailSender)),
       frontendBaseUrl_(std::move(frontendBaseUrl)),
-      refreshTokenTtlDays_(refreshTokenTtlDays) {
+      refreshTokenTtlDays_(refreshTokenTtlDays),
+      otpKey_(utils::Crypto::hmacSha256Hex(otpKeyMaterial, "restaurant-password-reset-otp-v1")) {
+    if (otpKeyMaterial.size() < 32) {
+        throw std::invalid_argument("Password reset key material must be at least 32 bytes");
+    }
     if (!repo_ || !hasher_ || !jwtService_ || !emailSender_) {
         throw std::invalid_argument("AuthService dependencies must not be null");
     }
@@ -361,54 +384,52 @@ AuthResult AuthService::forgotPassword(const std::string& email) {
     }
 
     const auto userOpt = repo_->findUserByEmail(normalizedEmail);
-    if (userOpt.has_value() && userOpt->status != models::UserStatus::Suspended) {
-        const std::string rawToken = utils::Crypto::generateRandomTokenHex(32);
-        const std::string tokenHash = utils::Crypto::sha256Hex(rawToken);
-        repo_->createPasswordResetToken(userOpt->userId, tokenHash, kPasswordResetTtlMinutes);
-
-        const std::string resetUrl = frontendBaseUrl_ + "/reset-password?token=" + rawToken;
-        try {
-            emailSender_->sendPasswordResetEmail(userOpt->email, userOpt->name, resetUrl, rawToken);
-        } catch (const std::exception&) {
-            utils::Logger::instance().warn("AuthService", "Password reset email delivery failed");
+    if (userOpt && userOpt->status == models::UserStatus::Active && userOpt->emailVerifiedAt) {
+        const auto otp = generateResetOtp();
+        if (repo_->issuePasswordResetOtp(userOpt->userId,
+                resetOtpDigest(otpKey_, userOpt->userId, otp), kPasswordResetTtlMinutes)) {
+            try {
+                emailSender_->sendPasswordResetEmail(userOpt->email, userOpt->name,
+                    frontendBaseUrl_ + "/#forgot-password", otp);
+            } catch (const std::exception&) {
+                utils::Logger::instance().warn("AuthService", "Password reset OTP email delivery failed");
+            }
         }
     }
 
     AuthResult result;
     result.ok = true;
-    result.message = "If an account with that email exists, password reset instructions have been sent";
+    result.message = "If your account is eligible and the resend limit permits, a reset code has been sent to your email. Check your inbox.";
     return result;
 }
 
-AuthResult AuthService::resetPassword(const std::string& rawToken,
+AuthResult AuthService::resetPassword(const std::string& email, const std::string& otp,
                                       const std::string& newPassword) {
     std::string err;
-    if (!validators::AuthValidator::isValidToken(rawToken, err)) {
+    const auto normalizedEmail = validators::AuthValidator::normalizeEmail(email);
+    if (!validators::AuthValidator::isValidEmail(normalizedEmail, err)) {
         return makeError(AuthErrorCode::ValidationError, err);
+    }
+    if (!isResetOtp(otp)) {
+        return makeError(AuthErrorCode::ValidationError, "Enter the six-digit email code");
     }
     if (!validators::AuthValidator::isValidPassword(newPassword, err)) {
         return makeError(AuthErrorCode::ValidationError, err);
     }
 
-    const std::string tokenHash = utils::Crypto::sha256Hex(rawToken);
-    const std::string newHash = hasher_->hash(newPassword);
-    const auto status = repo_->resetPasswordWithToken(tokenHash, newHash);
-
-    switch (status) {
-        case repositories::PasswordResetStatus::Reset: {
+    const auto user = repo_->findUserByEmail(normalizedEmail);
+    if (user && user->status == models::UserStatus::Active && user->emailVerifiedAt) {
+        const auto status = repo_->resetPasswordWithOtp(user->userId,
+            resetOtpDigest(otpKey_, user->userId, otp), [&] { return hasher_->hash(newPassword); });
+        if (status == repositories::PasswordResetStatus::Reset) {
             AuthResult res;
             res.ok = true;
-            res.message = "Password has been reset successfully";
+            res.message = "Password has been reset successfully. Sign in with your new password.";
             return res;
         }
-        case repositories::PasswordResetStatus::Expired:
-            return makeError(AuthErrorCode::InvalidOrExpiredToken,
-                             "Password reset token has expired");
-        case repositories::PasswordResetStatus::InvalidOrUsed:
-            return makeError(AuthErrorCode::InvalidOrExpiredToken,
-                             "Password reset token is invalid or has already been used");
     }
-    return makeError(AuthErrorCode::InternalError, "Password reset failed");
+    return makeError(AuthErrorCode::InvalidOrExpiredToken,
+        "Invalid, expired or exhausted reset code. Check the code or request a new one.");
 }
 
 AuthResult AuthService::getCurrentUser(std::uint64_t userId) {

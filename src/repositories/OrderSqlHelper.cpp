@@ -1,4 +1,5 @@
 #include "repositories/OrderSqlHelper.h"
+#include "models/PlanFeatures.h"
 
 #include <json/json.h>
 
@@ -8,6 +9,31 @@
 #include <utility>
 
 namespace restaurant::repositories::order_sql {
+
+bool effectivePlanFeatureEnabled(const drogon::orm::DbClientPtr& client,
+                                 std::uint64_t restaurantId,
+                                 const std::string& feature) {
+    const auto rows = client->execSqlSync(
+        "SELECT CAST(features_json AS CHAR) AS features_json FROM plans "
+        "WHERE plan_id = COALESCE((SELECT plan_id FROM subscriptions "
+        "WHERE restaurant_id = ? AND is_current = 1 "
+        "AND (end_date IS NULL OR end_date > UTC_TIMESTAMP(3)) LIMIT 1), "
+        "(SELECT plan_id FROM plans WHERE plan_code = 'FREE' LIMIT 1))",
+        restaurantId);
+    if (rows.empty() || rows[0]["features_json"].isNull()) return false;
+    Json::CharReaderBuilder builder;
+    Json::Value root;
+    std::string errors;
+    std::istringstream input(rows[0]["features_json"].as<std::string>());
+    if (!Json::parseFromStream(builder, input, &root, &errors) || !root.isObject()) return false;
+    std::map<std::string, bool> features;
+    for (const auto& key : root.getMemberNames()) {
+        if (root[key].isBool()) features[key] = root[key].asBool();
+    }
+    const auto effective = models::normalizePlanFeatures(std::move(features));
+    const auto it = effective.find(feature);
+    return it != effective.end() && it->second;
+}
 
 std::int64_t decimalToCents(const std::string& val) {
     if (val.empty()) {
@@ -202,6 +228,12 @@ InventoryLifecycleSyncResult syncInventoryForOrderLifecycleLocked(
                                    milliToDecimal(restoreMilli), refCancel, orderId,
                                    restoreNotes, actorUserId);
         }
+        return {true, false, ""};
+    }
+
+    // Preserve cancellation restoration above, even after a downgrade.
+    // New automatic consumption is a paid inventory entitlement.
+    if (!effectivePlanFeatureEnabled(tx, restaurantId, "inventory")) {
         return {true, false, ""};
     }
 

@@ -4,6 +4,8 @@
     user: JSON.parse(sessionStorage.getItem('admUser') || 'null'),
     generation: 0,
     authAttempt: 0,
+    plans: [],
+    planBusy: false,
   };
 
   const els = {
@@ -31,6 +33,7 @@
     restaurantDetailBox: document.getElementById('restaurantDetailBox'),
     createPlanForm: document.getElementById('createPlanForm'),
     plansBody: document.getElementById('plansBody'),
+    planFeedback: document.getElementById('planFeedback'),
     auditBody: document.getElementById('auditBody'),
   };
 
@@ -48,6 +51,16 @@
     els.toastBanner.classList.remove('hidden');
   }
 
+  function showPlanFeedback(message, kind) {
+    els.planFeedback.textContent = message;
+    els.planFeedback.className = 'plan-feedback ' + kind;
+  }
+
+  function featureValues(inventory, reports, existing = {}) {
+    return { ...existing, qr_ordering: true, kds: true, waiter: true, pos_cash: true,
+      inventory: inventory || reports, reports };
+  }
+
   function resetAdminDom() {
     state.generation += 1;
     els.kpiTotalRest.textContent = '0';
@@ -58,6 +71,9 @@
     els.kpiPaid.textContent = '0.00';
     els.subBreakdownBody.innerHTML = '';
     els.restaurantsBody.innerHTML = '';
+    state.plans = [];
+    state.planBusy = false;
+    els.planFeedback.classList.add('hidden');
     els.plansBody.innerHTML = '';
     els.auditBody.innerHTML = '';
     els.restaurantDetailBox.classList.add('hidden');
@@ -147,7 +163,8 @@
         )
         .join('');
 
-      els.plansBody.innerHTML = (plansRes.plans || [])
+      state.plans = plansRes.plans || [];
+      els.plansBody.innerHTML = state.plans
         .map(
           (p) => `<tr>
             <td>#${p.planId}</td>
@@ -156,6 +173,14 @@
             <td>${escapeHtml(p.billingCycle)}</td>
             <td>${escapeHtml(p.price)}</td>
             <td>${p.limits.maxEmployees}E / ${p.limits.maxTables}T / ${p.limits.maxMenuItems}M</td>
+            <td>
+              <div class="plan-feature-controls">
+                <span class="muted">QR · KDS · Waiter · POS included</span>
+                <label><input type="checkbox" data-feature-inventory="${p.planId}" ${p.features?.inventory === true ? 'checked' : ''}> Inventory &amp; suppliers / POs</label>
+                <label><input type="checkbox" data-feature-reports="${p.planId}" ${p.features?.reports === true ? 'checked' : ''}> Advanced reports</label>
+                <button type="button" class="btn btn-sm btn-primary" data-feature-save="${p.planId}">Save Features</button>
+              </div>
+            </td>
             <td><span class="badge ${p.isActive ? 'badge-ok' : 'badge-danger'}">${p.isActive ? 'ACTIVE' : 'INACTIVE'}</span></td>
             <td><button class="btn btn-sm btn-secondary" data-plan-toggle="${p.planId}" data-plan-next="${!p.isActive}">${p.isActive ? 'Disable' : 'Enable'}</button></td>
           </tr>`
@@ -238,7 +263,7 @@
     applyAuthUi();
   });
 
-  els.refreshBtn.addEventListener('click', refreshConsole);
+  els.refreshBtn.addEventListener('click', () => { if (!state.planBusy) refreshConsole(); });
   els.restFilterForm.addEventListener('submit', (e) => {
     e.preventDefault();
     loadRestaurantsList().catch((err) => showToast(err.message, true));
@@ -270,9 +295,43 @@
     }
   });
 
-  els.createPlanForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function runPlanAction(button, action, success) {
+    if (state.planBusy || !state.accessToken) return;
+    const attempt = state.authAttempt;
+    const token = state.accessToken;
+    const current = () => state.authAttempt === attempt && state.accessToken === token;
+    state.planBusy = true;
+    const buttons = [...els.createPlanForm.querySelectorAll('button'), ...els.plansBody.querySelectorAll('button')];
+    const old = buttons.map(b => [b, b.disabled]);
+    buttons.forEach(b => { b.disabled = true; });
+    const label = button.textContent;
+    button.textContent = 'Saving...';
+    showPlanFeedback('Saving plan changes...', 'pending');
     try {
+      await action();
+      if (!current()) return;
+      showPlanFeedback(success, 'success');
+      await refreshConsole();
+    } catch (err) {
+      if (current()) showPlanFeedback(err.message || 'Plan request failed.', 'error');
+    } finally {
+      // Always restore the original DOM buttons; refresh may have replaced the table.
+      old.forEach(([b, disabled]) => { b.disabled = disabled; });
+      button.textContent = label;
+      if (current()) state.planBusy = false;
+    }
+  }
+
+  const newInventory = document.getElementById('planInventoryInput');
+  const newReports = document.getElementById('planReportsInput');
+  newReports.addEventListener('change', () => { if (newReports.checked) newInventory.checked = true; });
+  newInventory.addEventListener('change', () => { if (!newInventory.checked) newReports.checked = false; });
+
+  els.createPlanForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const button = els.createPlanForm.querySelector('button[type="submit"]');
+    const token = state.accessToken;
+    return runPlanAction(button, async () => {
       await api('/platform/plans', {
         method: 'POST',
         body: JSON.stringify({
@@ -283,31 +342,50 @@
           maxEmployees: Number(document.getElementById('planEmpInput').value),
           maxTables: Number(document.getElementById('planTblInput').value),
           maxMenuItems: Number(document.getElementById('planMenuInput').value),
-          features: { qr_ordering: true, kds: true, pos_cash: true, inventory: true, reports: true },
+          features: featureValues(newInventory.checked, newReports.checked),
         }),
       });
-      els.createPlanForm.reset();
-      showToast('Platform plan created');
-      await refreshConsole();
-    } catch (err) {
-      showToast(err.message, true);
-    }
+      if (state.accessToken === token) els.createPlanForm.reset();
+    }, 'Platform plan created.');
   });
 
-  els.plansBody.addEventListener('click', async (e) => {
-    const planId = e.target.getAttribute('data-plan-toggle');
-    if (!planId) return;
-    const isActive = e.target.getAttribute('data-plan-next') === 'true';
-    try {
-      await api(`/platform/plans/${Number(planId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isActive }),
-      });
-      showToast(`Plan #${planId} ${isActive ? 'enabled' : 'disabled'}`);
-      await refreshConsole();
-    } catch (err) {
-      showToast(err.message, true);
+  els.plansBody.addEventListener('change', (e) => {
+    const input = e.target;
+    const row = input.closest('tr');
+    if (!row) return;
+    const inventory = row.querySelector('[data-feature-inventory]');
+    const reports = row.querySelector('[data-feature-reports]');
+    if (!inventory || !reports) return;
+    if (input === reports && reports.checked) inventory.checked = true;
+    if (input === inventory && !inventory.checked) reports.checked = false;
+  });
+
+  els.plansBody.addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    const saveId = button.getAttribute('data-feature-save');
+    const toggleId = button.getAttribute('data-plan-toggle');
+    const planId = saveId || toggleId;
+    if (!planId || state.planBusy) return;
+    const p = state.plans.find(item => String(item.planId) === planId);
+    if (!p) return;
+    let body;
+    let message;
+    if (saveId) {
+      const row = button.closest('tr');
+      const inventory = row.querySelector('[data-feature-inventory]').checked;
+      const reports = row.querySelector('[data-feature-reports]').checked;
+      if (!window.confirm('Apply feature changes to ' + p.planName + '? All subscribers on this plan will be affected.')) return;
+      body = { features: featureValues(inventory, reports, p.features || {}) };
+      message = 'Features saved for ' + p.planName + '.';
+    } else {
+      const isActive = button.getAttribute('data-plan-next') === 'true';
+      body = { isActive };
+      message = 'Plan ' + p.planName + (isActive ? ' enabled.' : ' disabled.');
     }
+    return runPlanAction(button, () => api('/platform/plans/' + encodeURIComponent(planId), {
+      method: 'PATCH', body: JSON.stringify(body),
+    }), message);
   });
 
   applyAuthUi();

@@ -52,6 +52,7 @@ struct CreateTableInput {
     std::string tableName;
     std::uint32_t capacity{2};
     std::string status{"AVAILABLE"};
+    std::string qrTokenHash;
 };
 
 struct UpdateTableInput {

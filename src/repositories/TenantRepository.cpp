@@ -1,4 +1,5 @@
 #include "repositories/TenantRepository.h"
+#include "repositories/OrderSqlHelper.h"
 
 #include <stdexcept>
 #include <string>
@@ -19,6 +20,11 @@ drogon::orm::DbClientPtr MySqlTenantRepository::db() const {
         throw std::runtime_error("Database client is not initialized");
     }
     return client;
+}
+
+bool MySqlTenantRepository::planFeatureEnabled(std::uint64_t restaurantId,
+                                                const std::string& feature) {
+    return order_sql::effectivePlanFeatureEnabled(db(), restaurantId, feature);
 }
 
 TenantResolutionResult MySqlTenantRepository::resolveMembership(

@@ -1,0 +1,102 @@
+[
+  {
+    "path": "CMakeLists.txt",
+    "before": "011c1b3a47d69c0fffa71752661f7bcb38f9f9baf306af5f27d290327640405f",
+    "after": "02aa033f36d24517d94d6e8f44150bd3a29a71c793854f44aa8acacc714e38d1"
+  },
+  {
+    "path": "docker/billing-catalog.sql",
+    "before": "081ec0bb965758fbd930ddc350c9039558635d2d5a1b232ad7ea998364c78612",
+    "after": "1b35ab0bff1db5a2e52430fad1e662fd5129e2b14d43c5479c4fc7b7fae15f70"
+  },
+  {
+    "path": "docker/billing-catalog.v014.expected",
+    "before": null,
+    "after": "9348533cba380fb624277ca83b0bddaa9fe1bcb75ca6d7cff3d1e165feac8010"
+  },
+  {
+    "path": "docker/billing-grants.conf",
+    "before": "37653ff8a91662f9ff26a27e7c0d2e5eb0e6ff12d5ea06e87fd520ac222e61a9",
+    "after": "c69670b769a6315df2b534c11f226d0843037c14ee92e47c54bd509ab7839bb8"
+  },
+  {
+    "path": "frontend/cashier/app.js",
+    "before": "f705a767159820d13c871f453ef053e013ff12d5fcfb6a465478593f936c249a",
+    "after": "cee8d56ddc78e891f101e7b2c037aa53b2f7364e208ec621a9be78864256c81e"
+  },
+  {
+    "path": "frontend/cashier/index.html",
+    "before": "cf6fc23d86237ccfd999b490992c00d5589021c611f09507379db2720f867089",
+    "after": "269e6923766aabe72a28c7e28fef656b8f2496dd9e0c794a57706479f8d5ebc5"
+  },
+  {
+    "path": "frontend/cashier/styles.css",
+    "before": "5b4c0a849310f8354d34a2a522065ed065ad438745397fe6bd27dabcdd79311e",
+    "after": "285f792ece63cae231a49866c8a4064550502b71e18aba1a10bd53b8b86cf81c"
+  },
+  {
+    "path": "include/controllers/BillingController.h",
+    "before": "d33e8dafcfe548ef194c33de4743ef5adb73bac041d24230d21bf6d6ca02a5b4",
+    "after": "cfb5e69accf7ebb40232d43b6ea40964a03b4476103c8549d65f7b1f077db014"
+  },
+  {
+    "path": "include/middleware/Rbac.h",
+    "before": "a04989cee16ebf74a305ffcc304e024f97b6435f7a3931c9cf7958cbc2ea2d29",
+    "after": "26d987385128257ee42f190abe19da378544d6345182e2cefc93134d4ad4f0da"
+  },
+  {
+    "path": "include/models/Billing.h",
+    "before": "9cbc3749f0a31ba6aa83d728eec47f6c3103997e64a4cf949792556d35d911b9",
+    "after": "3d506129dbd7f975393965973319970d2def1aa23ffb1bb9d627982c1778baf5"
+  },
+  {
+    "path": "include/repositories/BillingRepository.h",
+    "before": "13bab8a3cc82142ba4cada8912139165a32fa298d48c07f237cde75e4d09acfe",
+    "after": "7ae4b2123db0e41d15c7438d5b86e269044d0c791a5512ad518042aa9ad723e2"
+  },
+  {
+    "path": "include/services/BillingService.h",
+    "before": "63770d5bf29aaacbb9c276d29475a225c972ed113202704de012ad661e0e8cab",
+    "after": "e625992fcdccbc615cfac73589fee35cbf43bb052013f1845d34804a75ebdc03"
+  },
+  {
+    "path": "migrations/015_refund_approvals.sql",
+    "before": null,
+    "after": "643ace4171e66f4bddb9c25fc51808442dfea563cf99eb4cea24c0f6b7fb8da9"
+  },
+  {
+    "path": "scripts/prepare-refund-catalog.ps1",
+    "before": null,
+    "after": "7c62784fdbf31ae2094b60487655ea7689e539e451b90a713d5a8db512795a0e"
+  },
+  {
+    "path": "src/controllers/BillingController.cpp",
+    "before": "475c7d7e47a4665c77b70e33aec330f9204f6cb79c2c6a4c010f9e7fccb6f4c6",
+    "after": "acc46c4a02575127b575dc64cfdb0d95feab27746c2453d731fe15800f751a6d"
+  },
+  {
+    "path": "src/repositories/BillingRepository.cpp",
+    "before": "0a7a53958266627784ee4db23104a9babdd6285579ccb7dba5f9e8439a9f133c",
+    "after": "4545b7dfdfb2cc7d475300dfebfe90573c3986cb88e6323cd71c46210562e8ee"
+  },
+  {
+    "path": "src/services/BillingService.cpp",
+    "before": "202333fa4d983913e63f767839cbf8199187eb27f14d083f6137842a0dfdb1df",
+    "after": "f22d9606948f01ddbe214fdbdce651942a652774622a0a2b089801dc1fd4a903"
+  },
+  {
+    "path": "tests/integration/billing_currency_qa.cjs",
+    "before": "96c372ae368b4f009ba54321c22d8ff4cbae5e0835c5626f6cee7b698673824e",
+    "after": "2db7d88aa539d2398e9fcfb95c9b2e32adb70d36d7c3591b803b4db340fe457f"
+  },
+  {
+    "path": "tests/integration/billing_settlement_qa.cjs",
+    "before": "a219f8ea55729b09d77981aeb14901c179eca4e08751800184100a2c95a36b48",
+    "after": "3735bcc7ea4a5098ec9c56ab895a6e72c9273e0c004a0513633960355ff03647"
+  },
+  {
+    "path": "tests/unit/test_billing.cpp",
+    "before": "032c3a3617a476db40955990724bbf1e5c45ff37cabd15685b8b2d9536c83439",
+    "after": "a2bdeeb6b7d07c13136959a62407c0c811f21e9830508f25322f8b21ba6f954f"
+  }
+]

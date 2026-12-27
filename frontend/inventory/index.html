@@ -7,6 +7,8 @@
   <title>Inventory &amp; Stock Control — Multi-Restaurant SaaS</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/inventory/styles.css" />
+  <link rel="stylesheet" href="/shared/premium.css?v=2" />
+  <script src="/shared/premium.js?v=2" defer></script>
 </head>
 
 <body>
@@ -59,9 +61,17 @@
           </label>
           <button type="submit" class="btn btn-primary" id="loginBtn">Sign In</button>
         </form>
+<p><a href="/#forgot-password">Forgot password?</a></p>
         <p id="loginError" class="error-banner hidden"></p>
       </section>
 
+      <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+      <section id="featureLock" class="card feature-lock hidden" role="status" aria-live="polite">
+        <h3>Inventory & Purchase Orders — Plan upgrade required</h3>
+        <p class="feature-lock-message"></p>
+        <p class="muted">Your existing records are retained. Ask your workspace owner to upgrade the subscription, then refresh this page.</p>
+        <a class="btn btn-primary" href="/subscriptions/">View Plans &amp; Quotas</a>
+      </section>
       <div id="workspace" class="workspace hidden">
         <section class="stats-grid">
           <article class="stat-card">
@@ -93,7 +103,6 @@
           </article>
         </section>
 
-        <div id="toastBanner" class="toast hidden"></div>
 
         <section id="ingredientsSection" class="card section-card">
           <div class="section-header">

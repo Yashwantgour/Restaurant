@@ -33,6 +33,9 @@ class ITenantRepository {
 public:
     virtual ~ITenantRepository() = default;
 
+    // Fail closed for repositories without an entitlement implementation.
+    virtual bool planFeatureEnabled(std::uint64_t, const std::string&) { return false; }
+
     /**
      * Resolve an active TenantContext for `userId`.
      * If `targetRestaurantId` is omitted, resolves the user's single active workspace
@@ -52,6 +55,7 @@ public:
 class MySqlTenantRepository final : public ITenantRepository {
 public:
     explicit MySqlTenantRepository(std::shared_ptr<DrogonDatabase> database);
+    bool planFeatureEnabled(std::uint64_t restaurantId, const std::string& feature) override;
 
     TenantResolutionResult resolveMembership(
         std::uint64_t userId,

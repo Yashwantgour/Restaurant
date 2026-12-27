@@ -367,7 +367,7 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
         TransactionScope tx(client);
         try {
             const auto rows = tx->execSqlSync(
-                "SELECT status FROM orders WHERE restaurant_id = ? AND order_id = ? FOR UPDATE",
+                "SELECT status, payment_status FROM orders WHERE restaurant_id = ? AND order_id = ? FOR UPDATE",
                 restaurantId, orderId);
             if (rows.empty()) {
                 tx.rollback();
@@ -378,6 +378,12 @@ TransitionOrderRepoResult MySqlOrderRepository::transitionOrderStatus(
             if (!isAllowedOrderTransition(currentStatus, targetStatus)) {
                 tx.rollback();
                 return {OrderRepoStatus::InvalidTransition, std::nullopt, currentStatus, ""};
+            }
+
+            if (targetStatus == "CANCELLED" && rows[0]["payment_status"].as<std::string>() != "UNPAID") {
+                tx.rollback();
+                return {OrderRepoStatus::InvalidTransition, std::nullopt, currentStatus,
+                        "Only unpaid orders can be cancelled. Use the billing refund workflow for paid orders."};
             }
 
             tx->execSqlSync(

@@ -34,6 +34,12 @@ struct QrGenerationPayload {
     models::TableQrInfo info;
     std::string qrToken;
     std::string qrUrl;
+    std::string scanUrl;
+};
+
+struct CreatedTablePayload {
+    models::DiningTableRecord table;
+    std::optional<std::string> scanUrl;
 };
 
 struct OpenedSessionPayload {
@@ -55,8 +61,8 @@ public:
     std::vector<models::DiningTableRecord> listTables(const middleware::TenantContext& ctx);
     TableResult<models::DiningTableRecord> getTable(const middleware::TenantContext& ctx,
                                                     std::uint64_t tableId);
-    TableResult<models::DiningTableRecord> createTable(const middleware::TenantContext& ctx,
-                                                       const models::CreateTableInput& raw);
+    TableResult<CreatedTablePayload> createTable(const middleware::TenantContext& ctx,
+                                                 const models::CreateTableInput& raw);
     TableResult<models::DiningTableRecord> updateTable(const middleware::TenantContext& ctx,
                                                        std::uint64_t tableId,
                                                        const models::UpdateTableInput& raw);
@@ -74,6 +80,7 @@ public:
                                                           std::uint64_t sessionId);
 
 private:
+    std::string scanUrl(const std::string& rawToken) const;
     std::shared_ptr<repositories::ITableRepository> tableRepo_;
     std::string frontendBaseUrl_;
 };

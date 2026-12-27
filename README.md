@@ -1,166 +1,109 @@
+# RestroCloud Restaurant SaaS — Complete source release
 
-# Multi-Restaurant SaaS Management & Kitchen Automation Platform
+Consolidated source through migration 017, with Premium UI v1 installed on all ten screens. Contains C++20/Drogon backend, MySQL migrations, HTML/CSS/JS frontend, Docker Compose, local Mailpit, tests, QR vendor library and nginx production configuration. All eight previous source patches (refund, KDS, OTP, cancellation, quota feedback, subscription feedback, subscription lock and feature entitlements) were applied in order against the original source archive, with exact SHA-256 pre/post conditions checked.
 
-A multi-tenant restaurant SaaS platform built in **C++20 + Drogon** with **MySQL 8 (InnoDB)**, **REST APIs**, **authenticated WebSockets**, and **HTML5/CSS3/JavaScript** role-based dashboards.
+## IMPORTANT — choose ONE path
 
-## Current Status
+- Existing tested Restaurant project (migration 017 already applied): use A. Keep your existing .env, project name, generated 631-pin catalog and database volume.
+- Completely new local development machine: use B. It generates unique local secrets, verifies schema pins in disposable databases and provisions separate database users.
+- Upgrading an older live database (migration 014–016): follow the original incremental migration and backup procedures; neither shortcut automatically upgrades an unknown database.
 
-- **Completed:**
-  - Task 1 — Project Foundation (`C++20`, `CMake`, `Drogon`, `AppConfig`, `Logger`, `GET /api/v1/health`, `GoogleTest`, `Docker`)
-  - Task 2 — Database Design & Migrations (`MySQL 8.0 InnoDB`, `migrations/001–005`, 39 tables, composite tenant FKs, `FREE`/`PRO` & RBAC seeds)
-  - Task 3 — Database Connection & Health Readiness (Drogon MySQL client pool, `DrogonDatabase` helper, async DB health check in `GET /api/v1/health`)
-  - Task 4 — Authentication & User Management (Argon2id, HS256 JWT, rotating refresh tokens with replay protection, email verification, password reset, rate limiting)
-  - Task 5 — Automatic Tenant Provisioning (atomic single-transaction user + restaurant + `OWNER` membership + `FREE` subscription + `GET /api/v1/restaurants`)
-  - Task 6 — Tenant Isolation Middleware (`TenantContext`, `TenantMiddleware`, `TenantRepository`, `GET /api/v1/restaurants/current`, `GET /api/v1/restaurants/{id}`, cross-tenant tampering protection)
-  - Task 7 — Roles & Permissions (RBAC) (`RbacGuard`, `PlatformAuthMiddleware` separating `SUPER_ADMIN`, `RbacController`, `/api/v1/rbac/*` & `/api/v1/platform/metrics`)
-  - Task 8 — Restaurant Settings & Profile (`RestaurantValidator`, `RestaurantRepository`, `RestaurantService`, `PATCH /restaurants/{current|id}` & `GET/PUT/PATCH /settings`, audit logging)
-  - Task 9 — Employee Management (`EmployeeRepository`, `EmployeeService`, `EmployeeController`, staff invitations, role/status lifecycle, FREE plan employee limits, audit logging)
-  - Task 10 — Menu Management (`MenuValidator`, `MenuRepository`, `MenuService`, `MenuController`, categories, items, variants, add-ons, availability toggles, FREE plan item limits, audit logging)
-  - Task 11 — Tables & QR Codes (`TableRepository`, `TableService`, `TableController`, dining tables, unguessable hashed QR generation/rotation/revocation, public QR validation, dining sessions, FREE plan table limits)
-  - Task 12 — Customer Ordering (Public QR) (`PublicOrderRepository`, `PublicOrderService`, `PublicOrderController`, public menu, QR session open, server-side cents pricing, immutable snapshots, `idempotency_keys` replay protection)
-  - Task 13 — Order Management (`OrderSqlHelper`, `OrderRepository`, `OrderService`, `OrderController`, staff POS order creation, strict server-side state machine, per-transition RBAC, `FOR UPDATE` locking, cancellation, status history)
-  - Task 14 — Kitchen Display System (KDS) (`KitchenRepository`, `KitchenService`, `KitchenEventHub`, `KitchenController`, `KitchenWebSocketController`, authenticated `/ws/kitchen` rooms, real-time `NEW_ORDER`/`ORDER_*` events, reconnect `SYNC` recovery)
-  - Task 15 — Waiter Dashboard (`JsonSerializers`, `WaiterService`, `WaiterController`, `WaiterWebSocketController`, `/api/v1/waiter/*`, `/ws/waiter`, ready-order notifications, mark-served workflow, table status management, and `frontend/waiter/` SaaS UI)
-  - Task 16 — POS & Billing (`BillingRepository`, `BillingService`, `BillingController`, `/api/v1/billing/orders*`, `/api/v1/payments*`, invoice generation, discount/tax calculation, cash/card/UPI/online checkout, HMAC-SHA256 webhooks, refunds, and `frontend/cashier/` POS UI)
-  - Task 17 — Inventory Management (`InventoryRepository`, `InventoryService`, `InventoryController`, `/api/v1/inventory/*`, `OrderSqlHelper` transactional recipe auto-deduction & cancellation restoration, suppliers, purchase orders, low-stock alerts, and `frontend/inventory/` UI)
-  - Task 18 — Reports & Analytics (`ReportRepository`, `ReportService`, `ReportsController`, `/api/v1/reports/*`, daily/weekly/monthly sales, top items, category sales, payment breakdown, cancelled orders, inventory consumption, and `frontend/reports/` BI UI)
-  - Task 19 — Subscription Management (`SubscriptionRepository`, `SubscriptionService`, `SubscriptionController`, `/api/v1/subscription-plans`, `/api/v1/subscriptions/*`, live usage quotas, upgrades/downgrades, renewals, real-time expiry fallback, and `frontend/subscriptions/` UI)
-  - Task 20 — Super Admin Dashboard (`PlatformAdminRepository`, `PlatformAdminService`, `PlatformAdminController`, `/api/v1/admin/*` & `/api/v1/platform/*` with isolated `SUPER_ADMIN` auth, tenant suspension/reactivation, plan catalog administration, audit logs, and `frontend/admin/` SPA)
-  - Task 21 — Frontend Integration & Polish (Unified Portal Hub `/`, shared multi-workspace switcher `frontend/shared/workspace.js`, Owner Console `/owner/`, Kitchen Display `/kitchen/` + `/ws/kitchen`, Customer QR Ordering `/customer/`, and multi-workspace updates across all role SPAs)
-  - Task 22 — Testing & Security Audit (HTTP security headers, origin-restricted CORS + `Vary: Origin`, `tests/security/test_security_audit.cpp`, `tests/concurrency/test_concurrency_audit.cpp`, **50/50** `ctest`, and live MySQL 8 concurrency/security E2E)
-  - Task 23 — Deployment (`docker-compose.prod.yml`, `docker/nginx/` TLS 1.2/1.3 & `wss://` proxy with HTTP->HTTPS redirect and HSTS, plus atomic mode-0600 `scripts/backup.sh` and checksum-verified `scripts/restore.sh`)
-  - Task 24 — Final Documentation & 22-Step End-to-End Acceptance Verification (README, architecture/CN/OS/OOP/DBMS summary, synced feature/security/testing checklists, and full end-to-end SaaS acceptance run)
-- See [TASK_STATUS.md](./TASK_STATUS.md) for all **24/24** completed tasks.
+Do not delete Docker volumes or overwrite your existing .env. Private credentials, actual restaurant data, Docker images, TLS private keys and generated 015–017 catalog pins are not included.
 
-## Repository Structure
+## A. Existing Windows project (already at migration 017)
 
-```text
-Restaurant/
-├── CMakeLists.txt
-├── .env.example
-├── .gitattributes
-├── .gitignore
-├── docker-compose.yml
-├── docker-compose.prod.yml
-├── TASK_STATUS.md
-├── docker/
-│   ├── Dockerfile
-│   └── nginx/             # Nginx TLS 1.2/1.3 & wss:// reverse proxy (nginx.conf, entrypoint.sh)
-├── docs/                  # Architecture, DB schema, API spec, security & roadmap
-├── include/
-│   ├── config/            # AppConfig
-│   ├── controllers/       # HealthController, AuthController, RestaurantController, RbacController, EmployeeController, MenuController, TableController, PublicOrderController, OrderController, KitchenController, KitchenWebSocketController, WaiterController, WaiterWebSocketController, BillingController, InventoryController, ReportsController, SubscriptionController, PlatformAdminController
-│   ├── dto/               # Shared JsonCpp serializers (JsonSerializers)
-│   ├── middleware/        # RateLimiter, TenantContext, TenantMiddleware, RbacGuard, PlatformAuthMiddleware
-│   ├── models/            # Domain models (User, RestaurantSummary, RestaurantProfilePatch, RestaurantSettingItem, EmployeeRecord, Menu*, DiningTable*, Order*, Kitchen*, Billing, Inventory, Report, Subscription, PlatformAdmin)
-│   ├── repositories/      # DrogonDatabase, AuthRepository, TenantRepository, PlatformRoleRepository, RestaurantRepository, EmployeeRepository, MenuRepository, TableRepository, PublicOrderRepository, OrderSqlHelper, OrderRepository, KitchenRepository, BillingRepository, InventoryRepository, ReportRepository, SubscriptionRepository, PlatformAdminRepository
-│   ├── services/          # AuthService, EmailSender, RestaurantService, EmployeeService, MenuService, TableService, PublicOrderService, OrderService, KitchenEventHub, KitchenService, WaiterService, BillingService, InventoryService, ReportService, SubscriptionService, PlatformAdminService
-│   ├── utils/             # Logger, Crypto, PasswordHasher (Argon2id), JwtService
-│   └── validators/        # AuthValidator, RestaurantValidator, MenuValidator
-├── frontend/
-│   ├── index.html         # Unified SaaS Landing Hub, Registration & Portal Directory
-│   ├── shared/            # Shared multi-workspace switcher & portal navigation (workspace.js)
-│   ├── admin/             # Responsive Super Admin Platform Console SPA (HTML5/CSS3/JS)
-│   ├── cashier/           # Responsive Cashier POS & Billing SPA (HTML5/CSS3/JS)
-│   ├── customer/          # Responsive Public QR Digital Menu & Order Tracker SPA (HTML5/CSS3/JS)
-│   ├── inventory/         # Responsive Inventory & Stock Control SPA (HTML5/CSS3/JS)
-│   ├── kitchen/           # Responsive Kitchen Display System SPA (HTML5/CSS3/JS + WebSockets)
-│   ├── owner/             # Responsive Restaurant Owner Console SPA (HTML5/CSS3/JS)
-│   ├── reports/           # Responsive Reports & Analytics BI SPA (HTML5/CSS3/JS)
-│   ├── subscriptions/     # Responsive Subscription Plans & Quotas SPA (HTML5/CSS3/JS)
-│   └── waiter/            # Responsive Waiter Dashboard SPA (HTML5/CSS3/JS + WebSockets)
-├── migrations/            # Versioned MySQL 8 InnoDB migrations (001-005)
-├── scripts/
-│   ├── backup.sh          # Atomic mode-0600 gzipped mysqldump + SHA-256 checksum
-│   ├── migrate.sh         # Idempotent SQL migration runner
-│   └── restore.sh         # Checksum-verified MySQL 8 restore runner
-├── src/
-│   ├── config/
-│   ├── controllers/
-│   ├── repositories/
-│   ├── utils/
-│   └── main.cpp
-└── tests/
-    ├── concurrency/       # Multi-threaded rate limiter, EventHub, order & stock race tests
-    ├── security/          # JWT, SQLi validator, RBAC, tenant, WS & webhook audit tests
-    └── unit/              # GoogleTest unit tests
-```
+Extract into a separate folder, e.g. Downloads/Restaurant-complete-release/Restaurant. Open PowerShell in the extracted Restaurant directory, then run:
 
-## Build & Run Guide
+    powershell -ExecutionPolicy Bypass -File .\scripts\install-existing-source.ps1 -TargetRoot "$env:USERPROFILE\OneDrive\Desktop\Restaurant" -ConfirmOverwriteSource
 
-### Option 1: Docker Compose (Recommended on Windows / macOS / Linux)
+This checks the existing 631-pin catalog against the supplied original 014 baseline, checks release source hashes, backs up changed source files, and copies changed managed source files only. It preserves the local .env, Compose files, generated catalog, database volume and other files. It may replace local edits in managed paths; review the backup. It does not change a running service or database, and expects an already tested migration 017 database.
 
-1. Copy `.env.example` to `.env` and configure the database identities before starting the backend. Never commit `.env`.
-   ```bash
-   cp .env.example .env
-   ```
-2. Start MySQL separately with `docker compose up -d mysql`. Apply migrations through 013 and provision the runtime and trusted accounts using the [billing database setup](BILLING_IDENTITY_AND_TRUST_BOUNDARY_FIX_REPORT.md#deployment-and-rollback). Set development `DB_USER` and `DB_PASSWORD` to the provisioned runtime login and set a generated `BILLING_CATALOG_KEY`. Compose starts the private verifier with the backend.
-   ```bash
-   docker compose up --build
-   ```
-3. Verify the health endpoint:
-   ```bash
-   curl http://localhost:8080/api/v1/health
-   ```
-   Expected JSON (`200 OK`):
-   ```json
-   {
-     "database": "connected",
-     "environment": "development",
-     "service": "restaurant-saas",
-     "status": "ok",
-     "version": "0.1.0"
-   }
-   ```
+Then return to your ORIGINAL project:
 
-#### Test owner verification with Mailpit
+    cd "$env:USERPROFILE\OneDrive\Desktop\Restaurant"
+    docker compose build backend billing_catalog
+    docker compose up -d --no-build backend
+    Invoke-RestMethod http://localhost:8080/api/v1/health
 
-1. Open the app at `http://localhost:8080/` and register a test owner with an address such as `owner@example.test`.
-2. Open the [Mailpit inbox](http://localhost:8025/) and select **Verify your Restaurant SaaS email** for that address. Open the link and select **Verify Owner Email**, then sign in with the password used at registration.
-3. If the email is delayed or SMTP is unavailable, open **Verify / Invite**, enter the owner email, and select **Resend Verification Email**. Wait at least one minute between delivery attempts. The account stays pending until a valid link is used. Verification links expire after 24 hours.
+Stop if any command fails. Ctrl+F5 in the browser. Use the original Compose workspace to preserve the original data volume and service settings.
 
-Compose uses `mailpit:1025` inside its network and binds the web inbox to localhost on port `8025`. SMTP stays on the Compose network. If you change `APP_PORT`, verification links use the new port. Set `DEV_FRONTEND_BASE_URL` only when the browser uses another base URL. `MAILPIT_WEB_PORT` changes the host inbox port. The disposable-stack smoke test is `node tests/integration/mailpit_verification_qa.cjs` with optional `MAILPIT_QA_APP_URL` and `MAILPIT_QA_INBOX_URL` overrides.
+## B. Fresh local setup (Windows, Docker Desktop)
 
-### Option 2: Production Deployment with Nginx HTTPS/TLS & WebSockets
+Extract this archive, open PowerShell in the contained Restaurant folder, and run:
 
-1. Set non-default database and JWT credentials, `FRONTEND_BASE_URL` and `CORS_ALLOWED_ORIGINS`. For ONLINE payments, configure the provider account and its private signing secret. Mount CA certificates at `/etc/nginx/certs/server.{crt,key}` for production TLS.
-   Configure your production SMTP server with `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_ADDRESS` and `SMTP_TLS_MODE`. Use `starttls` or `implicit` TLS and supply `SMTP_USERNAME` and `SMTP_PASSWORD` together if the server requires authentication. Set `FRONTEND_BASE_URL` to the public HTTPS app URL. The production Compose file uses these SMTP settings and does not start Mailpit.
-2. Start MySQL, provision and run the scoped migrator through 013, then provision or update the restricted runtime and trusted billing accounts. Follow the [billing rollout and rollback procedure](BILLING_IDENTITY_AND_TRUST_BOUNDARY_FIX_REPORT.md#deployment-and-rollback) before starting the verifier and backend.
-   ```bash
-   docker compose -f docker-compose.prod.yml up -d mysql
-   # Provision the database identities and apply migrations before proceeding.
-   docker compose -f docker-compose.prod.yml up -d --build
-   ```
-3. Back up and restore MySQL 8 using the provided scripts.
-   ```bash
-   DB_PASSWORD=... ./scripts/backup.sh backups/restaurant_saas.sql.gz
-   DB_PASSWORD=... ./scripts/restore.sh backups/restaurant_saas.sql.gz
-   ```
+    powershell -ExecutionPolicy Bypass -File .\scripts\setup-fresh-local.ps1 -ConfirmFresh
 
-### Option 3: Native Linux Build (Ubuntu / Debian with Drogon installed)
+This is for a new, empty local environment only. It refuses existing .env, Restaurant containers or likely existing MySQL data volumes. A partial failure must be reviewed; do not delete a volume to force a retry. It generates cryptographic random local secrets in .env, starts MySQL, independently verifies the catalog through migrations 015, 016 and 017 in disposable databases, builds images with existing C++ unit tests, provisions the migration account, applies 001–017, restores MySQL's trust setting, provisions restricted runtime and billing accounts, and starts the backend. Internet is required to obtain Docker base images and packages.
 
-1. Install dependencies: C++20 compiler (`g++` / `clang++`), `cmake` (>= 3.20), `ninja-build`, `libdrogon-dev` (or Drogon built from source), `libcurl4-openssl-dev`, and `libgtest-dev`.
-2. Configure, build, and run tests:
-   ```bash
-   cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
-   cmake --build build --parallel
-   ctest --test-dir build --output-on-failure
-   ```
-3. Apply the same database provisioning and migrations, then run the server.
-   ```bash
-   ./build/restaurant_saas
-   ```
+The package includes the original 569-pin v014 baseline, not fabricated v017 hashes. The prepare-complete-catalog.ps1 script verifies 613, 630 and 631 pins at each stage, including previous refund/OTP/feature smoke checks, against the exact MySQL image ID of the local MySQL container. CMake refuses a pre-017 catalog. For manual fresh setup, start MySQL before the catalog script. For existing v017 installations, retain the locally verified final catalog.
 
-## Documentation
+After completion:
 
-All system specifications are maintained in [`docs/`](./docs/):
-- [Project Requirements](./docs/PROJECT_REQUIREMENTS.md)
-- [Tech Stack](./docs/TECH_STACK.md)
-- [System Architecture](./docs/ARCHITECTURE.md)
-- [Database Schema](./docs/DATABASE_SCHEMA.md)
-- [API Specification](./docs/API_SPEC.md)
-- [Security Requirements](./docs/SECURITY.md)
-- [Implementation Roadmap](./docs/IMPLEMENTATION_ROADMAP.md)
-- [Testing Checklist](./docs/TESTING_CHECKLIST.md)
-- [AI Working Rules](./docs/AI_WORKING_RULES.md)
-- [Changelog](./docs/CHANGELOG.md)
+    Invoke-RestMethod http://localhost:8080/api/v1/health
+    docker compose ps
+
+Expected: database connected, status ok. Home: http://localhost:8080/ ; Mailpit: http://localhost:8026/. Register an owner, verify the link in Mailpit, then sign in. Fresh setup does not create owner or Super Admin credentials.
+
+## First Super Admin (fresh only, after health succeeds)
+
+Use a separate DB provisioning account, temporary and granted only EXECUTE on the bootstrap procedure. Run in interactive PowerShell from project root. The root password is in your own .env; do not send it to anyone.
+
+    $env:DB_NAME = 'restaurant_saas'
+    $env:DB_MIGRATION_USER = 'restaurant_migrator'
+    $env:DB_RUNTIME_USER = 'restaurant_app'
+    $env:DB_BILLING_USER = 'restaurant_billing'
+    $env:DB_BOOTSTRAP_USER = 'restaurant_bootstrap'
+    $env:DB_ADMIN_USER = 'root'
+    $secret = Read-Host 'MySQL root password (from local .env)' -AsSecureString
+    $env:DB_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $secret).Password
+    try {
+        docker exec restaurant_saas_mysql mkdir -p /tmp/restaurant-admin/scripts /tmp/restaurant-admin/docker
+        if ($LASTEXITCODE -ne 0) { throw 'Prepare bootstrap folder failed' }
+        docker cp scripts/provision-billing-db.sh restaurant_saas_mysql:/tmp/restaurant-admin/scripts/provision-billing-db.sh
+        if ($LASTEXITCODE -ne 0) { throw 'Copy bootstrap script failed' }
+        docker cp docker/billing-grants.conf restaurant_saas_mysql:/tmp/restaurant-admin/docker/billing-grants.conf
+        if ($LASTEXITCODE -ne 0) { throw 'Copy grant policy failed' }
+        docker exec restaurant_saas_mysql sh -c "sed -i 's/\r$//' /tmp/restaurant-admin/scripts/provision-billing-db.sh"
+        if ($LASTEXITCODE -ne 0) { throw 'Normalize bootstrap script failed' }
+        docker compose exec -e DB_HOST=127.0.0.1 -e DB_NAME -e DB_MIGRATION_USER -e DB_RUNTIME_USER -e DB_BILLING_USER -e DB_BOOTSTRAP_USER -e DB_ADMIN_USER -e DB_ADMIN_PASSWORD mysql bash /tmp/restaurant-admin/scripts/provision-billing-db.sh bootstrap-admin
+        if ($LASTEXITCODE -ne 0) { throw 'Provisioning failed' }
+    } finally {
+        Remove-Item Env:DB_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+        Remove-Variable secret -ErrorAction SilentlyContinue
+    }
+
+Enter a separate generated provisioning password (24+ characters), then:
+
+    $mysql = (docker inspect restaurant_saas_mysql | ConvertFrom-Json)[0]
+    $network = $mysql.NetworkSettings.Networks.PSObject.Properties.Name | Where-Object { $_ -like '*_default' } | Select-Object -First 1
+    $image = docker inspect --format '{{.Image}}' restaurant_saas_backend
+    if (-not $network -or -not $image) { throw 'Start the local Compose stack first' }
+    $adminEmail = Read-Host 'First Super Admin email'
+    docker run --rm -it --network $network --entrypoint /app/restaurant-bootstrap-admin -e DB_HOST=mysql -e DB_PORT=3306 -e DB_NAME -e DB_BOOTSTRAP_USER $image --email $adminEmail
+
+CLI prompts for the unique initial Super Admin password (16+ characters), confirmation and provisioning password. After successful creation retire the temporary account:
+
+    docker exec -it restaurant_saas_mysql mysql -uroot -p -e "DROP USER IF EXISTS 'restaurant_bootstrap'@'%';"
+
+Sign in at http://localhost:8080/admin/. Existing installs with Super Admin already created should skip bootstrap.
+
+## Plan matrix
+
+| Plan | Employees | Tables | Menu items | Inventory & PO | Reports |
+|---|---:|---:|---:|---|---|
+| FREE | 5 | 10 | 50 | Locked | Locked |
+| STARTER | 15 | 30 | 200 | Enabled | Locked |
+| PRO | 50 | 100 | 1000 | Enabled | Enabled |
+
+Core QR, menu, kitchen, waiter and cash POS remain enabled subject to RBAC/settings. Expiry uses Free effective features. Downgrade preserves historical data. Automatic stock deduction pauses without inventory entitlement. Cancellation restoration of prior deductions remains. Offline refund approval records a refund; it does not move bank funds. Live subscription gateway and production hardening are not certified.
+
+## Tests and known limits
+
+    node .\tests\ui\test-premium-ui.cjs
+    powershell -ExecutionPolicy Bypass -File .\scripts\test-feature-access.ps1 -RestaurantId 57 -ExpectedPlan PRO
+
+Second command requires an existing QA owner/restaurant; substitute your own ID and active plan. This is read-only entitlement testing. Legacy integration tests that assume Free inventory/reports need paid-plan fixtures and review. UI assets are already included on all 10 pages. Business JS is unchanged by UI upgrade.
+
+Consolidation checks: patch manifest pre/post hashes, source inventory, migration continuity, JavaScript syntax, HTML references and mock UI controls. Docker/MySQL/PowerShell and real browser rendering were unavailable during packaging; new complete-release helper scripts and full Docker build need local runtime validation. Previous individual functional tests were reported by the user, not rerun on this combined package. Production requires reviewed infrastructure, real SMTP, protected DB network, HTTPS certificates, secrets, backup and load/security testing. The production Compose/nginx files are inherited, not a certified deployment.
+
+For local use only; development Compose retains the original application's host port bindings. Do not expose the development stack to the Internet.

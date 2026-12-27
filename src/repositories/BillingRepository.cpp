@@ -782,37 +782,74 @@ PaymentRepoResult MySqlBillingRepository::processWebhookEvent(
     });
 }
 
-PaymentRepoResult MySqlBillingRepository::refundPayment(
-    std::uint64_t restaurantId,
-    std::uint64_t actorUserId,
-    std::uint64_t paymentId,
-    const std::string& refundEventId,
-    const std::optional<std::string>& reason) {
+namespace {
+models::RefundRequestRecord refundRequestRow(const drogon::orm::Row& r) {
+    models::RefundRequestRecord q;
+    q.requestId = r["request_id"].as<std::uint64_t>();
+    q.paymentId = r["payment_id"].as<std::uint64_t>();
+    q.requestedBy = r["requested_by"].as<std::uint64_t>();
+    if (!r["decided_by"].isNull()) q.decidedBy = r["decided_by"].as<std::uint64_t>();
+    q.reason = r["reason"].as<std::string>();
+    q.status = r["status"].as<std::string>();
+    q.requestedAt = r["requested_at"].as<std::string>();
+    if (!r["decision_note"].isNull()) q.decisionNote = r["decision_note"].as<std::string>();
+    if (!r["decided_at"].isNull()) q.decidedAt = r["decided_at"].as<std::string>();
+    return q;
+}
+} // namespace
+
+std::vector<models::RefundRequestRecord> MySqlBillingRepository::listRefundRequests(std::uint64_t restaurantId) {
+    const auto rows = db()->execSqlSync(
+        "SELECT * FROM refund_requests WHERE restaurant_id=? ORDER BY (status='PENDING') DESC,request_id DESC LIMIT 500",
+        restaurantId);
+    std::vector<models::RefundRequestRecord> out;
+    for (const auto& r : rows) out.push_back(refundRequestRow(r));
+    return out;
+}
+
+RefundRequestRepoResult MySqlBillingRepository::requestRefund(
+    std::uint64_t restaurantId, std::uint64_t actor, std::uint64_t paymentId, const std::string& reason) {
     const auto client = db();
-    const auto candidate = client->execSqlSync(
-        "SELECT order_id FROM payments WHERE restaurant_id = ? AND payment_id = ?", restaurantId, paymentId);
-    if (candidate.empty()) {
-        return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
-    }
-    const auto orderId = candidate[0]["order_id"].as<std::uint64_t>();
-    return executeWithDeadlockRetry([&]() -> PaymentRepoResult {
-        TransactionScope tx(client);
-        const auto payment = lockPaymentContext(tx.tx(), restaurantId, orderId, paymentId);
-        if (payment && payment->method != "ONLINE" && !payment->invoiceCurrency) {
-            return {BillingRepoStatus::InvoiceCurrencyUnknown, std::nullopt, std::nullopt, std::nullopt};
+    if (client->execSqlSync("SELECT payment_id FROM payments WHERE restaurant_id=? AND payment_id=?",
+        restaurantId,paymentId).empty()) return {BillingRepoStatus::NotFound,std::nullopt};
+    // The definer procedure owns the transaction and all financial locks. Do not nest it in TransactionScope.
+    return executeWithDeadlockRetry([&]() -> RefundRequestRepoResult {
+        try {
+            const auto rows=client->execSqlSync("CALL billing015_refund_request(?,?,?,?)",restaurantId,paymentId,actor,reason);
+            if (rows.empty()) return {BillingRepoStatus::InvalidState,std::nullopt};
+            return {BillingRepoStatus::Ok,refundRequestRow(rows[0])};
+        } catch (const drogon::orm::DrogonDbException& ex) {
+            const auto* sqlError=dynamic_cast<const drogon::orm::SqlError*>(&ex.base());
+            if (sqlError && sqlError->errcode()==1644) return {BillingRepoStatus::InvalidState,std::nullopt};
+            throw;
         }
-        // An ONLINE refund needs signed provider confirmation. The local endpoint only records full offline refunds.
-        if (!payment || payment->method == "ONLINE" ||
-            !canRefundLocked(tx.tx(), *payment, restaurantId, orderId, paymentId)) {
-            return {BillingRepoStatus::InvalidState, std::nullopt, std::nullopt, std::nullopt};
-        }
-        const std::string reasonText = reason.value_or("Cashier recorded full offline refund");
-        tx.tx()->execSqlSync("CALL billing010_finance(?, ?, ?, ?, '', 'OFFLINE_REFUND', 0, 0, ?, ?, ?)",
-                            restaurantId, orderId, paymentId, payment->invoiceId, actorUserId, refundEventId, reasonText);
-        writeBillingAudit(tx.tx(), restaurantId, actorUserId, "PAYMENT_REFUNDED", "payments", paymentId,
-                          "reason", reasonText);
-        return finishPaymentMutation(tx, BillingRepoStatus::Ok, restaurantId, orderId, paymentId);
     });
+}
+
+RefundRequestRepoResult MySqlBillingRepository::decideRefund(
+    std::uint64_t restaurantId, std::uint64_t actor, std::uint64_t paymentId, std::uint64_t requestId,
+    const std::string& decision, const std::string& note, const std::string& eventId) {
+    const auto client = db();
+    if (client->execSqlSync("SELECT request_id FROM refund_requests WHERE restaurant_id=? AND payment_id=? AND request_id=?",
+        restaurantId,paymentId,requestId).empty()) return {BillingRepoStatus::NotFound,std::nullopt};
+    return executeWithDeadlockRetry([&]() -> RefundRequestRepoResult {
+        try {
+            const auto rows=client->execSqlSync("CALL billing015_refund_decide(?,?,?,?,?,?,?)",
+                restaurantId,paymentId,requestId,actor,decision,note,eventId);
+            if (rows.empty()) return {BillingRepoStatus::InvalidState,std::nullopt};
+            return {BillingRepoStatus::Ok,refundRequestRow(rows[0])};
+        } catch (const drogon::orm::DrogonDbException& ex) {
+            const auto* sqlError=dynamic_cast<const drogon::orm::SqlError*>(&ex.base());
+            if (sqlError && sqlError->errcode()==1644) return {BillingRepoStatus::InvalidState,std::nullopt};
+            throw;
+        }
+    });
+}
+
+PaymentRepoResult MySqlBillingRepository::refundPayment(
+    std::uint64_t, std::uint64_t, std::uint64_t, const std::string&, const std::optional<std::string>&) {
+    // Direct refunds are retired. Only the approved request path can settle an offline refund.
+    return {BillingRepoStatus::InvalidState,std::nullopt,std::nullopt,std::nullopt};
 }
 
 }  // namespace restaurant::repositories

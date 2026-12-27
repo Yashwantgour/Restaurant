@@ -1,0 +1,152 @@
+[
+  {
+    "path": "include/models/PlanFeatures.h",
+    "before": null,
+    "after": "bfab54eb3e20864503d57a123be5b468607e98386937e623604add210f25a503"
+  },
+  {
+    "path": "include/repositories/OrderSqlHelper.h",
+    "before": "ab48125a9dc7af33c9330fb0d223c3ca95f8b7466d50460d6b48107cbe814125",
+    "after": "048438034af77bd1b3b61c879bfd17d80fe6621263ca542909c57fc916eaeed4"
+  },
+  {
+    "path": "src/repositories/OrderSqlHelper.cpp",
+    "before": "cd31c60584a6abb49720f856bf9f38b748df2c4152f83968311e26bde37f4631",
+    "after": "365f1fdd7f2444bcf0fe5018e9c23e9ff99542dbfc78787cb2a964aad2ad362f"
+  },
+  {
+    "path": "include/repositories/TenantRepository.h",
+    "before": "8c20dc6605e12582e8f847586946bc0cbe4943a5d8fd5517e710039a60f5595b",
+    "after": "d161e97d616f05b0965246d701f1383da60c87afa0e3012f096d853383a6a795"
+  },
+  {
+    "path": "src/repositories/TenantRepository.cpp",
+    "before": "d95bc14eae0089350127ebdaac696039e349fa472279911a6b7196bc0a4e072a",
+    "after": "616e7f774a632a3502179e2b62570b5b4a23e74b38cb8a764d5c6c6e975b2b26"
+  },
+  {
+    "path": "include/middleware/TenantMiddleware.h",
+    "before": "5e03b4a5a991ca45f7d254efcb4fead7f0d952149475271d020fb9b35e8afd87",
+    "after": "d3b6ddec7e74ddba2f4395920b64d7e1773ea69f39b2d33d970955755c9a306f"
+  },
+  {
+    "path": "src/middleware/Rbac.cpp",
+    "before": "d79df74e5c38ed243bb9ce7930ffe94eb6b3a2d264f86e238735c58603f5ddf2",
+    "after": "b02cb204affa5f281c412a0ddb2911a36d062aa07cb4466e39707fa9601044c1"
+  },
+  {
+    "path": "src/repositories/SubscriptionRepository.cpp",
+    "before": "608abbae9b715dc23b1a8815ab01e73f0b3a864dca5d9326c21bb3b43d96c0a6",
+    "after": "0adbdaf1001d264976a5da2946e8b266744968c995a59c03f71bef63cb5e5e5e"
+  },
+  {
+    "path": "src/repositories/PlatformAdminRepository.cpp",
+    "before": "66156d4ef2dc136b7067c1ca2a0e85e55e4f29ff7ce96536f0fd10fb8cb6e25c",
+    "after": "3f0916f7e7d68b84b0fa1394b5a22f31abf1b1314000c71fa4e9a8c3122e42af"
+  },
+  {
+    "path": "src/services/PlatformAdminService.cpp",
+    "before": "dfef981844355196c6d56f16190168a6b05249403c579d27f8024743dcc3361c",
+    "after": "c8f98ab9874eeff9ef3e1b040187ac4c391dcef95e27aa4c3d7fca3401c020af"
+  },
+  {
+    "path": "tests/unit/test_inventory.cpp",
+    "before": "de8f55a7b6ab67d0dc98356303528263ae68680ada6dbaec8a65ca355a39ff52",
+    "after": "2781984ab2714250e6cd10d928cb67bbf41dbc206b15e59ea6ddf49c245ba543"
+  },
+  {
+    "path": "tests/unit/test_reports.cpp",
+    "before": "07c8fb99f25a9d19ce42b3b5877ad5d5d894be9b3cfe8996c853705ef985ce4b",
+    "after": "0442c4613d1eee59393ea8388eac1417d4d749a97748e179ce4445e923486f9f"
+  },
+  {
+    "path": "tests/unit/test_rbac.cpp",
+    "before": "ebfedb00834a9edb0b68cbfd0fd65c245c74cc48e991e0919fa22a31c5426d9f",
+    "after": "6f5ac383c8574138c46a040ff145d07027f048f1fb01f81c4e81ab2cc0a14c28"
+  },
+  {
+    "path": "migrations/017_plan_entitlements.sql",
+    "before": null,
+    "after": "41d69d25bff75d88095f89b24b9ad0557923557849a28525ea4a453cfd38afb0"
+  },
+  {
+    "path": "scripts/prepare-feature-catalog.ps1",
+    "before": null,
+    "after": "62f383c9a8a946feae1cf44d59572864a0c96d511405ec592ea1751c9882d1eb"
+  },
+  {
+    "path": "scripts/apply-feature-db.ps1",
+    "before": null,
+    "after": "02995a0029ce61d48fab860f895aa640d179ff3dff00e51b999bb866e0678a54"
+  },
+  {
+    "path": "frontend/admin/app.js",
+    "before": "e4857d2ad3076b0bea3888af02fdebcf4be2a449377fbca6778f9ba848cc90e1",
+    "after": "5226b10b52e90c177c732845a56483f3d3ad039f93075529c81b985bc2d22e1c"
+  },
+  {
+    "path": "frontend/admin/index.html",
+    "before": "932c9facb2aff796d174971504c1ef4758e36579722cf9e8cc6b09d713245c03",
+    "after": "778f5400927002c08a12f4846a31ec9c526c568c8d4402ed62391f001fdb4d83"
+  },
+  {
+    "path": "frontend/admin/styles.css",
+    "before": "c218839564e6b391b1b1126367cc50c9588275eb645b2ad022553f0c2eee3da4",
+    "after": "c4b0110bb18d80f630f863bcd0cb6058fc59746a8d470250c2e7b62c6f6b543d"
+  },
+  {
+    "path": "frontend/subscriptions/app.js",
+    "before": "69eed247996dbcad7083aedc434ecfec7c89252dcd6023bed76225d6f05c6a1e",
+    "after": "9f5545008d5f5eb1ff0ccc18dbc3fc503440d60cf0ea0779e37b59978986da85"
+  },
+  {
+    "path": "frontend/subscriptions/styles.css",
+    "before": "486c97d43be379807ab4cf06d0b693241edfacab6216df4c7e0754daab99b4b1",
+    "after": "07fec6842bc8c078f03ab0b83aa1eb92e00bbdc721f07aa85e6fe6fb812f28d5"
+  },
+  {
+    "path": "frontend/inventory/app.js",
+    "before": "116fbe6bd91643bfafc438625f538e08182f6dae014723a63a722cd5f8b6dff7",
+    "after": "e5111d1dd7710fec64408a59ab94ead51ca6d1085bac08fa24d130178af6cb02"
+  },
+  {
+    "path": "frontend/inventory/index.html",
+    "before": "de2d3ce324d84fc990b05418258054dc441e3982cba86fe4db617b21744cdbda",
+    "after": "b23ebec9f53c4794127119786d9b12ea6fffa02b274232610b3651cb8095ed99"
+  },
+  {
+    "path": "frontend/inventory/styles.css",
+    "before": "5aa038680236d1b7cefbcac430137b12613e1816259162f149ddcddd85e85f57",
+    "after": "6f05620e64406b662c0eed13c28ad161e779656f31ce24341d7672083bd0cc4a"
+  },
+  {
+    "path": "frontend/reports/app.js",
+    "before": "6e75b08b103d99a3a1051449af5bb9ce188681263c37539b6a1f9369f3be9a8d",
+    "after": "e49ed3b976dcfbc27487d3518351ebf3057af244eb3ad50a9000b557afa147ef"
+  },
+  {
+    "path": "frontend/reports/index.html",
+    "before": "429676d436c91ea2b8032a6abb13daf6bae394fb835689947f92784f292ccd52",
+    "after": "a8985b19d43b14138509b8fe16dfc731efa84680c9de00eaf82086aa61fd1050"
+  },
+  {
+    "path": "frontend/reports/styles.css",
+    "before": "0de1617070fbf1aaf8babaf9f842818bbdf6b57a6a3e32c1f60bf67a9d8dc1d3",
+    "after": "2eff3b97c51ec9c357104534aab0f9ed1aff77a0d4596612a1befdd660a2671f"
+  },
+  {
+    "path": "frontend/owner/app.js",
+    "before": "f886176e1737a532057db2c88d938a0fe855dd2fdc9fb2958ef4c845790db68a",
+    "after": "b8207e5edebc7467b4f81d42a09d3c5adf94a71dde340566aab08f12193a74fb"
+  },
+  {
+    "path": "frontend/owner/index.html",
+    "before": "03c1c4a1e5c00896147c3ed02b68f49dd92bb06dadeba327fbf8620fad79ac20",
+    "after": "76597f550b5603f23c0e8e1b4e67f92a1ceb0edf432a50c0748019e6c0f1a9cc"
+  },
+  {
+    "path": "scripts/test-feature-access.ps1",
+    "before": null,
+    "after": "21a8afc3f375920495528e0af2c8f8ea378a6d022ba3e6407dd6b41115117c95"
+  }
+]

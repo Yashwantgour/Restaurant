@@ -6,6 +6,9 @@
     registerTab: document.getElementById("registerTab"),
     loginTab: document.getElementById("loginTab"),
     verifyTab: document.getElementById("verifyTab"),
+    forgotTab: document.getElementById("forgotTab"),
+    requestResetOtpForm: document.getElementById("requestResetOtpForm"),
+    resetOtpForm: document.getElementById("resetOtpForm"),
     loginSessionResult: document.getElementById("loginSessionResult"),
     verifyEmailForm: document.getElementById("verifyEmailForm"),
     resendVerificationForm: document.getElementById("resendVerificationForm"),
@@ -75,12 +78,18 @@
     }
   });
 
+  let resetEmailRequested = "";
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       const target = btn.getAttribute("data-tab");
-      [els.registerTab, els.loginTab, els.verifyTab].forEach((panel) => {
+      if (target !== "forgotTab") {
+        resetEmailRequested = "";
+        els.resetOtpForm.reset();
+        els.resetOtpForm.classList.add("hidden");
+      }
+      [els.registerTab, els.loginTab, els.verifyTab, els.forgotTab].forEach((panel) => {
         panel.classList.toggle("hidden", panel.id !== target);
       });
       els.authError.classList.add("hidden");
@@ -172,6 +181,96 @@
     }
   });
 
+  const resetEmailInput = document.getElementById("resetEmail");
+  const resendOtpBtn = document.getElementById("resendResetOtp");
+  const requestOtpBtn = els.requestResetOtpForm.querySelector("button[type=submit]");
+  const resetSubmitBtn = els.resetOtpForm.querySelector("button[type=submit]");
+  let otpRequestBusy = false;
+
+  function openForgotPassword() {
+    document.querySelector('.tab-btn[data-tab="forgotTab"]').click();
+    resetEmailInput.value = document.getElementById("loginEmail").value.trim();
+    resetEmailInput.focus();
+  }
+  document.getElementById("forgotPasswordBtn").addEventListener("click", openForgotPassword);
+  document.getElementById("resetBackToLogin").addEventListener("click", () => {
+    document.querySelector('.tab-btn[data-tab="loginTab"]').click();
+  });
+  resetEmailInput.addEventListener("input", () => {
+    if (resetEmailInput.value.trim() !== resetEmailRequested) {
+      resetEmailRequested = "";
+      els.resetOtpForm.reset();
+      els.resetOtpForm.classList.add("hidden");
+    }
+  });
+
+  async function requestResetOtp() {
+    if (otpRequestBusy || !els.requestResetOtpForm.reportValidity()) return;
+    const email = resetEmailInput.value.trim();
+    otpRequestBusy = true;
+    requestOtpBtn.disabled = true;
+    resendOtpBtn.disabled = true;
+    resetSubmitBtn.disabled = true;
+    try {
+      const data = await api("/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      if (resetEmailInput.value.trim() !== email || els.forgotTab.classList.contains("hidden")) return;
+      resetEmailRequested = email;
+      document.getElementById("resetRecipient").textContent = email;
+      els.resetOtpForm.reset();
+      els.resetOtpForm.classList.remove("hidden");
+      showNotice(data.message);
+      document.getElementById("resetOtp").focus();
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      otpRequestBusy = false;
+      requestOtpBtn.disabled = false;
+      resendOtpBtn.disabled = false;
+      resetSubmitBtn.disabled = false;
+    }
+  }
+  els.requestResetOtpForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    requestResetOtp();
+  });
+  resendOtpBtn.addEventListener("click", requestResetOtp);
+  els.resetOtpForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (otpRequestBusy || !resetEmailRequested || resetSubmitBtn.disabled) return;
+    const password = document.getElementById("resetNewPassword").value;
+    if (password !== document.getElementById("resetConfirmPassword").value) {
+      showError("Passwords do not match.");
+      return;
+    }
+    resetSubmitBtn.disabled = true;
+    requestOtpBtn.disabled = true;
+    resendOtpBtn.disabled = true;
+    const email = resetEmailRequested;
+    try {
+      const data = await api("/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ email, otp: document.getElementById("resetOtp").value.trim(), newPassword: password }),
+      });
+      els.resetOtpForm.reset();
+      resetEmailRequested = "";
+      els.resetOtpForm.classList.add("hidden");
+      els.requestResetOtpForm.reset();
+      document.getElementById("loginEmail").value = email;
+      document.getElementById("loginPassword").value = "";
+      document.querySelector('.tab-btn[data-tab="loginTab"]').click();
+      showNotice(data.message);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      resetSubmitBtn.disabled = false;
+      requestOtpBtn.disabled = false;
+      resendOtpBtn.disabled = false;
+    }
+  });
+
   els.verifyEmailForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -226,12 +325,10 @@
   els.customerLaunchForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const slug = document.getElementById("launchSlugInput").value.trim();
-    const qr = document.getElementById("launchQrInput").value.trim();
     const params = new URLSearchParams();
     if (slug) params.set("slug", slug);
     const landing = new URL("/customer/", window.location.origin);
     landing.search = params.toString();
-    if (qr) landing.hash = new URLSearchParams({ qr }).toString();
     window.location.href = landing.href;
   });
 
@@ -241,6 +338,11 @@
     document.querySelector('.tab-btn[data-tab="verifyTab"]').click();
     document.getElementById("verifyTokenInput").value = verificationToken;
     els.verifyEmailForm.querySelector("button[type=submit]").focus();
+  }
+  if (window.location.hash === "#forgot-password") {
+    document.querySelector('.tab-btn[data-tab="forgotTab"]').click();
+    resetEmailInput.scrollIntoView({ block: "center" });
+    resetEmailInput.focus();
   }
   checkHealth();
 })();

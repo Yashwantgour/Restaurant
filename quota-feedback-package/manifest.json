@@ -1,0 +1,17 @@
+[
+  {
+    "path": "frontend/owner/app.js",
+    "before": "c184faa8977835ca7a825df1fd6c38e62402323575afd1af85943bd4e2e0f5b6",
+    "after": "f886176e1737a532057db2c88d938a0fe855dd2fdc9fb2958ef4c845790db68a"
+  },
+  {
+    "path": "frontend/owner/index.html",
+    "before": "b62ace95191243f873d69797def0dabc40096672c8ee69e278656fd29f0d8ee4",
+    "after": "03c1c4a1e5c00896147c3ed02b68f49dd92bb06dadeba327fbf8620fad79ac20"
+  },
+  {
+    "path": "frontend/owner/styles.css",
+    "before": "fe1dcaca65026ee8259c64c5562a89e47a81a41d216d0115b562f42b9bd6ef53",
+    "after": "b22aafd454294f9c31b28df9791ae9fc2447efa0cacb5c18261d57303ed941e1"
+  }
+]

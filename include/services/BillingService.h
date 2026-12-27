@@ -86,6 +86,12 @@ public:
         const std::string& rawBody,
         const std::string& signatureHeader);
 
+    BillingServiceResult<std::vector<models::RefundRequestRecord>> listRefundRequests(const middleware::TenantContext& ctx);
+    BillingServiceResult<models::RefundRequestRecord> requestRefund(const middleware::TenantContext& ctx,
+        std::uint64_t paymentId, const std::string& reason);
+    BillingServiceResult<models::RefundRequestRecord> decideRefund(const middleware::TenantContext& ctx,
+        std::uint64_t paymentId, std::uint64_t requestId, const std::string& decision, const std::string& note);
+
     BillingServiceResult<PaymentMutationPayload> refundPayment(
         const middleware::TenantContext& ctx,
         std::uint64_t paymentId,

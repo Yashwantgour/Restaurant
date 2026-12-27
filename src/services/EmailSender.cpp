@@ -48,13 +48,11 @@ void LoggingEmailSender::sendVerificationEmail(const std::string& /*recipientEma
     throw std::runtime_error("SMTP transport is not configured");
 }
 
-void LoggingEmailSender::sendPasswordResetEmail(const std::string& recipientEmail,
+void LoggingEmailSender::sendPasswordResetEmail(const std::string& /*recipientEmail*/,
                                                   const std::string& /*recipientName*/,
                                                   const std::string& /*resetUrl*/,
                                                   const std::string& /*rawToken*/) {
-    utils::Logger::instance().info(
-        "EmailSender",
-        "Queued password reset message for recipient: " + recipientEmail);
+    throw std::runtime_error("SMTP transport is not configured");
 }
 
 void LoggingEmailSender::sendEmployeeInviteEmail(const std::string& recipientEmail,
@@ -86,9 +84,12 @@ void SmtpEmailSender::sendVerificationEmail(const std::string& recipientEmail,
 void SmtpEmailSender::sendPasswordResetEmail(const std::string& recipientEmail,
                                              const std::string& /*recipientName*/,
                                              const std::string& resetUrl,
-                                             const std::string& /*rawToken*/) {
-    send(recipientEmail, "Reset your Restaurant SaaS password",
-         "Open this link to reset your password.\r\n\r\n" + resetUrl + "\r\n");
+                                             const std::string& rawToken) {
+    send(recipientEmail, "Restaurant SaaS password reset OTP",
+         "Your password reset code is: " + rawToken +
+         "\r\n\r\nIt expires in 10 minutes and can only be used once. Do not share this code.\r\n"
+         "Open the password reset form: " + resetUrl +
+         "\r\nIf you did not request this code, ignore this email.\r\n");
 }
 
 void SmtpEmailSender::sendEmployeeInviteEmail(const std::string& recipientEmail,

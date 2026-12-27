@@ -75,7 +75,7 @@ function authHeaders(tenant, user, email) {
 
 async function http() {
   const fixture = createFixture(4);
-  const { tenant, user, other, otherUser, orders: [cash, online, newInvoice, disabled] } = fixture;
+  const { tenant, user, other, otherUser, approver, orders: [cash, online, newInvoice, disabled] } = fixture;
   const auth = authHeaders(tenant, user, tag + "@example.test");
   const otherAuth = authHeaders(other, otherUser, tag + "-other@example.test");
   const invoicePath = order => `/billing/orders/${order}/invoice`;
@@ -96,8 +96,15 @@ async function http() {
   check("Existing payment", await request(paymentPath(cashPayment.paymentId), auth), 200, "payment", "INR");
   check("New invoice after profile change", await request(invoicePath(newInvoice), auth, "POST", {}),
     200, "invoice", "USD");
-  const offlineRefund = check("Refund original cash payment", await request(paymentPath(cashPayment.paymentId) + "/refund",
-    auth, "POST", {}), 200, "payment", "INR");
+  const approvalAuth = authHeaders(tenant,approver,tag + "-approver@example.test");
+  const refundRequest = check("Request original cash refund", await request(paymentPath(cashPayment.paymentId) + "/refund-requests",
+    auth,"POST",{reason:"QA historical currency refund"}),201).request;
+  check("Approve original cash refund",await request(paymentPath(cashPayment.paymentId) + "/refund-requests/" + refundRequest.requestId + "/decision",
+    approvalAuth,"POST",{decision:"APPROVE",note:"QA approval"}),200);
+  const offlineRefund = {
+    payment:check("Read refunded historical payment",await request(paymentPath(cashPayment.paymentId),auth),200,"payment","INR").payment,
+    invoice:check("Read void historical invoice",await request(invoicePath(cash),auth),200,"invoice","INR").invoice
+  };
   assert.equal(offlineRefund.invoice.currency, "INR");
   assert.equal(offlineRefund.payment.status, "REFUNDED");
 

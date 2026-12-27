@@ -129,6 +129,20 @@ Json::Value mutationToJson(const services::PaymentMutationPayload& payload,
     return out;
 }
 
+Json::Value refundRequestJson(const models::RefundRequestRecord& q) {
+    Json::Value j;
+    j["requestId"]=static_cast<Json::UInt64>(q.requestId);
+    j["paymentId"]=static_cast<Json::UInt64>(q.paymentId);
+    j["requestedBy"]=static_cast<Json::UInt64>(q.requestedBy);
+    if (q.decidedBy) j["decidedBy"]=static_cast<Json::UInt64>(*q.decidedBy);
+    j["reason"]=q.reason;
+    j["status"]=q.status;
+    j["requestedAt"]=q.requestedAt;
+    j["decisionNote"]=q.decisionNote;
+    j["decidedAt"]=q.decidedAt;
+    return j;
+}
+
 }  // namespace
 
 void BillingController::setDependencies(
@@ -489,6 +503,76 @@ void BillingController::webhook(
                                         "Provider webhook transaction failed");
         callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
                            "Unable to process webhook"));
+    }
+}
+
+void BillingController::listRefundRequests(const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError,"SERVER_MISCONFIGURED","Billing unavailable")); return;
+    }
+    const auto auth=rbac::RbacGuard::requirePermission(tenantMiddleware_,req,rbac::Permissions::kBillingRead);
+    if (!auth.ok || !auth.context) { callback(auth.errorResponse); return; }
+    try {
+        const auto res=billingService_->listRefundRequests(*auth.context);
+        if (!res.ok || !res.data) { callback(mapBillingError(res.errorCode,res.message)); return; }
+        Json::Value out;
+        out["requests"]=Json::Value(Json::arrayValue);
+        for (const auto& q:*res.data) out["requests"].append(refundRequestJson(q));
+        out["canRequest"]=auth.context->hasPermission(std::string(rbac::Permissions::kRefundRequest));
+        out["canApprove"]=auth.context->hasPermission(std::string(rbac::Permissions::kRefundApprove)) &&
+            (auth.context->role=="OWNER" || auth.context->role=="MANAGER");
+        out["actorId"]=static_cast<Json::UInt64>(auth.context->userId);
+        callback(drogon::HttpResponse::newHttpJsonResponse(out));
+    } catch (const std::exception&) {
+        callback(jsonError(drogon::k500InternalServerError,"INTERNAL_ERROR","Unable to list refunds"));
+    }
+}
+
+void BillingController::requestRefund(const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback,std::string paymentId) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError,"SERVER_MISCONFIGURED","Billing unavailable")); return;
+    }
+    const auto auth=rbac::RbacGuard::requirePermission(tenantMiddleware_,req,rbac::Permissions::kRefundRequest);
+    if (!auth.ok || !auth.context) { callback(auth.errorResponse); return; }
+    const auto id=middleware::TenantMiddleware::parsePositiveId(paymentId);
+    const auto json=req->getJsonObject();
+    if (!id || !json || !json->isObject() || !(*json)["reason"].isString() || json->isMember("amount")) {
+        callback(jsonError(drogon::k400BadRequest,"VALIDATION_ERROR","Payment ID and refund reason required; full offline refunds only")); return;
+    }
+    try {
+        const auto res=billingService_->requestRefund(*auth.context,*id,(*json)["reason"].asString());
+        if (!res.ok || !res.data) { callback(mapBillingError(res.errorCode,res.message)); return; }
+        Json::Value out; out["request"]=refundRequestJson(*res.data);
+        auto response=drogon::HttpResponse::newHttpJsonResponse(out);
+        response->setStatusCode(drogon::k201Created); callback(response);
+    } catch (const std::exception&) {
+        callback(jsonError(drogon::k500InternalServerError,"INTERNAL_ERROR","Unable to request refund"));
+    }
+}
+
+void BillingController::decideRefund(const drogon::HttpRequestPtr& req,
+    std::function<void(const drogon::HttpResponsePtr&)>&& callback,std::string paymentId,std::string requestId) const {
+    if (!tenantMiddleware_ || !billingService_) {
+        callback(jsonError(drogon::k500InternalServerError,"SERVER_MISCONFIGURED","Billing unavailable")); return;
+    }
+    const auto auth=rbac::RbacGuard::requirePermission(tenantMiddleware_,req,rbac::Permissions::kRefundApprove);
+    if (!auth.ok || !auth.context) { callback(auth.errorResponse); return; }
+    const auto pid=middleware::TenantMiddleware::parsePositiveId(paymentId);
+    const auto qid=middleware::TenantMiddleware::parsePositiveId(requestId);
+    const auto json=req->getJsonObject();
+    if (!pid || !qid || !json || !json->isObject() || !(*json)["decision"].isString() ||
+        !(*json)["note"].isString() || json->isMember("amount")) {
+        callback(jsonError(drogon::k400BadRequest,"VALIDATION_ERROR","Request ID, decision and note required")); return;
+    }
+    try {
+        const auto res=billingService_->decideRefund(*auth.context,*pid,*qid,(*json)["decision"].asString(),(*json)["note"].asString());
+        if (!res.ok || !res.data) { callback(mapBillingError(res.errorCode,res.message)); return; }
+        Json::Value out; out["request"]=refundRequestJson(*res.data);
+        callback(drogon::HttpResponse::newHttpJsonResponse(out));
+    } catch (const std::exception&) {
+        callback(jsonError(drogon::k500InternalServerError,"INTERNAL_ERROR","Unable to decide refund"));
     }
 }
 

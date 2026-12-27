@@ -124,7 +124,7 @@ TableResult<models::DiningTableRecord> TableService::getTable(
     return {true, TableErrorCode::None, "OK", std::move(rec)};
 }
 
-TableResult<models::DiningTableRecord> TableService::createTable(
+TableResult<CreatedTablePayload> TableService::createTable(
     const middleware::TenantContext& ctx,
     const models::CreateTableInput& raw) {
     std::string err;
@@ -146,14 +146,25 @@ TableResult<models::DiningTableRecord> TableService::createTable(
     input.tableName = cleanedName;
     input.capacity = raw.capacity;
     input.status = normStatus;
-
-    const auto res = tableRepo_->createTable(ctx.restaurantId, ctx.userId, input);
-    if (res.status == repositories::TableRepoStatus::Ok) {
-        return {true, TableErrorCode::None, "Dining table created", res.value};
+    std::optional<std::string> url;
+    if (normStatus != "INACTIVE") {
+        const auto token = utils::Crypto::generateRandomTokenHex(32);
+        input.qrTokenHash = utils::Crypto::sha256Hex(token);
+        url = scanUrl(token);
     }
-    return mapRepoError(res, "Dining table not found",
-                        "A table with this name already exists",
-                        "Table conflict", "Invalid table state");
+
+    auto res = tableRepo_->createTable(ctx.restaurantId, ctx.userId, input);
+    if (res.status == repositories::TableRepoStatus::Ok && res.value) {
+        return {true, TableErrorCode::None, "Dining table created",
+                CreatedTablePayload{std::move(*res.value), std::move(url)}};
+    }
+    return mapRepoError<CreatedTablePayload>({res.status, std::nullopt, res.planLimit},
+        "Dining table not found", "A table with this name already exists",
+        "Table conflict", "Invalid table state");
+}
+
+std::string TableService::scanUrl(const std::string& rawToken) const {
+    return frontendBaseUrl_ + "/customer/#qr=" + rawToken;
 }
 
 TableResult<models::DiningTableRecord> TableService::updateTable(
@@ -221,6 +232,7 @@ TableResult<QrGenerationPayload> TableService::generateOrRotateQr(
     payload.qrToken = rawToken;
     payload.qrUrl =
         frontendBaseUrl_ + "/menu/" + payload.info.restaurantSlug;
+    payload.scanUrl = scanUrl(rawToken);
     return {true, TableErrorCode::None,
             isRotation ? "QR code rotated; previous code revoked" : "QR code generated",
             std::move(payload)};
@@ -243,9 +255,11 @@ TableResult<models::PublicQrLookupRecord> TableService::validatePublicQr(
 
     const std::string tokenHash = utils::Crypto::sha256Hex(cleaned);
     const auto rec = tableRepo_->findByQrTokenHash(tokenHash);
-    if (!rec.has_value() || rec->restaurantStatus != "ACTIVE" ||
-        rec->tableStatus == "INACTIVE") {
+    if (!rec.has_value()) {
         return {false, TableErrorCode::NotFound, "Invalid or expired QR code", std::nullopt};
+    }
+    if (rec->restaurantStatus != "ACTIVE" || rec->tableStatus == "INACTIVE") {
+        return {false, TableErrorCode::InvalidState, "This table QR code is disabled", std::nullopt};
     }
 
     return {true, TableErrorCode::None, "QR code is valid", rec};

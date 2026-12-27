@@ -392,3 +392,14 @@ select {
     display: none !important;
   }
 }
+
+@media print {
+  #refundSection, #paymentsSection, #loginPanel, #toastBanner, #billingError { display: none !important; }
+  body * { visibility: hidden; }
+  #receiptContent, #receiptContent * { visibility: visible; }
+  #receiptContent { position: absolute; top: 0; left: 0; width: 100%; color: black; }
+}
+@media print {
+  #workspaceContent > :not(#receiptSection), #receiptSection > :not(#receiptBox) { display: none !important; }
+  #workspaceContent, #receiptSection, #receiptBox { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+}

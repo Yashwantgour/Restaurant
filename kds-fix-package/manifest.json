@@ -1,0 +1,12 @@
+[
+  {
+    "path": "src/repositories/KitchenRepository.cpp",
+    "before": "068eda4b0118c83d4d4d76c72022058faa51abcb0e4b843f5e43b16001f6f495",
+    "after": "ec9d6d06bd84bee5f4d0d9b261fd6a77b4e00f3122a807777a02ee993130f982"
+  },
+  {
+    "path": "frontend/kitchen/app.js",
+    "before": "a3fa7b3fcfd582608937e169f7eba789735f97ea400f81ad32aa6b7759621a90",
+    "after": "3383ce9c817edd765cf98785e6a2495b42a7793be1787a530e451069cb7c2701"
+  }
+]

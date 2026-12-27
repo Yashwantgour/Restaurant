@@ -1,0 +1,12 @@
+[
+  {
+    "path": "src/repositories/SubscriptionRepository.cpp",
+    "before": "1aa2866ae0728b5cf9f94568260e7a6569f272484b7e6c831af4390b5dd56e1b",
+    "after": "608abbae9b715dc23b1a8815ab01e73f0b3a864dca5d9326c21bb3b43d96c0a6"
+  },
+  {
+    "path": "tests/unit/test_subscriptions.cpp",
+    "before": "602912213d1db0dee3efd5dea01585858e83de1a5cbc13bf40d6e81b24b9ecc1",
+    "after": "7fb671c63cd8a0bd09ee446496ab15fc50bbedbefb1e08bafb93885f2f76d82e"
+  }
+]

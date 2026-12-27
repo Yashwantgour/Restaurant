@@ -35,6 +35,10 @@ public:
         const std::optional<std::string>& rawPathRestaurantId = std::nullopt,
         bool allowQueryToken = false) const;
 
+    bool planFeatureEnabled(std::uint64_t restaurantId, const std::string& feature) const {
+        return tenantRepo_->planFeatureEnabled(restaurantId, feature);
+    }
+
     static std::optional<std::uint64_t> parsePositiveId(const std::string& raw);
 
 private:

@@ -438,7 +438,8 @@ OrderServiceResult<models::OrderRecord> OrderService::updateOrderStatus(
             return {false, OrderErrorCode::NotFound, "Order not found", std::nullopt};
         case repositories::OrderRepoStatus::InvalidTransition:
             return {false, OrderErrorCode::InvalidTransition,
-                    "Cannot transition order from " + repoRes.currentStatus + " to " + targetStatus,
+                    repoRes.detailMessage.empty() ? "Cannot transition order from " + repoRes.currentStatus + " to " + targetStatus
+                                                  : repoRes.detailMessage,
                     std::nullopt};
         case repositories::OrderRepoStatus::InsufficientStock:
             return {false, OrderErrorCode::InsufficientStock,

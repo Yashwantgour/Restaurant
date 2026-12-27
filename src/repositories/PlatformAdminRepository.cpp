@@ -1,4 +1,5 @@
 #include "repositories/PlatformAdminRepository.h"
+#include "models/PlanFeatures.h"
 
 #include "repositories/OrderSqlHelper.h"
 
@@ -56,7 +57,7 @@ models::SubscriptionPlanRecord mapAdminPlanRow(const drogon::orm::Row& r) {
     p.maxEmployees = r["max_employees"].as<std::uint32_t>();
     p.maxTables = r["max_tables"].as<std::uint32_t>();
     p.maxMenuItems = r["max_menu_items"].as<std::uint32_t>();
-    p.features = parseFeatures(r["features_json"].isNull() ? "" : r["features_json"].as<std::string>());
+    p.features = models::normalizePlanFeatures(parseFeatures(r["features_json"].isNull() ? "" : r["features_json"].as<std::string>()));
     p.isActive = r["is_active"].as<int>() != 0;
     return p;
 }

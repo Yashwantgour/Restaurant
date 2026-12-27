@@ -12,6 +12,10 @@
 
 namespace restaurant::repositories::order_sql {
 
+bool effectivePlanFeatureEnabled(const drogon::orm::DbClientPtr& client,
+                                 std::uint64_t restaurantId,
+                                 const std::string& feature);
+
 std::int64_t decimalToCents(const std::string& val);
 std::string centsToDecimal(std::int64_t cents);
 

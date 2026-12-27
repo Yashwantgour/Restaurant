@@ -87,3 +87,20 @@ th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: 
   .hero-actions { width: 100%; }
   .hero-actions .btn { flex: 1 1 auto; }
 }
+
+/* Plan action feedback stays visible beside the action and in the viewport. */
+#toastBanner { position: fixed; right: 16px; bottom: 16px; z-index: 1000; width: min(440px, calc(100vw - 32px)); margin: 0; box-shadow: 0 6px 24px rgba(15, 23, 42, .16); display: flex; align-items: flex-start; gap: 12px; overflow-wrap: anywhere; }
+#toastMessage { flex: 1; min-width: 0; }
+#toastDismiss { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 1.3rem; line-height: 1; padding: 2px 5px; }
+.action-feedback, .plan-warning { padding: 10px 12px; border-radius: 8px; font-size: .88rem; overflow-wrap: anywhere; }
+#currentActionFeedback, #planActionFeedback { margin-bottom: 14px; }
+.action-feedback.pending { background: #eff6ff; color: #1e40af; }
+.action-feedback.success { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+.action-feedback.error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.plan-warning { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+.plan-warning a { color: inherit; font-weight: 600; }
+
+.feature-pill.included { color:#065f46; background:#ecfdf5; text-decoration:none; }
+.feature-pill.locked, .plan-feature-list .locked { color:#92400e; }
+.plan-feature-list { list-style:none; display:grid; gap:5px; font-size:.84rem; border-top:1px solid #e2e8f0; padding-top:10px; margin-top:auto; }
+.plan-feature-list .included { color:#065f46; }

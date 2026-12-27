@@ -133,6 +133,10 @@ public:
         t.tableName = input.tableName;
         t.capacity = input.capacity;
         t.status = input.status;
+        if (!input.qrTokenHash.empty()) {
+            qrHashes_[t.tableId] = input.qrTokenHash;
+            t.hasQrCode = true;
+        }
         t.createdAt = "2026-12-18T12:00:00Z";
         t.updatedAt = "2026-12-18T12:00:00Z";
         tables_[t.tableId] = t;
@@ -376,6 +380,14 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
     ASSERT_EQ(resp->statusCode(), drogon::k201Created);
     const std::string table1Id =
         std::to_string((*resp->getJsonObject())["table"]["tableId"].asUInt64());
+    const auto firstScanUrl = (*resp->getJsonObject())["scanUrl"].asString();
+    const std::string scanPath = "/customer/#qr=";
+    const auto scanStart = firstScanUrl.find(scanPath);
+    ASSERT_NE(scanStart, std::string::npos);
+    const auto createdQr = firstScanUrl.substr(scanStart + scanPath.size());
+    EXPECT_EQ(createdQr.size(), 64U);
+    EXPECT_TRUE((*resp->getJsonObject())["table"]["hasQrCode"].asBool());
+    EXPECT_EQ(resp->getHeader("Cache-Control"), "no-store");
 
     ctrl.createTable(
         makeReq(drogon::Post, ownerA, R"({"tableName":"T1","capacity":4})"),
@@ -386,6 +398,15 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
         makeReq(drogon::Post, ownerA, R"({"tableName":"T2","capacity":6})"),
         [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
     EXPECT_EQ(resp->statusCode(), drogon::k201Created);
+    const auto secondScanUrl = (*resp->getJsonObject())["scanUrl"].asString();
+    EXPECT_NE(secondScanUrl.find(scanPath), std::string::npos);
+    EXPECT_NE(secondScanUrl, firstScanUrl);
+    auto createdQrRequest = makeReq(drogon::Get, "");
+    createdQrRequest->addHeader("X-QR-Token", createdQr);
+    ctrl.validatePublicQr(createdQrRequest, [&resp](const drogon::HttpResponsePtr& r) { resp = r; });
+    ASSERT_EQ(resp->statusCode(), drogon::k200OK);
+    EXPECT_EQ((*resp->getJsonObject())["table"]["tableName"].asString(), "T1");
+    EXPECT_FALSE((*resp->getJsonObject())["table"].isMember("tableId"));
 
     ctrl.createTable(
         makeReq(drogon::Post, ownerA, R"({"tableName":"T3","capacity":2})"),
@@ -402,6 +423,7 @@ TEST(TableQrTest, TablesQrRotationSessionsPlanLimitsRbacAndTenantIsolation) {
     const auto landingUrl = (*resp->getJsonObject())["qrUrl"].asString();
     EXPECT_NE(landingUrl.find("/menu/sharma-rest"), std::string::npos);
     EXPECT_EQ(landingUrl.find(qr1), std::string::npos);
+    EXPECT_TRUE((*resp->getJsonObject())["scanUrl"].asString().ends_with(scanPath + qr1));
     EXPECT_EQ(resp->getHeader("Cache-Control"), "no-store");
 
     ctrl.listTables(

@@ -213,9 +213,11 @@ void TableController::createTable(
         }
         Json::Value body;
         body["message"] = res.message;
-        body["table"] = tableToJson(*res.data);
+        body["table"] = tableToJson(res.data->table);
+        if (res.data->scanUrl) body["scanUrl"] = *res.data->scanUrl;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k201Created);
+        resp->addHeader("Cache-Control", "no-store");
         callback(resp);
     } catch (const std::exception& ex) {
         utils::Logger::instance().error("TableController",
@@ -398,6 +400,7 @@ void TableController::generateQr(
         body["restaurantSlug"] = res.data->info.restaurantSlug;
         body["qrToken"] = res.data->qrToken;
         body["qrUrl"] = res.data->qrUrl;
+        body["scanUrl"] = res.data->scanUrl;
         body["rotatedAt"] = res.data->info.rotatedAt;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);
@@ -446,6 +449,7 @@ void TableController::rotateQr(
         body["restaurantSlug"] = res.data->info.restaurantSlug;
         body["qrToken"] = res.data->qrToken;
         body["qrUrl"] = res.data->qrUrl;
+        body["scanUrl"] = res.data->scanUrl;
         body["rotatedAt"] = res.data->info.rotatedAt;
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);
@@ -616,8 +620,9 @@ void TableController::validatePublicQr(
     try {
         const auto res = tableService_->validatePublicQr(token);
         if (!res.ok || !res.data.has_value()) {
-            auto resp = jsonError(drogon::k401Unauthorized, "INVALID_QR_CODE",
-                                  "Invalid or expired QR code");
+            const bool disabled = res.errorCode == services::TableErrorCode::InvalidState;
+            auto resp = jsonError(drogon::k401Unauthorized,
+                                  disabled ? "QR_DISABLED" : "INVALID_QR_CODE", res.message);
             resp->addHeader("Cache-Control", "no-store");
             callback(resp);
             return;
@@ -626,7 +631,6 @@ void TableController::validatePublicQr(
         body["valid"] = true;
         body["restaurant"]["slug"] = res.data->restaurantSlug;
         body["restaurant"]["restaurantName"] = res.data->restaurantName;
-        body["table"]["tableId"] = static_cast<Json::UInt64>(res.data->tableId);
         body["table"]["tableName"] = res.data->tableName;
         body["table"]["capacity"] = res.data->capacity;
         body["table"]["status"] = res.data->tableStatus;

@@ -303,6 +303,36 @@ public:
         return {BillingRepoStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
     }
 
+    std::vector<restaurant::models::RefundRequestRecord> refundRequests;
+    restaurant::repositories::RefundRequestRepoResult requestRefund(std::uint64_t tenant,std::uint64_t actor,
+        std::uint64_t paymentId,const std::string& reason) override {
+        const auto it=payments.find(paymentId);
+        if (it==payments.end() || it->second.restaurantId!=tenant) return {BillingRepoStatus::NotFound,{}};
+        if (it->second.status!="SUCCEEDED" || it->second.method=="ONLINE") return {BillingRepoStatus::InvalidState,{}};
+        for (const auto& q:refundRequests) if (q.paymentId==paymentId && q.status=="PENDING")
+            return {BillingRepoStatus::InvalidState,{}};
+        restaurant::models::RefundRequestRecord q;
+        q.requestId=refundRequests.size()+1; q.paymentId=paymentId; q.requestedBy=actor; q.reason=reason; q.status="PENDING";
+        refundRequests.push_back(q);
+        return {BillingRepoStatus::Ok,q};
+    }
+    restaurant::repositories::RefundRequestRepoResult decideRefund(std::uint64_t tenant,std::uint64_t actor,
+        std::uint64_t paymentId,std::uint64_t requestId,const std::string& decision,const std::string& note,
+        const std::string& eventId) override {
+        const auto it=payments.find(paymentId);
+        if (it==payments.end() || it->second.restaurantId!=tenant) return {BillingRepoStatus::NotFound,{}};
+        for (auto& q:refundRequests) if (q.paymentId==paymentId && q.requestId==requestId) {
+            if (q.requestedBy==actor || q.status!="PENDING") return {BillingRepoStatus::InvalidState,{}};
+            if (decision=="APPROVE") {
+                const auto result=refundPayment(tenant,actor,paymentId,eventId,q.reason);
+                if (result.status!=BillingRepoStatus::Ok) return {result.status,{}};
+            }
+            q.status=decision=="APPROVE"?"REFUNDED":"REJECTED"; q.decidedBy=actor; q.decisionNote=note;
+            return {BillingRepoStatus::Ok,q};
+        }
+        return {BillingRepoStatus::NotFound,{}};
+    }
+
     PaymentRepoResult refundPayment(std::uint64_t restaurantId,
                                     std::uint64_t,
                                     std::uint64_t paymentId,
@@ -385,7 +415,7 @@ TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefun
     tenantRepo->membersByUser[1] = makeActor(
         1, 1, "CASHIER",
         {std::string(perms::kBillingRead), std::string(perms::kBillingManage),
-         std::string(perms::kOrdersRead)});
+         std::string(perms::kRefundRequest), std::string(perms::kOrdersRead)});
     tenantRepo->membersByUser[2] = makeActor(
         1, 2, "WAITER",
         {std::string(perms::kOrdersRead), std::string(perms::kOrdersServe)});
@@ -393,6 +423,9 @@ TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefun
         2, 3, "OWNER",
         {std::string(perms::kBillingRead), std::string(perms::kBillingManage)});
 
+    tenantRepo->membersByUser[4] = makeActor(1,4,"OWNER",
+        {std::string(perms::kBillingRead),std::string(perms::kBillingManage),
+         std::string(perms::kRefundRequest),std::string(perms::kRefundApprove)});
     auto tenantMiddleware = std::make_shared<TenantMiddleware>(jwt, tenantRepo);
     auto limiter = std::make_shared<restaurant::middleware::RateLimiter>(
         100, std::chrono::seconds(60));
@@ -465,18 +498,37 @@ TEST(BillingAndPaymentTest, EnforcesDiscountsTaxSettlementWebhookSignaturesRefun
         crossRefundReq, [&](const drogon::HttpResponsePtr& r) { crossRefundResp = r; }, pay1Id);
     EXPECT_EQ(crossRefundResp->getStatusCode(), drogon::k404NotFound);
 
-    // 6. Refund succeeds once, second refund fails 409
-    auto refReq = drogon::HttpRequest::newHttpJsonRequest(Json::Value(Json::objectValue));
-    refReq->addHeader("Authorization", "Bearer " + cashierTok);
-    drogon::HttpResponsePtr refResp;
-    ctrl.refundPayment(refReq, [&](const drogon::HttpResponsePtr& r) { refResp = r; }, pay1Id);
-    ASSERT_EQ(refResp->getStatusCode(), drogon::k200OK);
-    EXPECT_EQ((*refResp->getJsonObject())["payment"]["status"].asString(), "REFUNDED");
-    EXPECT_EQ((*refResp->getJsonObject())["invoice"]["status"].asString(), "VOID");
-
-    drogon::HttpResponsePtr ref2Resp;
-    ctrl.refundPayment(refReq, [&](const drogon::HttpResponsePtr& r) { ref2Resp = r; }, pay1Id);
-    EXPECT_EQ(ref2Resp->getStatusCode(), drogon::k409Conflict);
+    // 6. Direct refund blocked; independent approval is required and idempotent by state.
+    auto directReq=drogon::HttpRequest::newHttpJsonRequest(Json::Value(Json::objectValue));
+    directReq->addHeader("Authorization","Bearer "+cashierTok);
+    drogon::HttpResponsePtr directResp;
+    ctrl.refundPayment(directReq,[&](const drogon::HttpResponsePtr& r){directResp=r;},pay1Id);
+    EXPECT_EQ(directResp->getStatusCode(),drogon::k409Conflict);
+    Json::Value requestBody; requestBody["reason"]="Incorrect charge";
+    auto request=drogon::HttpRequest::newHttpJsonRequest(requestBody);
+    request->addHeader("Authorization","Bearer "+cashierTok);
+    drogon::HttpResponsePtr requested;
+    ctrl.requestRefund(request,[&](const drogon::HttpResponsePtr& r){requested=r;},pay1Id);
+    ASSERT_EQ(requested->getStatusCode(),drogon::k201Created);
+    const auto requestId=std::to_string((*requested->getJsonObject())["request"]["requestId"].asUInt64());
+    drogon::HttpResponsePtr duplicate;
+    ctrl.requestRefund(request,[&](const drogon::HttpResponsePtr& r){duplicate=r;},pay1Id);
+    EXPECT_EQ(duplicate->getStatusCode(),drogon::k409Conflict);
+    Json::Value decision; decision["decision"]="APPROVE"; decision["note"]="Cash returned to customer";
+    auto cashierDecision=drogon::HttpRequest::newHttpJsonRequest(decision);
+    cashierDecision->addHeader("Authorization","Bearer "+cashierTok);
+    drogon::HttpResponsePtr denied;
+    ctrl.decideRefund(cashierDecision,[&](const drogon::HttpResponsePtr& r){denied=r;},pay1Id,requestId);
+    EXPECT_EQ(denied->getStatusCode(),drogon::k403Forbidden);
+    auto ownerDecision=drogon::HttpRequest::newHttpJsonRequest(decision);
+    ownerDecision->addHeader("Authorization","Bearer "+jwt->generateAccessToken(4,"owner@test.com"));
+    drogon::HttpResponsePtr approved;
+    ctrl.decideRefund(ownerDecision,[&](const drogon::HttpResponsePtr& r){approved=r;},pay1Id,requestId);
+    ASSERT_EQ(approved->getStatusCode(),drogon::k200OK);
+    EXPECT_EQ((*approved->getJsonObject())["request"]["status"].asString(),"REFUNDED");
+    drogon::HttpResponsePtr retry;
+    ctrl.decideRefund(ownerDecision,[&](const drogon::HttpResponsePtr& r){retry=r;},pay1Id,requestId);
+    EXPECT_EQ(retry->getStatusCode(),drogon::k409Conflict);
 
     // 7. ONLINE order 11 starts PENDING -> invalid webhook sig 401 -> valid webhook sig 200 -> replay 200
     Json::Value onPay;

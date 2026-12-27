@@ -5,6 +5,8 @@
     memberships: JSON.parse(sessionStorage.getItem('subMemberships') || '[]'),
     generation: 0,
     authAttempt: 0,
+    pendingAction: null,
+    loading: false,
   };
 
   const els = {
@@ -20,6 +22,9 @@
     refreshBtn: document.getElementById('refreshBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
     toastBanner: document.getElementById('toastBanner'),
+    toastMessage: document.getElementById('toastMessage'),
+    currentFeedback: document.getElementById('currentActionFeedback'),
+    planFeedback: document.getElementById('planActionFeedback'),
     subStatusBadge: document.getElementById('subStatusBadge'),
     currentPlanTitle: document.getElementById('currentPlanTitle'),
     currentPlanMeta: document.getElementById('currentPlanMeta'),
@@ -40,9 +45,35 @@
   }
 
   function showToast(msg, isError = false) {
-    els.toastBanner.textContent = msg;
+    els.toastMessage.textContent = msg;
     els.toastBanner.className = isError ? 'toast error' : 'toast';
     els.toastBanner.classList.remove('hidden');
+  }
+
+  document.getElementById('toastDismiss').addEventListener('click', () => {
+    els.toastBanner.classList.add('hidden');
+  });
+
+  function showFeedback(el, msg, kind) {
+    el.textContent = msg;
+    el.className = 'action-feedback ' + kind;
+  }
+
+  function clearFeedback(el) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+
+  function quotaMismatches(usage, limits) {
+    const pairs = [
+      ['Employees', 'employeesUsed', 'maxEmployees'],
+      ['Dining tables', 'tablesUsed', 'maxTables'],
+      ['Menu items', 'menuItemsUsed', 'maxMenuItems'],
+    ];
+    return pairs.filter(([, used, max]) =>
+      Number.isFinite(usage[used]) && Number.isFinite(limits[max]) &&
+      usage[used] > limits[max])
+      .map(([label, used, max]) => label + ': ' + usage[used] + ' / ' + limits[max]);
   }
 
   function resetSubDom() {
@@ -73,7 +104,10 @@
       data = { error: { message: text } };
     }
     if (!resp.ok) {
-      throw new Error(data?.error?.message || `Request failed (${resp.status})`);
+      const err = new Error(data?.error?.message || `Request failed (${resp.status})`);
+      err.code = data?.error?.code;
+      err.status = resp.status;
+      throw err;
     }
     return data;
   }
@@ -114,15 +148,25 @@
     ].join('');
 
     const feats = sub.features || {};
-    els.featuresRow.innerHTML = Object.entries(feats)
-      .filter(([, enabled]) => enabled)
-      .map(([k]) => `<span class="feature-pill">✓ ${escapeHtml(k.replace(/_/g, ' '))}</span>`)
-      .join('');
+    els.featuresRow.innerHTML = [
+      ['QR ordering', true, '/customer/'], ['Kitchen KDS', true, '/kitchen/'],
+      ['Waiter', true, '/waiter/'], ['POS billing', true, '/cashier/'],
+      ['Inventory, suppliers & purchase orders', feats.inventory === true, '/inventory/'],
+      ['Advanced reports', feats.reports === true, '/reports/'],
+    ].map(([label, enabled, href]) => enabled
+      ? `<a class="feature-pill included" href="${href}">✓ ${escapeHtml(label)}</a>`
+      : `<span class="feature-pill locked">Locked · ${escapeHtml(label)}</span>`).join('');
 
     els.plansGrid.innerHTML = plans
       .map((p) => {
         const isCurrent = p.planCode === sub.effectivePlanCode && !sub.isExpired;
         const lim = p.limits || {};
+        const mismatches = isCurrent ? [] : quotaMismatches(usage, lim);
+        const warning = mismatches.length
+          ? '<div class="plan-warning">Current usage exceeds this plan: ' +
+            escapeHtml(mismatches.join('; ')) +
+            '. Reduce usage before switching. <a href="/owner/">Manage workspace</a></div>'
+          : '';
         return `<div class="plan-card ${isCurrent ? 'active-plan' : ''}">
           <div><strong>${escapeHtml(p.planName)}</strong> (${escapeHtml(p.planCode)})</div>
           <div class="plan-price">${escapeHtml(p.price)} <small class="muted">/ ${escapeHtml(p.billingCycle)}</small></div>
@@ -131,9 +175,16 @@
             <li>Up to ${lim.maxTables} Dining Tables</li>
             <li>Up to ${lim.maxMenuItems} Menu Items</li>
           </ul>
-          <button class="btn ${isCurrent ? 'btn-secondary' : 'btn-primary'}" data-select-plan="${escapeHtml(p.planCode)}" ${isCurrent ? 'disabled' : ''}>
+          <ul class="plan-feature-list">
+            <li>✓ QR ordering, KDS, waiter &amp; POS</li>
+            <li class="${p.features?.inventory === true ? 'included' : 'locked'}">${p.features?.inventory === true ? '✓' : 'Locked ·'} Inventory, suppliers &amp; POs</li>
+            <li class="${p.features?.reports === true ? 'included' : 'locked'}">${p.features?.reports === true ? '✓' : 'Locked ·'} Advanced reports</li>
+          </ul>
+          ${warning}
+          <button type="button" class="btn ${isCurrent ? 'btn-secondary' : 'btn-primary'}" data-select-plan="${escapeHtml(p.planCode)}" ${isCurrent ? 'disabled' : ''}>
             ${isCurrent ? 'Current Plan' : `Switch to ${escapeHtml(p.planCode)}`}
           </button>
+          <div class="action-feedback hidden" role="status" aria-live="polite"></div>
         </div>`;
       })
       .join('');
@@ -157,6 +208,7 @@
 
   async function loadCurrent() {
     const reqGen = ++state.generation;
+    state.loading = true;
     try {
       const data = await api('/subscriptions/current');
       if (reqGen !== state.generation) return;
@@ -165,14 +217,22 @@
     } catch (err) {
       if (reqGen === state.generation) {
         resetSubDom();
+        state.loading = false;
         els.workspace.classList.add('hidden');
         showToast(err.message, true);
       }
+    } finally {
+      if (reqGen === state.generation || !state.accessToken) state.loading = false;
     }
   }
 
   function applyAuthUi() {
     const signedIn = Boolean(state.accessToken && state.user);
+    if (state.pendingAction?.restore) state.pendingAction.restore();
+    state.pendingAction = null;
+    clearFeedback(els.currentFeedback);
+    clearFeedback(els.planFeedback);
+    els.toastBanner.classList.add('hidden');
     resetSubDom();
     els.loginPanel.classList.toggle('hidden', signedIn);
     els.workspace.classList.add('hidden');
@@ -252,57 +312,91 @@
     applyAuthUi();
   });
 
-  els.refreshBtn.addEventListener('click', loadCurrent);
+  els.refreshBtn.addEventListener('click', () => {
+    if (!state.pendingAction) loadCurrent();
+  });
 
-  els.plansGrid.addEventListener('click', async (e) => {
-    const planCode = e.target.getAttribute('data-select-plan');
+  async function runSubscriptionAction({ button, path, body, pendingText, successText, feedback, resultFeedback }) {
+    if (state.pendingAction || !state.accessToken || !state.user?.restaurantId) return;
+    if (state.loading) {
+      showFeedback(feedback, 'Refreshing current plan. Please try again in a moment.', 'pending');
+      return;
+    }
+    const request = { restaurantId: state.user.restaurantId, authAttempt: state.authAttempt };
+    state.pendingAction = request;
+    const isCurrent = () => state.pendingAction === request &&
+      state.user?.restaurantId === request.restaurantId && state.authAttempt === request.authAttempt;
+    const buttons = [els.renewBtn, els.cancelBtn, els.refreshBtn, ...els.plansGrid.querySelectorAll('button[data-select-plan]')];
+    const original = buttons.map((b) => [b, b.disabled]);
+    const label = button.textContent;
+    request.restore = () => {
+      original.forEach(([b, disabled]) => { b.disabled = disabled; });
+      button.textContent = label;
+    };
+    buttons.forEach((b) => { b.disabled = true; });
+    button.textContent = pendingText;
+    clearFeedback(els.planFeedback);
+    clearFeedback(els.currentFeedback);
+    els.plansGrid.querySelectorAll('.action-feedback').forEach(clearFeedback);
+    showFeedback(feedback, pendingText, 'pending');
+    els.toastBanner.classList.add('hidden');
+
+    try {
+      await api(path, { method: 'POST', body: JSON.stringify(body) });
+      if (!isCurrent()) return;
+      showFeedback(resultFeedback, successText, 'success');
+      showToast(successText);
+      await loadCurrent();
+    } catch (err) {
+      if (!isCurrent()) return;
+      const message = err.status === 401
+        ? 'Session expired. Sign out and sign in again.'
+        : err.message || 'Request failed. Please try again.';
+      showFeedback(feedback, message, 'error');
+      showToast(message, true);
+    } finally {
+      if (isCurrent()) {
+        state.pendingAction = null;
+        request.restore();
+      }
+    }
+  }
+
+  els.plansGrid.addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-select-plan]');
+    if (!button || button.disabled || !els.plansGrid.contains(button)) return;
+    const planCode = button.getAttribute('data-select-plan');
     if (!planCode) return;
-    const snapGen = state.generation;
-    const snapRestId = state.user?.restaurantId;
-    try {
-      await api('/subscriptions/upgrade', {
-        method: 'POST',
-        body: JSON.stringify({ planCode }),
-      });
-      if (snapGen !== state.generation || state.user?.restaurantId !== snapRestId) return;
-      showToast(`Switched workspace plan to ${planCode}`);
-      await loadCurrent();
-    } catch (err) {
-      if (snapGen === state.generation && state.user?.restaurantId === snapRestId) {
-        showToast(err.message, true);
-      }
-    }
+    return runSubscriptionAction({
+      button,
+      path: '/subscriptions/upgrade',
+      body: { planCode },
+      pendingText: 'Switching plan...',
+      successText: `Switched workspace plan to ${planCode}`,
+      feedback: button.closest('.plan-card').querySelector('.action-feedback'),
+      resultFeedback: els.planFeedback,
+    });
   });
 
-  els.renewBtn.addEventListener('click', async () => {
-    const snapGen = state.generation;
-    const snapRestId = state.user?.restaurantId;
-    try {
-      await api('/subscriptions/renew', { method: 'POST', body: JSON.stringify({}) });
-      if (snapGen !== state.generation || state.user?.restaurantId !== snapRestId) return;
-      showToast('Paid subscription renewed cleanly');
-      await loadCurrent();
-    } catch (err) {
-      if (snapGen === state.generation && state.user?.restaurantId === snapRestId) {
-        showToast(err.message, true);
-      }
-    }
-  });
+  els.renewBtn.addEventListener('click', () => runSubscriptionAction({
+    button: els.renewBtn,
+    path: '/subscriptions/renew',
+    body: {},
+    pendingText: 'Renewing...',
+    successText: 'Paid subscription renewed.',
+    feedback: els.currentFeedback,
+    resultFeedback: els.currentFeedback,
+  }));
 
-  els.cancelBtn.addEventListener('click', async () => {
-    const snapGen = state.generation;
-    const snapRestId = state.user?.restaurantId;
-    try {
-      await api('/subscriptions/cancel', { method: 'POST', body: JSON.stringify({}) });
-      if (snapGen !== state.generation || state.user?.restaurantId !== snapRestId) return;
-      showToast('Subscription cancelled and reverted to Free plan');
-      await loadCurrent();
-    } catch (err) {
-      if (snapGen === state.generation && state.user?.restaurantId === snapRestId) {
-        showToast(err.message, true);
-      }
-    }
-  });
+  els.cancelBtn.addEventListener('click', () => runSubscriptionAction({
+    button: els.cancelBtn,
+    path: '/subscriptions/cancel',
+    body: {},
+    pendingText: 'Cancelling...',
+    successText: 'Subscription cancelled and reverted to Free plan.',
+    feedback: els.currentFeedback,
+    resultFeedback: els.currentFeedback,
+  }));
 
   applyAuthUi();
 })();

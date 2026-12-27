@@ -1,0 +1,122 @@
+[
+  {
+    "path": "include/repositories/AuthRepository.h",
+    "before": "047806b7135c502a476176f63ca565499bfb56428810aca3078c27f0be7d7d25",
+    "after": "67c638d71d4fcd2f3296ce2967406865ed488f5b7d5aae30d332c038460fbd97"
+  },
+  {
+    "path": "include/services/AuthService.h",
+    "before": "34c6c9a8b0cfbeac77beed12b638fa6f0f74276d93e00decc66e3af0c8c33e50",
+    "after": "65543a8a9c835fd4349a538a9443d14f87617585fd403ba2d7053874c8b15c41"
+  },
+  {
+    "path": "src/main.cpp",
+    "before": "13a6025caeaed35c06b8bcd524ad1a53d1ad2eccd660172cdb57eb6c5415f505",
+    "after": "530abcca3f5bb90e00b35052d462aa1c81a60414269f9497e669ccb46e16ef94"
+  },
+  {
+    "path": "src/services/AuthService.cpp",
+    "before": "730c55245f47147d426f62a9e7d93ce33a2edff604e45c9299ee1e7600280d0e",
+    "after": "fa7cc9fc9de483a026c1bb289809b7bf656ade2ede8a5f5d80fb069c2d914d92"
+  },
+  {
+    "path": "src/repositories/AuthRepository.cpp",
+    "before": "e7c5723fdae25f085679e86759e8a01be42a557dd7a51d484952b45164af1add",
+    "after": "66c100604ac70e9e35805f27680fb8351c8367f7137439d0db7d0b98102524cf"
+  },
+  {
+    "path": "src/controllers/AuthController.cpp",
+    "before": "84fd6b7c38ab7ca3a86602fba64325e3962b1f79995c87592b2ef76d4fe4f901",
+    "after": "1a69509c9551bc31b1a648a1c4581be12e9bb34db59f23fd888b182f3633ca12"
+  },
+  {
+    "path": "src/services/EmailSender.cpp",
+    "before": "1f814bdb435379ddf624e49aef065efaa4f8cf0df05b46809b84ec20e625e6f6",
+    "after": "b96963dedb2cfead2f19aad660c8b5637c5b8f719f60a1aa8101247800b17230"
+  },
+  {
+    "path": "migrations/016_password_reset_otp.sql",
+    "before": null,
+    "after": "431ca6f231ddeb9d93fd637108df515e7546b1a8c000738d26ec3dc9e0b4d370"
+  },
+  {
+    "path": "docker/billing-catalog.sql",
+    "before": "1b35ab0bff1db5a2e52430fad1e662fd5129e2b14d43c5479c4fc7b7fae15f70",
+    "after": "6104fb3c69674aaddbf041f059b646993cbfe62bb621c3dda746b7d0bc473c35"
+  },
+  {
+    "path": "docker/billing-grants.conf",
+    "before": "c69670b769a6315df2b534c11f226d0843037c14ee92e47c54bd509ab7839bb8",
+    "after": "2a88e9c9de71ba07cfec2a095a97b8674629e471d81e444c5c607b8aff4991d8"
+  },
+  {
+    "path": "CMakeLists.txt",
+    "before": "02aa033f36d24517d94d6e8f44150bd3a29a71c793854f44aa8acacc714e38d1",
+    "after": "452d301da0b45c0771cfcb6cd0c32b0e70d4ade93da57b490d9caf66974aad04"
+  },
+  {
+    "path": "frontend/index.html",
+    "before": "50e37674884c9feb6f606ba88a0c455df9976775eb00b61e47ee96848f0cf8b9",
+    "after": "94a6926231c7c7f5e471736273ba8e7422489952671b3a907dda3c7802cc3bca"
+  },
+  {
+    "path": "frontend/styles.css",
+    "before": "7020dc5a06ebdc7d2735d33bedf038f2ade2f5a071d8367734784ea8a7212269",
+    "after": "ab5e5991e18de81c09cdc7e8409450d672e8c218b93c6b8755ab869c03f8635e"
+  },
+  {
+    "path": "frontend/app.js",
+    "before": "ed1a9985b91638437780195198503faf8b751fd8941532cb08e378dd85d17c77",
+    "after": "496a926879403b1d6c6e1fedbf3b9de733c59c4f8695d5771762c4fc90773c6c"
+  },
+  {
+    "path": "frontend/owner/index.html",
+    "before": "e6c2af3706961970160fb6d512390eefb84e32572c026b2c9d28af83b3eec547",
+    "after": "1f729bb04db97a9948bbd8c611503ca23986b9d6f28012691529ebf91b2b8215"
+  },
+  {
+    "path": "frontend/kitchen/index.html",
+    "before": "15539843b3afef479ff92303f01e1bed5cccc8f5b695220a991b715bef9c5b19",
+    "after": "752dd3181be780f875241c73896268ba336b78e1b1b83458d967267b5595e7b6"
+  },
+  {
+    "path": "frontend/waiter/index.html",
+    "before": "a6cdb822752acb856ab8d404ced9010447709c073084281b7fb4a90ec3c2cc8e",
+    "after": "67b085d886493b93466a4d76ddf8be8787037f64c96a8348231f6a104456d2ca"
+  },
+  {
+    "path": "frontend/cashier/index.html",
+    "before": "269e6923766aabe72a28c7e28fef656b8f2496dd9e0c794a57706479f8d5ebc5",
+    "after": "d90f9763dfd1708ca7cea7d9513ba8a5447cb5db5f99cf1388c502b5df0a58e7"
+  },
+  {
+    "path": "frontend/inventory/index.html",
+    "before": "796960a4b198a2a6917b53f1d8b6e7460126c0937ef357e395493fbdc171afcf",
+    "after": "de2d3ce324d84fc990b05418258054dc441e3982cba86fe4db617b21744cdbda"
+  },
+  {
+    "path": "frontend/reports/index.html",
+    "before": "8277c26fd5ed2ae1c0faa197b85ef65900a9562f9e2098ee9792a19c97b0d21f",
+    "after": "429676d436c91ea2b8032a6abb13daf6bae394fb835689947f92784f292ccd52"
+  },
+  {
+    "path": "frontend/subscriptions/index.html",
+    "before": "3afb49522bfa30ee679076c6a3d6b244d3d1726deb247cf01b0cd75be7b45750",
+    "after": "1107c3da46ac498963a18eb9b192d1135c0a10ddf1ac6926e4674dc8f2669ba2"
+  },
+  {
+    "path": "tests/unit/test_auth.cpp",
+    "before": "e1d86e4eda46ec5205fc2e4644c10b274943c461d3a764edd44de4e1703077e9",
+    "after": "6251829efd9a8ae58b2c0a4bd18fe378a1a861e1dce2df4c6d95afb377dcceaf"
+  },
+  {
+    "path": "scripts/prepare-password-otp-catalog.ps1",
+    "before": null,
+    "after": "13d313ccad7374672073da55b5f9132786e20568802972da91d53652786054eb"
+  },
+  {
+    "path": "scripts/apply-password-otp-db.ps1",
+    "before": null,
+    "after": "5ad45c5e510af13b0a388901ec0d27e0ddb1604bd230face78888e4b5ba11cca"
+  }
+]

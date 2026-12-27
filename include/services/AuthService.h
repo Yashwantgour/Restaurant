@@ -67,6 +67,7 @@ public:
                 std::shared_ptr<utils::JwtService> jwtService,
                 std::shared_ptr<IEmailSender> emailSender,
                 std::string frontendBaseUrl,
+                std::string otpKeyMaterial,
                 std::uint32_t refreshTokenTtlDays = 30);
 
     AuthResult registerOwner(const RegisterOwnerRequest& request);
@@ -87,7 +88,7 @@ public:
 
     AuthResult forgotPassword(const std::string& email);
 
-    AuthResult resetPassword(const std::string& rawToken, const std::string& newPassword);
+    AuthResult resetPassword(const std::string& email, const std::string& otp, const std::string& newPassword);
 
     AuthResult getCurrentUser(std::uint64_t userId);
 
@@ -103,6 +104,7 @@ private:
     std::string frontendBaseUrl_;
     std::uint32_t refreshTokenTtlDays_;
     std::string dummyPasswordHash_;
+    std::string otpKey_;
 };
 
 }  // namespace restaurant::services

@@ -6,6 +6,8 @@
   <title>Super Admin Platform Console — Multi-Restaurant SaaS</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/admin/styles.css" />
+  <link rel="stylesheet" href="/shared/premium.css?v=2" />
+  <script src="/shared/premium.js?v=2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -126,12 +128,18 @@
             <input type="number" id="planEmpInput" min="1" required placeholder="Max Employees" />
             <input type="number" id="planTblInput" min="1" required placeholder="Max Tables" />
             <input type="number" id="planMenuInput" min="1" required placeholder="Max Menu Items" />
+            <div class="plan-feature-controls plan-create-features">
+              <strong>Included in every plan: QR ordering, KDS, waiter and POS</strong>
+              <label><input type="checkbox" id="planInventoryInput"> Inventory, suppliers &amp; purchase orders</label>
+              <label><input type="checkbox" id="planReportsInput"> Advanced reports (includes inventory)</label>
+            </div>
             <button type="submit" class="btn btn-primary">Create Plan</button>
           </form>
+          <div id="planFeedback" class="plan-feedback hidden" role="status" aria-live="polite"></div>
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>ID</th><th>Code</th><th>Name</th><th>Cycle</th><th>Price</th><th>Limits</th><th>Active</th><th>Toggle</th></tr>
+                <tr><th>ID</th><th>Code</th><th>Name</th><th>Cycle</th><th>Price</th><th>Limits</th><th>Features</th><th>Active</th><th>Toggle</th></tr>
               </thead>
               <tbody id="plansBody"></tbody>
             </table>

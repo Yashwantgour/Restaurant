@@ -6,6 +6,8 @@
   <title>RestroCloud SaaS — Multi-Restaurant Management &amp; Kitchen Automation</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/shared/premium.css?v=2" />
+  <script src="/shared/premium.js?v=2" defer></script>
 </head>
 <body>
   <div class="hub-page">
@@ -25,11 +27,10 @@
 
       <div class="hero-grid">
         <div class="hero-copy">
-          <span class="eyebrow">C++20 • Drogon • MySQL 8 • Real-Time WebSockets</span>
-          <h1>Launch and run your restaurant workspace in seconds.</h1>
+          <span class="eyebrow">Restaurant management, connected</span>
+          <h1>Run every part of your restaurant in one place.</h1>
           <p class="hero-sub">
-            Every restaurant receives an isolated tenant workspace, transactional menu &amp; inventory control,
-            QR table ordering, live Kitchen Display System (KDS), waiter &amp; POS billing, and SaaS analytics.
+            Manage your team, menu, tables, kitchen and billing from one connected workspace. Give guests a seamless digital ordering experience.
           </p>
           <div class="hero-actions">
             <a href="#registerTab" id="heroRegisterBtn" class="btn btn-primary">Register Restaurant</a>
@@ -43,6 +44,7 @@
             <button type="button" class="tab-btn active" data-tab="registerTab">Owner Register</button>
             <button type="button" class="tab-btn" data-tab="loginTab">Staff Sign In</button>
             <button type="button" class="tab-btn" data-tab="verifyTab">Verify / Invite</button>
+            <button type="button" class="tab-btn" data-tab="forgotTab">Forgot Password</button>
           </div>
 
           <div id="authNotice" class="toast hidden"></div>
@@ -87,7 +89,7 @@
                 <input type="password" id="regPassword" required minlength="8" autocomplete="new-password" placeholder="StrongPass!123" />
               </label>
             </div>
-            <button type="submit" class="btn btn-primary btn-full">Create Workspace (Atomic)</button>
+            <button type="submit" class="btn btn-primary btn-full">Create Restaurant Workspace</button>
           </form>
 
           <form id="loginTab" class="stack-form hidden">
@@ -99,9 +101,39 @@
               Password
               <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Enter password" />
             </label>
-            <button type="submit" class="btn btn-primary btn-full">Inspect Memberships &amp; Launch</button>
+            <button type="submit" class="btn btn-primary btn-full">Sign in &amp; choose workspace</button>
+            <button type="button" class="btn btn-secondary btn-full" id="forgotPasswordBtn">Forgot password?</button>
             <div id="loginSessionResult" class="session-box hidden"></div>
           </form>
+
+          <div id="forgotTab" class="stack-form hidden">
+            <form id="requestResetOtpForm" class="stack-form">
+              <label>
+                Registered Email
+                <input type="email" id="resetEmail" required autocomplete="email" placeholder="Your registered email" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-full">Send Email OTP</button>
+            </form>
+            <form id="resetOtpForm" class="stack-form hidden">
+              <p class="muted">Enter the six-digit code sent to <strong id="resetRecipient"></strong>. The code expires after 10 minutes.</p>
+              <label>
+                Email OTP
+                <input type="text" id="resetOtp" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code" />
+              </label>
+              <label>
+                New Password (min 8 chars)
+                <input type="password" id="resetNewPassword" required minlength="8" autocomplete="new-password" />
+              </label>
+              <label>
+                Confirm New Password
+                <input type="password" id="resetConfirmPassword" required minlength="8" autocomplete="new-password" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-full">Verify OTP &amp; Reset Password</button>
+              <button type="button" class="btn btn-secondary btn-full" id="resendResetOtp">Resend OTP</button>
+              <p class="muted">Wait at least 60 seconds before requesting another code.</p>
+            </form>
+            <button type="button" id="resetBackToLogin" class="btn btn-secondary btn-full">Back to Sign In</button>
+          </div>
 
           <div id="verifyTab" class="stack-form hidden">
             <form id="verifyEmailForm" class="stack-form">
@@ -139,11 +171,10 @@
       <section id="customerLaunchSection" class="card qr-launcher">
         <div>
           <h2>Customer QR Ordering Quick Launch</h2>
-          <p class="muted">Enter a restaurant URL slug (e.g., <code>sharma-restaurant</code>) or scanned table QR token to open the live customer digital menu.</p>
+          <p class="muted">Scan your table’s QR code to order, or enter a restaurant slug to browse its menu.</p>
         </div>
         <form id="customerLaunchForm" class="launcher-form">
           <input type="text" id="launchSlugInput" placeholder="Restaurant slug" />
-          <input type="text" id="launchQrInput" placeholder="Table QR token" />
           <button type="submit" class="btn btn-primary">Open Digital Menu</button>
         </form>
       </section>
@@ -151,7 +182,7 @@
       <section id="portalsSection" class="section-block">
         <div class="section-heading">
           <h2>Role-Based Workspaces &amp; Consoles</h2>
-          <p class="muted">Each console enforces backend JWT + RBAC + tenant isolation (<code>X-Restaurant-Id</code>).</p>
+          <p class="muted">Choose a workspace to get started.</p>
         </div>
         <div class="portal-cards">
           <a href="/owner/" class="portal-card">

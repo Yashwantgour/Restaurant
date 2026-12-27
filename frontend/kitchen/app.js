@@ -148,6 +148,8 @@
       READY: [],
     };
     (state.tickets || []).forEach((t) => {
+      // Defensive guard for both HTTP results and WebSocket snapshots.
+      if (["SERVED", "COMPLETED", "CANCELLED"].includes(t.orderStatus)) return;
       if (byStatus[t.status]) {
         byStatus[t.status].push(t);
       }

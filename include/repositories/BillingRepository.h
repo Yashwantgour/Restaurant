@@ -61,6 +61,11 @@ struct PaymentVerificationTarget {
     std::uint64_t paymentId;
 };
 
+struct RefundRequestRepoResult {
+    BillingRepoStatus status{BillingRepoStatus::InvalidState};
+    std::optional<models::RefundRequestRecord> request;
+};
+
 struct PaymentRepoResult {
     BillingRepoStatus status{BillingRepoStatus::Ok};
     std::optional<models::PaymentRecord> payment;
@@ -104,6 +109,13 @@ public:
         const ProviderPaymentEvent& event,
         const std::optional<PaymentVerificationTarget>& target) = 0;
 
+    virtual std::vector<models::RefundRequestRecord> listRefundRequests(std::uint64_t) { return {}; }
+    virtual RefundRequestRepoResult requestRefund(std::uint64_t, std::uint64_t, std::uint64_t,
+                                                  const std::string&) { return {}; }
+    virtual RefundRequestRepoResult decideRefund(std::uint64_t, std::uint64_t, std::uint64_t,
+                                                 std::uint64_t, const std::string&, const std::string&,
+                                                 const std::string&) { return {}; }
+
     virtual PaymentRepoResult refundPayment(
         std::uint64_t restaurantId,
         std::uint64_t actorUserId,
@@ -146,6 +158,14 @@ public:
     PaymentRepoResult processWebhookEvent(
         const ProviderPaymentEvent& event,
         const std::optional<PaymentVerificationTarget>& target) override;
+
+    std::vector<models::RefundRequestRecord> listRefundRequests(std::uint64_t restaurantId) override;
+    RefundRequestRepoResult requestRefund(std::uint64_t restaurantId, std::uint64_t actor,
+                                          std::uint64_t paymentId, const std::string& reason) override;
+    RefundRequestRepoResult decideRefund(std::uint64_t restaurantId, std::uint64_t actor,
+                                         std::uint64_t paymentId, std::uint64_t requestId,
+                                         const std::string& decision, const std::string& note,
+                                         const std::string& eventId) override;
 
     PaymentRepoResult refundPayment(
         std::uint64_t restaurantId,

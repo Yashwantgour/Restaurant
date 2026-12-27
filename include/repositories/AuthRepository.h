@@ -5,6 +5,7 @@
 #include "repositories/Database.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -113,12 +114,12 @@ public:
 
     virtual bool revokeRefreshToken(const std::string& tokenHash) = 0;
 
-    virtual void createPasswordResetToken(std::uint64_t userId,
+    virtual bool issuePasswordResetOtp(std::uint64_t userId,
                                           const std::string& tokenHash,
                                           std::uint32_t ttlMinutes) = 0;
 
-    virtual PasswordResetStatus resetPasswordWithToken(const std::string& tokenHash,
-                                                       const std::string& newPasswordHash) = 0;
+    virtual PasswordResetStatus resetPasswordWithOtp(std::uint64_t userId, const std::string& tokenHash,
+                                                       const std::function<std::string()>& hashNewPassword) = 0;
 };
 
 /**
@@ -158,12 +159,12 @@ public:
 
     bool revokeRefreshToken(const std::string& tokenHash) override;
 
-    void createPasswordResetToken(std::uint64_t userId,
+    bool issuePasswordResetOtp(std::uint64_t userId,
                                   const std::string& tokenHash,
                                   std::uint32_t ttlMinutes) override;
 
-    PasswordResetStatus resetPasswordWithToken(const std::string& tokenHash,
-                                               const std::string& newPasswordHash) override;
+    PasswordResetStatus resetPasswordWithOtp(std::uint64_t userId, const std::string& tokenHash,
+                                               const std::function<std::string()>& hashNewPassword) override;
 
 private:
     drogon::orm::DbClientPtr db() const;

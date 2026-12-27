@@ -509,62 +509,81 @@ bool MySqlAuthRepository::revokeRefreshToken(const std::string& tokenHash) {
     return res.affectedRows() > 0;
 }
 
-void MySqlAuthRepository::createPasswordResetToken(std::uint64_t userId,
-                                                   const std::string& tokenHash,
-                                                   std::uint32_t ttlMinutes) {
-    db()->execSqlSync(
-        "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) "
-        "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? MINUTE))",
-        userId, tokenHash, static_cast<std::int64_t>(ttlMinutes));
-}
-
-PasswordResetStatus MySqlAuthRepository::resetPasswordWithToken(
-    const std::string& tokenHash,
-    const std::string& newPasswordHash) {
+bool MySqlAuthRepository::issuePasswordResetOtp(std::uint64_t userId,
+                                                  const std::string& tokenHash,
+                                                  std::uint32_t ttlMinutes) {
     TransactionScope tx(db());
     try {
+        // Always lock the user first, including when there is no OTP row yet.
+        const auto user = tx->execSqlSync(
+            "SELECT user_id FROM users WHERE user_id = ? AND status = 'ACTIVE' "
+            "AND email_verified_at IS NOT NULL FOR UPDATE", userId);
+        if (user.empty()) { tx.rollback(); return false; }
         const auto rows = tx->execSqlSync(
-            "SELECT token_id, user_id, used_at IS NOT NULL AS is_used, "
-            "(expires_at <= UTC_TIMESTAMP(3)) AS is_expired "
-            "FROM password_reset_tokens WHERE token_hash = ? FOR UPDATE",
-            tokenHash);
-
+            "SELECT send_count, (last_sent_at > UTC_TIMESTAMP(3) - INTERVAL 60 SECOND) AS cooldown, "
+            "(window_started_at <= UTC_TIMESTAMP(3) - INTERVAL 1 HOUR) AS new_window "
+            "FROM password_reset_otps WHERE user_id = ? FOR UPDATE", userId);
         if (rows.empty()) {
-            tx.rollback();
+            tx->execSqlSync(
+                "INSERT INTO password_reset_otps "
+                "(user_id, otp_digest, expires_at, attempts_left, last_sent_at, window_started_at, send_count) "
+                "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? MINUTE), 5, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), 1)",
+                userId, tokenHash, static_cast<std::int64_t>(ttlMinutes));
+        } else {
+            const auto& row = rows[0];
+            const bool newWindow = row["new_window"].as<int>() != 0;
+            if (row["cooldown"].as<int>() != 0 ||
+                (!newWindow && row["send_count"].as<int>() >= 5)) {
+                tx.rollback(); return false;
+            }
+            tx->execSqlSync(
+                "UPDATE password_reset_otps SET otp_digest = ?, "
+                "expires_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? MINUTE), attempts_left = 5, "
+                "last_sent_at = UTC_TIMESTAMP(3), "
+                "window_started_at = IF(?, UTC_TIMESTAMP(3), window_started_at), "
+                "send_count = IF(?, 1, send_count + 1) WHERE user_id = ?",
+                tokenHash, static_cast<std::int64_t>(ttlMinutes), newWindow ? 1 : 0,
+                newWindow ? 1 : 0, userId);
+        }
+        tx.commit();
+        return true;
+    } catch (...) {
+        tx.rollback();
+        throw;
+    }
+}
+
+PasswordResetStatus MySqlAuthRepository::resetPasswordWithOtp(
+    std::uint64_t userId, const std::string& tokenHash,
+    const std::function<std::string()>& hashNewPassword) {
+    TransactionScope tx(db());
+    try {
+        // Serializes resend, incorrect attempts and successful reset for the same account.
+        const auto user = tx->execSqlSync(
+            "SELECT user_id FROM users WHERE user_id = ? AND status = 'ACTIVE' "
+            "AND email_verified_at IS NOT NULL FOR UPDATE", userId);
+        if (user.empty()) { tx.rollback(); return PasswordResetStatus::InvalidOrUsed; }
+        const auto rows = tx->execSqlSync(
+            "SELECT otp_digest, attempts_left, (expires_at <= UTC_TIMESTAMP(3)) AS is_expired "
+            "FROM password_reset_otps WHERE user_id = ? FOR UPDATE", userId);
+        if (rows.empty() || rows[0]["attempts_left"].as<int>() <= 0) {
+            tx.rollback(); return PasswordResetStatus::InvalidOrUsed;
+        }
+        if (rows[0]["is_expired"].as<int>() != 0) {
+            tx.rollback(); return PasswordResetStatus::Expired;
+        }
+        if (!utils::Crypto::constantTimeEquals(rows[0]["otp_digest"].as<std::string>(), tokenHash)) {
+            tx->execSqlSync("UPDATE password_reset_otps SET attempts_left = attempts_left - 1 WHERE user_id = ?", userId);
+            // Incorrect attempts must persist, even if the client refreshes or the server restarts.
+            tx.commit();
             return PasswordResetStatus::InvalidOrUsed;
         }
 
-        const auto& row = rows[0];
-        if (row["is_used"].as<int>() != 0) {
-            tx.rollback();
-            return PasswordResetStatus::InvalidOrUsed;
-        }
-        if (row["is_expired"].as<int>() != 0) {
-            tx.rollback();
-            return PasswordResetStatus::Expired;
-        }
-
-        const auto tokenId = row["token_id"].as<std::uint64_t>();
-        const auto userId = row["user_id"].as<std::uint64_t>();
-
-        const auto updToken = tx->execSqlSync(
-            "UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP(3) "
-            "WHERE token_id = ? AND used_at IS NULL",
-            tokenId);
-        if (updToken.affectedRows() != 1) {
-            tx.rollback();
-            return PasswordResetStatus::InvalidOrUsed;
-        }
-
-        tx->execSqlSync(
-            "UPDATE users SET password_hash = ? WHERE user_id = ?",
-            newPasswordHash, userId);
-
-        tx->execSqlSync(
-            "UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) "
-            "WHERE user_id = ? AND revoked_at IS NULL",
-            userId);
-
+        const auto newPasswordHash = hashNewPassword();
+        tx->execSqlSync("UPDATE password_reset_otps SET attempts_left = 0 WHERE user_id = ?", userId);
+        tx->execSqlSync("UPDATE users SET password_hash = ? WHERE user_id = ?", newPasswordHash, userId);
+        tx->execSqlSync("UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND used_at IS NULL", userId);
+        tx->execSqlSync("UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL", userId);
         tx.commit();
         return PasswordResetStatus::Reset;
     } catch (...) {

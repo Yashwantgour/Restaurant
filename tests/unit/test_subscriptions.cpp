@@ -252,6 +252,14 @@ TEST(SubscriptionManagementTest, EnforcesUsageLimitsUpgradesDowngradesRenewalsEx
     EXPECT_FALSE(downFail.ok);
     EXPECT_EQ(downFail.errorCode, SubscriptionErrorCode::Conflict);
 
+    // Cancel-to-Free must not bypass the downgrade usage check.
+    const auto historyBeforeCancel = repo->historyByTenant[1].size();
+    auto cancelOverQuota = svc->cancelPaidSubscription(owner1);
+    EXPECT_FALSE(cancelOverQuota.ok);
+    EXPECT_EQ(cancelOverQuota.errorCode, SubscriptionErrorCode::Conflict);
+    EXPECT_EQ(repo->getCurrentSubscription(1).planCode, "PRO");
+    EXPECT_EQ(repo->historyByTenant[1].size(), historyBeforeCancel);
+
     // Reduce usage back under FREE limit -> cancel succeeds and reverts to FREE
     repo->usageByTenant[1].employeesUsed = 4;
     auto cancRes = svc->cancelPaidSubscription(owner1);

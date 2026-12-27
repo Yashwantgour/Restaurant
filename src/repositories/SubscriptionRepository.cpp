@@ -1,4 +1,5 @@
 #include "repositories/SubscriptionRepository.h"
+#include "models/PlanFeatures.h"
 
 #include "repositories/OrderSqlHelper.h"
 
@@ -45,7 +46,7 @@ models::SubscriptionPlanRecord mapPlanRow(const drogon::orm::Row& r) {
     p.maxEmployees = r["max_employees"].as<std::uint32_t>();
     p.maxTables = r["max_tables"].as<std::uint32_t>();
     p.maxMenuItems = r["max_menu_items"].as<std::uint32_t>();
-    p.features = parseFeaturesJson(r["features_json"].isNull() ? "" : r["features_json"].as<std::string>());
+    p.features = models::normalizePlanFeatures(parseFeaturesJson(r["features_json"].isNull() ? "" : r["features_json"].as<std::string>()));
     p.isActive = r["is_active"].as<int>() != 0;
     return p;
 }
@@ -165,10 +166,7 @@ models::SubscriptionRecord buildSubscriptionRecordLocked(
     const std::uint32_t freeTbl = freePlan ? freePlan->maxTables : 10U;
     const std::uint32_t freeMenu = freePlan ? freePlan->maxMenuItems : 50U;
     const std::map<std::string, bool> freeFeatures =
-        freePlan ? freePlan->features
-                 : std::map<std::string, bool>{{"qr_ordering", true}, {"kds", true},
-                                               {"pos_cash", true}, {"inventory", true},
-                                               {"reports", true}};
+        freePlan ? freePlan->features : models::normalizePlanFeatures({});
 
     models::SubscriptionRecord rec;
     rec.restaurantId = restaurantId;
@@ -205,8 +203,8 @@ models::SubscriptionRecord buildSubscriptionRecordLocked(
     rec.isExpired = (rec.status == "EXPIRED");
     if (activeCurrent) {
         rec.effectivePlanCode = rec.planCode;
-        rec.features = parseFeaturesJson(
-            r["features_json"].isNull() ? "" : r["features_json"].as<std::string>());
+        rec.features = models::normalizePlanFeatures(parseFeaturesJson(
+            r["features_json"].isNull() ? "" : r["features_json"].as<std::string>()));
         rec.usage = countUsageInternal(tx, restaurantId, r["max_employees"].as<std::uint32_t>(),
                                        r["max_tables"].as<std::uint32_t>(),
                                        r["max_menu_items"].as<std::uint32_t>());
@@ -416,12 +414,11 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
     TransactionScope tx(db());
     try {
         const auto rows = tx->execSqlSync(
+            // Lock only subscription rows. The runtime account must not have
+            // write/locking privileges on the global plans catalog.
             "SELECT s.subscription_id, s.plan_id, s.status, s.is_current, "
-            "CASE WHEN s.end_date IS NOT NULL AND s.end_date > UTC_TIMESTAMP(3) THEN 1 ELSE 0 END AS future_end, "
-            "p.plan_code, p.billing_cycle, p.is_active "
-            "FROM subscriptions s "
-            "INNER JOIN plans p ON p.plan_id = s.plan_id "
-            "WHERE s.restaurant_id = ? "
+            "CASE WHEN s.end_date IS NOT NULL AND s.end_date > UTC_TIMESTAMP(3) THEN 1 ELSE 0 END AS future_end "
+            "FROM subscriptions s WHERE s.restaurant_id = ? "
             "ORDER BY (s.is_current IS NOT NULL) DESC, s.subscription_id DESC LIMIT 1 FOR UPDATE",
             restaurantId);
 
@@ -432,12 +429,20 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::renewSubscription(
         }
 
         std::uint64_t targetPlanId = rows[0]["plan_id"].as<std::uint64_t>();
-        std::string targetPlanCode = rows[0]["plan_code"].as<std::string>();
-        std::string targetCycle = rows[0]["billing_cycle"].as<std::string>();
-        bool targetPlanActive = rows[0]["is_active"].as<int>() != 0;
-        std::uint32_t targetMaxEmp = 50U;
-        std::uint32_t targetMaxTbl = 100U;
-        std::uint32_t targetMaxMenu = 1000U;
+        const auto currentPlanRows = tx->execSqlSync(
+            "SELECT plan_code, billing_cycle, max_employees, max_tables, max_menu_items, is_active "
+            "FROM plans WHERE plan_id = ? LIMIT 1", targetPlanId);
+        if (currentPlanRows.empty()) {
+            tx.rollback();
+            return {SubscriptionRepoStatus::PlanNotFound, std::nullopt, "Subscription plan not found"};
+        }
+        const auto& currentPlan = currentPlanRows[0];
+        std::string targetPlanCode = currentPlan["plan_code"].as<std::string>();
+        std::string targetCycle = currentPlan["billing_cycle"].as<std::string>();
+        bool targetPlanActive = currentPlan["is_active"].as<int>() != 0;
+        std::uint32_t targetMaxEmp = currentPlan["max_employees"].as<std::uint32_t>();
+        std::uint32_t targetMaxTbl = currentPlan["max_tables"].as<std::uint32_t>();
+        std::uint32_t targetMaxMenu = currentPlan["max_menu_items"].as<std::uint32_t>();
 
         if (optionalPlanCode.has_value() && !optionalPlanCode->empty()) {
             const auto pRows = tx->execSqlSync(
@@ -531,18 +536,54 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::cancelPaidSubscripti
     std::uint64_t actorUserId) {
     TransactionScope tx(db());
     try {
+        // Lock the current subscription, not the read-only global plans table.
         const auto rows = tx->execSqlSync(
-            "SELECT s.subscription_id, p.plan_code, p.billing_cycle "
-            "FROM subscriptions s "
-            "INNER JOIN plans p ON p.plan_id = s.plan_id "
-            "WHERE s.restaurant_id = ? AND s.is_current = 1 "
-            "AND (s.end_date IS NULL OR s.end_date > UTC_TIMESTAMP(3)) "
+            "SELECT subscription_id, plan_id FROM subscriptions "
+            "WHERE restaurant_id = ? AND is_current = 1 "
+            "AND (end_date IS NULL OR end_date > UTC_TIMESTAMP(3)) "
             "LIMIT 1 FOR UPDATE",
             restaurantId);
-        if (rows.empty() || rows[0]["billing_cycle"].as<std::string>() == "FREE") {
+        if (rows.empty()) {
             tx.rollback();
             return {SubscriptionRepoStatus::AlreadyCancelledOrInactive, std::nullopt,
                     "No active paid subscription to cancel"};
+        }
+
+        const auto currentPlan = tx->execSqlSync(
+            "SELECT plan_code, billing_cycle FROM plans WHERE plan_id = ? LIMIT 1",
+            rows[0]["plan_id"].as<std::uint64_t>());
+        if (currentPlan.empty() || currentPlan[0]["billing_cycle"].as<std::string>() == "FREE") {
+            tx.rollback();
+            return {SubscriptionRepoStatus::AlreadyCancelledOrInactive, std::nullopt,
+                    "No active paid subscription to cancel"};
+        }
+
+        // Cancel-to-Free must enforce the same quotas as Switch-to-Free.
+        // Check before mutating either the subscription or audit history.
+        const auto freePlan = loadFreePlanDefaults(tx.tx());
+        if (!freePlan.has_value()) {
+            tx.rollback();
+            return {SubscriptionRepoStatus::PlanNotFound, std::nullopt, "Free plan not found"};
+        }
+        if (!freePlan->isActive || freePlan->billingCycle != "FREE") {
+            tx.rollback();
+            return {SubscriptionRepoStatus::PlanInactive, std::nullopt,
+                    "Free plan is unavailable"};
+        }
+        const auto currentUsage = countUsageInternal(tx.tx(), restaurantId, freePlan->maxEmployees,
+                                                     freePlan->maxTables, freePlan->maxMenuItems);
+        if (currentUsage.employeesUsed > freePlan->maxEmployees ||
+            currentUsage.tablesUsed > freePlan->maxTables ||
+            currentUsage.menuItemsUsed > freePlan->maxMenuItems) {
+            tx.rollback();
+            return {SubscriptionRepoStatus::DowngradeUsageExceeded, std::nullopt,
+                    "Current workspace usage exceeds target plan limits (" +
+                        std::to_string(currentUsage.employeesUsed) + "/" +
+                        std::to_string(freePlan->maxEmployees) + " employees, " +
+                        std::to_string(currentUsage.tablesUsed) + "/" +
+                        std::to_string(freePlan->maxTables) + " tables, " +
+                        std::to_string(currentUsage.menuItemsUsed) + "/" +
+                        std::to_string(freePlan->maxMenuItems) + " menu items)"};
         }
 
         const auto subId = rows[0]["subscription_id"].as<std::uint64_t>();
@@ -552,17 +593,14 @@ SubscriptionMutationRepoResult MySqlSubscriptionRepository::cancelPaidSubscripti
             "WHERE restaurant_id = ? AND subscription_id = ?",
             canc, restaurantId, subId);
 
-        const auto freePlan = loadFreePlanDefaults(tx.tx());
-        if (freePlan.has_value()) {
-            const std::string activeSt = "ACTIVE";
-            tx->execSqlSync(
-                "INSERT INTO subscriptions (restaurant_id, plan_id, status, start_date, end_date) "
-                "VALUES (?, ?, ?, UTC_TIMESTAMP(3), NULL)",
-                restaurantId, freePlan->planId, activeSt);
-        }
+        const std::string activeSt = "ACTIVE";
+        tx->execSqlSync(
+            "INSERT INTO subscriptions (restaurant_id, plan_id, status, start_date, end_date) "
+            "VALUES (?, ?, ?, UTC_TIMESTAMP(3), NULL)",
+            restaurantId, freePlan->planId, activeSt);
 
         writeSubscriptionAudit(tx.tx(), restaurantId, actorUserId, "SUBSCRIPTION_CANCELLED", subId,
-                               "previousPlan", rows[0]["plan_code"].as<std::string>());
+                               "previousPlan", currentPlan[0]["plan_code"].as<std::string>());
 
         auto updated = buildSubscriptionRecordLocked(tx.tx(), restaurantId);
         tx.commit();

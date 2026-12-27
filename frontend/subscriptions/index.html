@@ -6,6 +6,8 @@
   <title>Subscription &amp; Plans — Multi-Restaurant SaaS</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="stylesheet" href="/subscriptions/styles.css" />
+  <link rel="stylesheet" href="/shared/premium.css?v=2" />
+  <script src="/shared/premium.js?v=2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -56,10 +58,14 @@
           </label>
           <button type="submit" class="btn btn-primary">Sign In</button>
         </form>
+<p><a href="/#forgot-password">Forgot password?</a></p>
         <p id="loginError" class="error-banner hidden"></p>
       </section>
 
-      <div id="toastBanner" class="toast hidden"></div>
+      <div id="toastBanner" class="toast hidden">
+        <span id="toastMessage" role="status" aria-live="polite"></span>
+        <button id="toastDismiss" type="button" aria-label="Dismiss notification">×</button>
+      </div>
 
       <div id="workspace" class="workspace hidden">
         <section id="currentSection" class="card section-card">
@@ -75,6 +81,7 @@
             </div>
           </div>
 
+          <div id="currentActionFeedback" class="action-feedback hidden" role="status" aria-live="polite"></div>
           <div class="usage-grid" id="usageGrid"></div>
           <div class="features-row" id="featuresRow"></div>
         </section>
@@ -83,6 +90,7 @@
           <div class="section-header">
             <h3>Available SaaS Plans</h3>
           </div>
+          <div id="planActionFeedback" class="action-feedback hidden" role="status" aria-live="polite"></div>
           <div id="plansGrid" class="plans-grid"></div>
         </section>
 

@@ -26,6 +26,7 @@
     refreshAllBtn: document.getElementById('refreshAllBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
     toastBanner: document.getElementById('toastBanner'),
+    featureLock: document.getElementById('featureLock'),
     statTotalIngredients: document.getElementById('statTotalIngredients'),
     statLowStock: document.getElementById('statLowStock'),
     statOpenPos: document.getElementById('statOpenPos'),
@@ -55,10 +56,17 @@
     els.toastBanner.textContent = msg;
     els.toastBanner.className = isError ? 'toast error' : 'toast';
     els.toastBanner.classList.remove('hidden');
-    window.setTimeout(() => els.toastBanner.classList.add('hidden'), 4500);
+  }
+
+  function showFeatureLock(message) {
+    els.featureLock.querySelector('.feature-lock-message').textContent = message;
+    els.featureLock.classList.remove('hidden');
+    els.workspace.classList.add('hidden');
   }
 
   async function api(path, options = {}) {
+    const requestToken = state.accessToken;
+    const requestRestaurant = state.user?.restaurantId;
     const headers = { ...(options.headers || {}) };
     if (state.accessToken) {
       headers.Authorization = `Bearer ${state.accessToken}`;
@@ -78,8 +86,13 @@
       data = { error: { message: text } };
     }
     if (!resp.ok) {
-      const msg = data?.error?.message || `Request failed (${resp.status})`;
-      throw new Error(msg);
+      const error = new Error(data?.error?.message || `Request failed (${resp.status})`);
+      error.code = data?.error?.code;
+      if (error.code === 'PLAN_FEATURE_REQUIRED' &&
+          requestToken === state.accessToken && requestRestaurant === state.user?.restaurantId) {
+        showFeatureLock(error.message);
+      }
+      throw error;
     }
     return data;
   }
@@ -298,19 +311,24 @@
       renderIngredients();
       renderPurchaseOrders();
       renderTransactions();
+      els.featureLock.classList.add('hidden');
+      els.toastBanner.classList.add('hidden');
       els.workspace.classList.remove('hidden');
       await loadRecipeForSelectedMenuItem();
     } catch (err) {
       if (reqGen === state.refreshGeneration) {
         resetWorkspaceData();
         els.workspace.classList.add('hidden');
-        showToast(err.message, true);
+        if (err.code === 'PLAN_FEATURE_REQUIRED') showFeatureLock(err.message);
+        else showToast(err.message, true);
       }
     }
   }
 
   function applyAuthUi() {
     const signedIn = Boolean(state.accessToken && state.user);
+    els.featureLock.classList.add('hidden');
+    els.toastBanner.classList.add('hidden');
     resetWorkspaceData();
     els.loginPanel.classList.toggle('hidden', signedIn);
     els.workspace.classList.add('hidden');

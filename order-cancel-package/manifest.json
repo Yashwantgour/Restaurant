@@ -1,0 +1,32 @@
+[
+  {
+    "path": "frontend/owner/index.html",
+    "before": "1f729bb04db97a9948bbd8c611503ca23986b9d6f28012691529ebf91b2b8215",
+    "after": "b62ace95191243f873d69797def0dabc40096672c8ee69e278656fd29f0d8ee4"
+  },
+  {
+    "path": "frontend/owner/styles.css",
+    "before": "04d1e4a2432e942a975c8489e42c9132e966e3985ad61c320860db1b0e02b9b2",
+    "after": "fe1dcaca65026ee8259c64c5562a89e47a81a41d216d0115b562f42b9bd6ef53"
+  },
+  {
+    "path": "frontend/owner/app.js",
+    "before": "9ddc642f9d366c1f58c0407aec08cae883fb9f1576ded3b4579c35cd4160a1e8",
+    "after": "c184faa8977835ca7a825df1fd6c38e62402323575afd1af85943bd4e2e0f5b6"
+  },
+  {
+    "path": "src/repositories/OrderRepository.cpp",
+    "before": "00627ecfb5622814c785bb64d57ef137072ca57b8b3868e81881e6afda48151d",
+    "after": "b23ce06a10c41422fb1c75a78be520e587cf4f5bef48c64d266118c29a2792e7"
+  },
+  {
+    "path": "src/services/OrderService.cpp",
+    "before": "2728096ba5274ad26cea1646cba03596e22a22bd647954ddafc45272c38f9ea4",
+    "after": "6a0ff8174db0c7d5ded7c868a0082e29bbc08c9a5a7e4e82eb4047f072f14b94"
+  },
+  {
+    "path": "tests/unit/test_orders.cpp",
+    "before": "80bc09fa297969600718debf8496340facc9e37338a641bb17fb0199ebaa1c81",
+    "after": "175c04c7f7de4a4f35d6fa634d56abcf981b1263157f7ca2d1cc459c5f32780a"
+  }
+]

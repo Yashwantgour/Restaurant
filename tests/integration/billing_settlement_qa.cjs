@@ -36,15 +36,17 @@ function createFixture(orderCount = 40, currency = "INR") {
     "('Billing Other','" + tag + "-other@example.test','fixture-no-login','ACTIVE',UTC_TIMESTAMP());",
     "SET @user=LAST_INSERT_ID();",
     "SET @otherUser=(SELECT user_id FROM users WHERE email='" + tag + "-other@example.test');",
-    "INSERT INTO restaurant_members(restaurant_id,user_id,role) VALUES (@tenant,@user,'OWNER'),(@other,@otherUser,'OWNER');",
+    "INSERT INTO users(name,email,password_hash,status,email_verified_at) VALUES('Billing Approver','" + tag + "-approver@example.test','fixture-no-login','ACTIVE',UTC_TIMESTAMP());",
+    "SET @approver=LAST_INSERT_ID();",
+    "INSERT INTO restaurant_members(restaurant_id,user_id,role) VALUES (@tenant,@user,'OWNER'),(@other,@otherUser,'OWNER'),(@tenant,@approver,'MANAGER');",
     "INSERT INTO orders(restaurant_id,order_number,order_source,subtotal,total_amount) VALUES " + values + ";",
     "COMMIT;",
-    "SELECT @tenant,@user,@other,@otherUser;",
+    "SELECT @tenant,@user,@other,@otherUser,@approver;",
     "SELECT order_id FROM orders WHERE restaurant_id=@tenant ORDER BY order_id;"
   ].join("\n")).split(/\s+/).map(Number);
-  assert.equal(result.length, orderCount + 4);
-  const [tenant, user, other, otherUser, ...orders] = result;
-  return { tenant, user, other, otherUser, orders };
+  assert.equal(result.length, orderCount + 5);
+  const [tenant, user, other, otherUser, approver, ...orders] = result;
+  return { tenant, user, other, otherUser, approver, orders };
 }
 
 function bearer(userId, email) {
@@ -82,14 +84,19 @@ async function main() {
   assert.equal(health.environment, process.env.BILLING_QA_APP_ENV || "development");
   assert.equal(health.database, "connected");
 
-  const { tenant, user, other, otherUser, orders } = createFixture();
+  const { tenant, user, other, otherUser, approver, orders } = createFixture();
   const auth = { Authorization: "Bearer " + bearer(user, tag + "@example.test"), "X-Restaurant-Id": String(tenant) };
   const otherAuth = { Authorization: "Bearer " + bearer(otherUser, tag + "-other@example.test"),
                       "X-Restaurant-Id": String(other) };
   const create = (orderId, method, extra = {}, headers = auth) =>
     post("/payments/create", { orderId, method, ...extra }, headers);
-  const refund = (paymentId, headers = auth, body = {}) =>
-    post("/payments/" + paymentId + "/refund", body, headers);
+  const approverAuth = { Authorization: "Bearer " + bearer(approver, tag + "-approver@example.test"), "X-Restaurant-Id": String(tenant) };
+  const refund = async (paymentId, headers = auth, body = {}) => {
+    const request = await post("/payments/" + paymentId + "/refund-requests", {reason:"QA offline refund",...body}, headers);
+    if (request.status !== 201) return request;
+    return post("/payments/" + paymentId + "/refund-requests/" + request.body.request.requestId + "/decision",
+      {decision:"APPROVE",note:"Synthetic QA settlement"},approverAuth);
+  };
   let eventNo = 0;
   const event = (payment, extra = {}) => ({
     eventId: tag + "-event-" + (++eventNo), eventType: "payment.captured", provider: "RAZORPAY",

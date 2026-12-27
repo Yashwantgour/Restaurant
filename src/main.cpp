@@ -253,7 +253,7 @@ int main(int argc, char** argv) {
   }
   auto authService = std::make_shared<restaurant::services::AuthService>(
       authRepo, passwordHasher, jwtService, emailSender, cfg.frontendBaseUrl,
-      cfg.refreshTokenTtlDays);
+      cfg.jwtAccessSecret, cfg.refreshTokenTtlDays);
   auto rateLimiter = std::make_shared<restaurant::middleware::RateLimiter>(
       cfg.authRateLimitPerMinute, std::chrono::seconds(60));
   restaurant::controllers::AuthController::setDependencies(

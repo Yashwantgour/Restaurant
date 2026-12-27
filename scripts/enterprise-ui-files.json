@@ -1,0 +1,62 @@
+[
+  {
+    "path": "frontend/admin/index.html",
+    "before": "387de03f19dff213fcdb6f3d15fee2315d14b2ed4b3a7ab4bec49eb0bee886a9",
+    "after": "63c4b4bc9ffa1b149b23718f624e1f9d963b5674a30ca3e5d66fb7e5fb5f5c9a"
+  },
+  {
+    "path": "frontend/cashier/index.html",
+    "before": "709f37c17730b6b464275cb7aeb1fa920af42cc6645819a9e63c2128afc9f692",
+    "after": "340babae5e49dcb41700554bb334eb424f7de012b7e856c440ade47d35dead34"
+  },
+  {
+    "path": "frontend/customer/index.html",
+    "before": "f0807a4d3ab2aa350d8a316530c959fe4904bda86b1ee08b79120bb479d519c4",
+    "after": "837c1c2328ffedfc17541b353f5248846d7d41aaffe261e079e0ba9096d8d314"
+  },
+  {
+    "path": "frontend/index.html",
+    "before": "3b29dba6ac2b7d676a7e9879ad16cb55ec142c070406c3f95856b5226d81d931",
+    "after": "510446bab8f09170cd7f4c50ca90c53ca96fe0925c41d871050a665faf416a43"
+  },
+  {
+    "path": "frontend/inventory/index.html",
+    "before": "178a9585ccb04e1f365e8667f80f2115c086041ccfa5267de4bc7d434fab1515",
+    "after": "accac6ba078fe451704702b396f53c7cab987ecaa07c2fe8b0c515cada36603f"
+  },
+  {
+    "path": "frontend/kitchen/index.html",
+    "before": "52223c3f5cae0543c48f1b51d79ecb83ce5eca5cbbb620b338bebdb95935439a",
+    "after": "13b0af8fc9a0b48d0b62ebe942e331cd203b3eaec2cc091a6df88fd524eee076"
+  },
+  {
+    "path": "frontend/owner/index.html",
+    "before": "2957d3ef75ef3d473b8750259716b8dac07f168e481efed32ce2a136f91b4d92",
+    "after": "d9ca24e76ce0e4cf6ecd34186d3b1584d1bc5665c9faae2b28e5c3166574641f"
+  },
+  {
+    "path": "frontend/reports/index.html",
+    "before": "7f0055ffdfc6c81ebef8ac6a45c53dc7490e9548821ceeb3b467046a6a20373d",
+    "after": "db9fe4bf980aa0cd62e34765d042132bfc13eb8c07934222b17350d9dddd6437"
+  },
+  {
+    "path": "frontend/shared/premium.css",
+    "before": "4ae23c94921ed6527e14a1eb5f3fdad8c675201240bd6719e33bc51fa213482f",
+    "after": "aeb69bb158b83caaf6d4dc871c853b9385371a27ae6ee1ad7b957aa6d7839174"
+  },
+  {
+    "path": "frontend/shared/premium.js",
+    "before": "2e8f15c2af5607a27ada2d06e4a6230092d165743de4c96907e51cce3f05ecfe",
+    "after": "4aee75188f0baea19dd62265ee7c3f06361e92b0418ea64d0ea57d3a95063159"
+  },
+  {
+    "path": "frontend/subscriptions/index.html",
+    "before": "a8b225fa777c87ba2bd13de9632c71db7f93af4f937017c43404bdb3c0b41b37",
+    "after": "c90568eabd74735c826758ff6867d2c0b90f6da315c220a1f1dc26c34d15be1c"
+  },
+  {
+    "path": "frontend/waiter/index.html",
+    "before": "ac4029d9dd6e522648abf09acfb1533d51ab92a25e7f1eeed0045ab45a99f6fc",
+    "after": "c11372acfcb03c0c60f875da75aade31b45aa55b0eacc1293e1a3afa7c2b5b54"
+  }
+]

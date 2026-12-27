@@ -492,46 +492,55 @@ BillingServiceResult<PaymentMutationPayload> BillingService::processProviderEven
                                    result.providerEventStatus}};
 }
 
+BillingServiceResult<std::vector<models::RefundRequestRecord>> BillingService::listRefundRequests(
+    const middleware::TenantContext& ctx) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingRead)))
+        return {false,BillingErrorCode::Forbidden,"Missing billing.read",std::nullopt};
+    return {true,BillingErrorCode::None,"",billingRepo_->listRefundRequests(ctx.restaurantId)};
+}
+
+BillingServiceResult<models::RefundRequestRecord> BillingService::requestRefund(
+    const middleware::TenantContext& ctx, std::uint64_t paymentId, const std::string& reason) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kRefundRequest)) ||
+        (ctx.role!="CASHIER" && ctx.role!="OWNER" && ctx.role!="MANAGER"))
+        return {false,BillingErrorCode::Forbidden,"Refund request not permitted",std::nullopt};
+    const auto clean = validators::AuthValidator::trim(reason);
+    if (!paymentId || clean.empty() || clean.size()>240 || hasControlChars(clean))
+        return {false,BillingErrorCode::ValidationError,"Refund reason required (1–240 bytes)",std::nullopt};
+    const auto r = billingRepo_->requestRefund(ctx.restaurantId,ctx.userId,paymentId,clean);
+    if (r.status != repositories::BillingRepoStatus::Ok || !r.request) {
+        std::string msg; const auto code=mapRepoErr(r.status,msg);
+        return {false,code,msg,std::nullopt};
+    }
+    return {true,BillingErrorCode::None,"Refund requested; awaiting approval",r.request};
+}
+
+BillingServiceResult<models::RefundRequestRecord> BillingService::decideRefund(
+    const middleware::TenantContext& ctx, std::uint64_t paymentId, std::uint64_t requestId,
+    const std::string& decision, const std::string& note) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kRefundApprove)) ||
+        (ctx.role!="OWNER" && ctx.role!="MANAGER"))
+        return {false,BillingErrorCode::Forbidden,"Only authorized owner or manager can decide refunds",std::nullopt};
+    const auto clean = validators::AuthValidator::trim(note);
+    if (!paymentId || !requestId || (decision!="APPROVE" && decision!="REJECT") ||
+        clean.empty() || clean.size()>240 || hasControlChars(clean))
+        return {false,BillingErrorCode::ValidationError,"Valid decision and note required (1–240 bytes)",std::nullopt};
+    const auto event = "refund:" + std::to_string(paymentId) + ":" + utils::Crypto::generateRandomTokenHex(6);
+    const auto r = billingRepo_->decideRefund(ctx.restaurantId,ctx.userId,paymentId,requestId,decision,clean,event);
+    if (r.status != repositories::BillingRepoStatus::Ok || !r.request) {
+        std::string msg; const auto code=mapRepoErr(r.status,msg);
+        return {false,code,msg,std::nullopt};
+    }
+    return {true,BillingErrorCode::None,"Refund decision recorded",r.request};
+}
+
 BillingServiceResult<PaymentMutationPayload> BillingService::refundPayment(
-    const middleware::TenantContext& ctx,
-    std::uint64_t paymentId,
-    const std::optional<std::string>& rawReason) {
-    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingManage))) {
-        return {false, BillingErrorCode::Forbidden, "Missing permission: billing.manage",
-                std::nullopt};
-    }
-    if (paymentId == 0) {
-        return {false, BillingErrorCode::ValidationError, "paymentId must be a positive integer",
-                std::nullopt};
-    }
-
-    std::optional<std::string> cleanReason;
-    if (rawReason.has_value()) {
-        const std::string trimmed = validators::AuthValidator::trim(*rawReason);
-        if (trimmed.size() > 255 || hasControlChars(trimmed)) {
-            return {false, BillingErrorCode::ValidationError,
-                    "reason must be <= 255 characters without control bytes", std::nullopt};
-        }
-        if (!trimmed.empty()) {
-            cleanReason = trimmed;
-        }
-    }
-
-    const std::string refundEventId =
-        "refund:" + std::to_string(paymentId) + ":" + utils::Crypto::generateRandomTokenHex(6);
-    const auto repoRes = billingRepo_->refundPayment(
-        ctx.restaurantId, ctx.userId, paymentId, refundEventId, cleanReason);
-    if (repoRes.status != repositories::BillingRepoStatus::Ok) {
-        std::string msg;
-        const auto code = mapRepoErr(repoRes.status, msg);
-        return {false, code, msg, std::nullopt};
-    }
-
-    PaymentMutationPayload payload;
-    payload.payment = repoRes.payment;
-    payload.invoice = repoRes.invoice;
-    payload.order = repoRes.order;
-    return {true, BillingErrorCode::None, "Payment refunded", std::move(payload)};
+    const middleware::TenantContext& ctx, std::uint64_t paymentId, const std::optional<std::string>&) {
+    if (!ctx.hasPermission(std::string(rbac::Permissions::kBillingManage)))
+        return {false,BillingErrorCode::Forbidden,"Missing billing.manage",std::nullopt};
+    if (!billingRepo_->findPaymentById(ctx.restaurantId,paymentId))
+        return {false,BillingErrorCode::NotFound,"Payment not found",std::nullopt};
+    return {false,BillingErrorCode::Conflict,"Direct refunds disabled; create and independently approve a refund request",std::nullopt};
 }
 
 }  // namespace restaurant::services

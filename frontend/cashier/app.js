@@ -8,6 +8,7 @@
     orders: [],
     payments: [],
     activeInvoice: null,
+    refundRequests: [], canRequestRefund: false, canApproveRefund: false, actorId: null,
   };
 
   const el = (id) => document.getElementById(id);
@@ -161,12 +162,31 @@
       });
 
       const actTd = document.createElement("td");
-      if (p.status === "SUCCEEDED") {
-        const btn = document.createElement("button");
-        btn.className = "btn btn-danger btn-sm";
-        btn.textContent = "Refund";
-        btn.addEventListener("click", () => handleRefund(p.paymentId));
-        actTd.appendChild(btn);
+      if (p.invoiceId) {
+        actTd.className = "action-row";
+        for (const [label, print] of [["View Invoice", false], ["Print Receipt", true]]) {
+          const btn = document.createElement("button");
+          btn.className = "btn btn-secondary btn-sm";
+          btn.textContent = label;
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              showError("");
+              // Fetch the selected row's invoice before displaying/printing it.
+              const data = await apiRequest(`/billing/orders/${p.orderId}/invoice`);
+              if (!data.invoice || String(data.invoice.orderId) !== String(p.orderId)) throw new Error("Invoice not available");
+              el("selectedOrderId").value = String(p.orderId);
+              renderReceipt(data.invoice);
+              if (print) window.print();
+              else el("receiptSection").scrollIntoView({ behavior: "smooth" });
+            } catch (err) {
+              showError(err.message);
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          actTd.appendChild(btn);
+        }
       } else {
         actTd.textContent = "-";
       }
@@ -253,12 +273,18 @@
     if (!state.token) return;
     try {
       showError("");
-      const [ordData, payData] = await Promise.all([
+      const [ordData, payData, refundData] = await Promise.all([
         apiRequest("/billing/orders"),
         apiRequest("/payments"),
+        apiRequest("/billing/refund-requests"),
       ]);
       state.orders = ordData.orders || [];
       state.payments = payData.payments || [];
+      state.refundRequests = refundData.requests || [];
+      state.canRequestRefund = refundData.canRequest === true;
+      state.canApproveRefund = refundData.canApprove === true;
+      state.actorId = refundData.actorId;
+      renderRefundRequests();
       renderKpis();
       renderOrders();
       renderPayments();
@@ -267,21 +293,83 @@
     }
   }
 
-  async function handleRefund(paymentId) {
-    try {
-      await apiRequest(`/payments/${paymentId}/refund`, {
-        method: "POST",
-        body: { reason: "Refunded from Cashier Dashboard" },
-      });
-      showToast(`Payment #${paymentId} refunded.`);
-      await refreshAll();
-      if (el("selectedOrderId").value) {
-        await loadExistingInvoice(el("selectedOrderId").value);
-      }
-    } catch (err) {
-      showError(err.message);
+  function renderRefundRequests() {
+    const form = el("refundRequestForm");
+    form.classList.toggle("hidden", !state.canRequestRefund);
+    const select = el("refundPaymentSelect");
+    const previous = select.value;
+    clearChildren(select);
+    const eligible = state.payments.filter(p => p.status === "SUCCEEDED" && p.method !== "ONLINE" &&
+      !state.refundRequests.some(q => String(q.paymentId) === String(p.paymentId) && q.status === "PENDING"));
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = eligible.length ? "Choose paid offline payment" : "No eligible payment";
+    select.appendChild(placeholder);
+    eligible.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = String(p.paymentId);
+      opt.textContent = `#${p.paymentId} • ${p.orderNumber} • ${p.currency} ${p.amount}`;
+      select.appendChild(opt);
+    });
+    if (eligible.some(p => String(p.paymentId) === previous)) select.value = previous;
+    const tbody = el("refundRequestsBody");
+    clearChildren(tbody);
+    if (!state.refundRequests.length) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 6; td.textContent = "No refund requests."; tr.append(td); tbody.append(tr);
     }
+    state.refundRequests.forEach(q => {
+      const tr = document.createElement("tr");
+      [`#${q.requestId}`, `#${q.paymentId}`, q.reason, `User #${q.requestedBy}`, q.status].forEach(value => {
+        const td = document.createElement("td"); td.textContent = value; tr.append(td);
+      });
+      const td = document.createElement("td");
+      if (q.status === "PENDING" && state.canApproveRefund && String(q.requestedBy) !== String(state.actorId)) {
+        for (const decision of ["APPROVE","REJECT"]) {
+          const btn = document.createElement("button"); btn.className = "btn btn-secondary btn-sm";
+          btn.textContent = decision === "APPROVE" ? "Approve & Record Refund" : "Reject";
+          btn.addEventListener("click", async () => {
+            if (decision === "APPROVE" && !window.confirm("Record the full offline refund? Confirm the customer has actually been repaid. This will void the invoice.")) return;
+            const note = window.prompt("Decision note (required)");
+            if (!note || !note.trim() || note.trim().length > 240) return;
+            btn.disabled = true;
+            try {
+              showError("");
+              await apiRequest(`/payments/${q.paymentId}/refund-requests/${q.requestId}/decision`, {
+                method:"POST",body:{decision,note:note.trim()}
+              });
+              showToast("Refund decision saved.");
+              await refreshAll();
+              if (el("selectedOrderId").value) await loadExistingInvoice(el("selectedOrderId").value);
+            } catch(err) { showError(err.message); }
+            finally { btn.disabled = false; }
+          });
+          td.append(btn);
+        }
+      } else if (q.status === "PENDING") {
+        td.textContent = String(q.requestedBy) === String(state.actorId) ? "Awaiting another approver" : "Awaiting approval";
+      } else {
+        td.textContent = q.decisionNote || "—";
+      }
+      tr.append(td); tbody.append(tr);
+    });
   }
+
+  el("refundRequestForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const paymentId = el("refundPaymentSelect").value, reason = el("refundReason").value.trim();
+    if (!paymentId || !reason || reason.length > 240) return showError("Select payment and enter refund reason.");
+    const btn = e.currentTarget.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      showError("");
+      await apiRequest(`/payments/${paymentId}/refund-requests`, {method:"POST",body:{reason}});
+      el("refundReason").value = "";
+      showToast("Request submitted; payment remains settled until independent approval.");
+      await refreshAll();
+    } catch (err) { showError(err.message); }
+    finally { btn.disabled = false; }
+  });
 
   el("issueInvoiceBtn").addEventListener("click", async () => {
     const orderId = el("selectedOrderId").value;
@@ -336,6 +424,7 @@
     state.userLabel = "";
     state.orders = [];
     state.payments = [];
+    state.refundRequests = []; state.canRequestRefund = false; state.canApproveRefund = false; state.actorId = null;
     state.activeInvoice = null;
     sessionStorage.removeItem("cashier_access_token");
     sessionStorage.removeItem("cashier_restaurant_id");

@@ -39,6 +39,12 @@ struct PaymentEventRecord {
     std::string processedAt;
 };
 
+struct RefundRequestRecord {
+    std::uint64_t requestId{0}, paymentId{0}, requestedBy{0};
+    std::optional<std::uint64_t> decidedBy;
+    std::string reason, status, requestedAt, decisionNote, decidedAt;
+};
+
 struct PaymentRecord {
     std::uint64_t paymentId{0};
     std::uint64_t restaurantId{0};

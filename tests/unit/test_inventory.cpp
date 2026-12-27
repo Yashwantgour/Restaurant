@@ -534,6 +534,11 @@ public:
 
 class StaticTenantRepo final : public ITenantRepository {
 public:
+    bool premiumEnabled{true};
+    bool planFeatureEnabled(std::uint64_t restaurantId, const std::string&) override {
+        return premiumEnabled && restaurantId == 1;
+    }
+
     std::unordered_map<std::uint64_t, TenantContext> users;
 
     TenantResolutionResult resolveMembership(
@@ -679,6 +684,18 @@ TEST(InventoryManagementTest, EnforcesDecimalStockMathRecipesPurchaseOrdersLowSt
     });
     EXPECT_EQ(respPolicy->getStatusCode(), drogon::k200OK);
     EXPECT_EQ(repo->getDeductionStage(1), "PREPARING");
+
+    tRepo->premiumEnabled = false;
+    auto lockedRead = drogon::HttpRequest::newHttpRequest();
+    lockedRead->addHeader("Authorization", "Bearer " + mgrJwt);
+    auto lockedReadResp = dispatchSync([&](auto cb) { ctrl.getOverview(lockedRead, std::move(cb)); });
+    EXPECT_EQ(lockedReadResp->getStatusCode(), drogon::k403Forbidden);
+    EXPECT_EQ((*lockedReadResp->getJsonObject())["error"]["code"].asString(), "PLAN_FEATURE_REQUIRED");
+    auto lockedWrite = drogon::HttpRequest::newHttpJsonRequest(policyJson);
+    lockedWrite->addHeader("Authorization", "Bearer " + mgrJwt);
+    auto lockedWriteResp = dispatchSync([&](auto cb) { ctrl.updateSettings(lockedWrite, std::move(cb)); });
+    EXPECT_EQ(lockedWriteResp->getStatusCode(), drogon::k403Forbidden);
+    tRepo->premiumEnabled = true;
 
     auto reqForbidden = drogon::HttpRequest::newHttpRequest();
     reqForbidden->addHeader("Authorization", "Bearer " + waiterJwt);

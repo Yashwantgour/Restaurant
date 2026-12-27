@@ -274,30 +274,30 @@ public:
         return true;
     }
 
-    void createPasswordResetToken(std::uint64_t userId,
-                                  const std::string& tokenHash,
-                                  std::uint32_t /*ttlMinutes*/) override {
-        resetTokens_[tokenHash] = {userId, false, false};
+    bool issuePasswordResetOtp(std::uint64_t userId,
+                               const std::string& tokenHash, std::uint32_t /*ttlMinutes*/) override {
+        if (!users_.contains(userId)) return false;
+        resetOtps_[userId] = {tokenHash, 5, false};
+        return true;
     }
 
-    restaurant::repositories::PasswordResetStatus resetPasswordWithToken(
-        const std::string& tokenHash,
-        const std::string& newPasswordHash) override {
-        const auto it = resetTokens_.find(tokenHash);
-        if (it == resetTokens_.end() || it->second.usedOrRevoked) {
-            return restaurant::repositories::PasswordResetStatus::InvalidOrUsed;
+    restaurant::repositories::PasswordResetStatus resetPasswordWithOtp(
+        std::uint64_t userId, const std::string& tokenHash,
+        const std::function<std::string()>& hashNewPassword) override {
+        using Status = restaurant::repositories::PasswordResetStatus;
+        auto it = resetOtps_.find(userId);
+        if (it == resetOtps_.end() || it->second.attempts <= 0) return Status::InvalidOrUsed;
+        if (it->second.expired) return Status::Expired;
+        if (it->second.hash != tokenHash) {
+            --it->second.attempts;
+            return Status::InvalidOrUsed;
         }
-        if (it->second.expired) {
-            return restaurant::repositories::PasswordResetStatus::Expired;
-        }
-        it->second.usedOrRevoked = true;
-        users_[it->second.userId].passwordHash = newPasswordHash;
+        it->second.attempts = 0;
+        users_[userId].passwordHash = hashNewPassword();
         for (auto& [hash, entry] : refreshTokens_) {
-            if (entry.userId == it->second.userId) {
-                entry.usedOrRevoked = true;
-            }
+            if (entry.userId == userId) entry.usedOrRevoked = true;
         }
-        return restaurant::repositories::PasswordResetStatus::Reset;
+        return Status::Reset;
     }
 
     void expireVerificationToken(const std::string& rawToken) {
@@ -311,7 +311,8 @@ public:
     std::unordered_map<std::uint64_t, std::vector<restaurant::models::UserMembershipSummary>> memberships_;
     std::unordered_map<std::string, TokenEntry> verificationTokens_;
     std::unordered_map<std::string, TokenEntry> refreshTokens_;
-    std::unordered_map<std::string, TokenEntry> resetTokens_;
+    struct ResetOtp { std::string hash; int attempts; bool expired; };
+    std::unordered_map<std::uint64_t, ResetOtp> resetOtps_;
     std::uint64_t nextUserId_{0};
     std::uint64_t nextRestaurantId_{0};
     std::uint64_t nextMemberId_{0};
@@ -460,7 +461,7 @@ TEST(AuthServiceTest, FullRegisterVerifyLoginRotateLogoutAndResetFlow) {
         "test_jwt_access_secret_minimum_32_characters", 15);
     auto emailSender = std::make_shared<InMemoryEmailSender>();
 
-    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", "test_otp_key_material_minimum_32_bytes", 30);
 
     // 1. Register & duplicate check
     const auto reg = auth.registerUser("Owner One", "Owner@Example.com", "Secret123");
@@ -517,11 +518,31 @@ TEST(AuthServiceTest, FullRegisterVerifyLoginRotateLogoutAndResetFlow) {
     ASSERT_EQ(emailSender->resets.size(), 1U);
 
     const std::string resetToken = emailSender->resets.front().rawToken;
-    ASSERT_TRUE(auth.resetPassword(resetToken, "NewPass456").ok);
-    EXPECT_FALSE(auth.resetPassword(resetToken, "NewPass789").ok);
+    ASSERT_EQ(resetToken.size(), 6U);
+    EXPECT_EQ(resetToken.find_first_not_of("0123456789"), std::string::npos);
+    EXPECT_FALSE(auth.resetPassword("unknown@example.com", resetToken, "NewPass456").ok);
+    const std::string wrong = resetToken == "000000" ? "111111" : "000000";
+    EXPECT_FALSE(auth.resetPassword("owner@example.com", wrong, "NewPass456").ok);
+    ASSERT_TRUE(auth.resetPassword("Owner@Example.com", resetToken, "NewPass456").ok);
+    EXPECT_FALSE(auth.resetPassword("owner@example.com", resetToken, "NewPass789").ok);
     EXPECT_FALSE(auth.refreshSession(loggedIn3.refreshToken).ok);
     EXPECT_FALSE(auth.login("owner@example.com", "Secret123").ok);
     EXPECT_TRUE(auth.login("owner@example.com", "NewPass456").ok);
+
+    // Invalid attempts exhaust the code, including if the correct code is later supplied.
+    ASSERT_TRUE(auth.forgotPassword("owner@example.com").ok);
+    const auto exhausted = emailSender->resets.back().rawToken;
+    const std::string bad = exhausted == "000000" ? "111111" : "000000";
+    for (int i = 0; i < 5; ++i) {
+        EXPECT_FALSE(auth.resetPassword("owner@example.com", bad, "NewPass789").ok);
+    }
+    EXPECT_FALSE(auth.resetPassword("owner@example.com", exhausted, "NewPass789").ok);
+    EXPECT_TRUE(auth.login("owner@example.com", "NewPass456").ok);
+
+    // Unknown accounts receive the very same API message, without sending an email.
+    const auto count = emailSender->resets.size();
+    EXPECT_TRUE(auth.forgotPassword("unknown@example.com").ok);
+    EXPECT_EQ(emailSender->resets.size(), count);
 }
 
 TEST(AuthServiceTest, RetainsPendingOwnerAfterSmtpFailureAndResendsVerification) {
@@ -529,7 +550,7 @@ TEST(AuthServiceTest, RetainsPendingOwnerAfterSmtpFailureAndResendsVerification)
     auto hasher = std::make_shared<restaurant::utils::Argon2idPasswordHasher>();
     auto jwt = std::make_shared<restaurant::utils::JwtService>(std::string(32, 't'), 15);
     auto mail = std::make_shared<InMemoryEmailSender>();
-    restaurant::services::AuthService auth(repo, hasher, jwt, mail, "http://localhost:8080/");
+    restaurant::services::AuthService auth(repo, hasher, jwt, mail, "http://localhost:8080/", "test_otp_key_material_minimum_32_bytes");
 
     mail->failVerificationDelivery = true;
     const auto registration = auth.registerUser("Test Owner", "owner@example.test", "Strong#Password123");
@@ -561,7 +582,7 @@ TEST(AuthServiceTest, RejectsExpiredVerificationToken) {
     auto jwt = std::make_shared<restaurant::utils::JwtService>(
         "test_jwt_access_secret_minimum_32_characters", 15);
     auto emailSender = std::make_shared<InMemoryEmailSender>();
-    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", "test_otp_key_material_minimum_32_bytes", 30);
 
     ASSERT_TRUE(auth.registerUser("Expired User", "exp@example.com", "Pass1234").ok);
     const std::string rawToken = emailSender->verifications.front().rawToken;
@@ -614,7 +635,7 @@ TEST(TenantProvisioningTest, OwnerRegistrationProvisionsWorkspaceRoleAndFreePlan
         "test_jwt_access_secret_minimum_32_characters", 15);
     auto emailSender = std::make_shared<InMemoryEmailSender>();
 
-    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", "test_otp_key_material_minimum_32_bytes", 30);
 
     restaurant::services::RegisterOwnerRequest req;
     req.name = "Aarav Sharma";
@@ -651,7 +672,7 @@ TEST(TenantProvisioningTest, RollsBackAllWritesWhenProvisioningFails) {
         "test_jwt_access_secret_minimum_32_characters", 15);
     auto emailSender = std::make_shared<InMemoryEmailSender>();
 
-    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", "test_otp_key_material_minimum_32_bytes", 30);
 
     restaurant::services::RegisterOwnerRequest req;
     req.name = "Fail Owner";
@@ -673,7 +694,7 @@ TEST(TenantProvisioningTest, RetryAndDuplicateSlugDoNotCreateDuplicateTenant) {
         "test_jwt_access_secret_minimum_32_characters", 15);
     auto emailSender = std::make_shared<InMemoryEmailSender>();
 
-    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", 30);
+    restaurant::services::AuthService auth(repo, hasher, jwt, emailSender, "http://localhost:5173", "test_otp_key_material_minimum_32_bytes", 30);
 
     restaurant::services::RegisterOwnerRequest req1;
     req1.name = "Owner One";

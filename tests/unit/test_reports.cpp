@@ -121,6 +121,11 @@ public:
 
 class StaticReportTenantRepo final : public ITenantRepository {
 public:
+    bool premiumEnabled{true};
+    bool planFeatureEnabled(std::uint64_t restaurantId, const std::string&) override {
+        return premiumEnabled && restaurantId == 1;
+    }
+
     std::unordered_map<std::uint64_t, TenantContext> users;
 
     TenantResolutionResult resolveMembership(
@@ -245,6 +250,13 @@ TEST(ReportsAnalyticsTest, EnforcesDateValidationRbacTenantIsolationAndOverviewE
     ctrl.getOverview(reqOv, [&](const drogon::HttpResponsePtr& r) { respOv = r; });
     ASSERT_EQ(respOv->getStatusCode(), drogon::k200OK);
     EXPECT_EQ((*respOv->getJsonObject())["orders"]["nonCancelledRevenue"].asString(), "1800.00");
+
+    tRepo->premiumEnabled = false;
+    drogon::HttpResponsePtr locked;
+    ctrl.getOverview(reqOv, [&](const drogon::HttpResponsePtr& r) { locked = r; });
+    EXPECT_EQ(locked->getStatusCode(), drogon::k403Forbidden);
+    EXPECT_EQ((*locked->getJsonObject())["error"]["code"].asString(), "PLAN_FEATURE_REQUIRED");
+    tRepo->premiumEnabled = true;
 
     auto reqDen = drogon::HttpRequest::newHttpRequest();
     reqDen->addHeader("Authorization", "Bearer " + cashierTok);

@@ -24,6 +24,7 @@
     toInput: document.getElementById('toInput'),
     granularitySelect: document.getElementById('granularitySelect'),
     toastBanner: document.getElementById('toastBanner'),
+    featureLock: document.getElementById('featureLock'),
     kpiRevenue: document.getElementById('kpiRevenue'),
     kpiCollected: document.getElementById('kpiCollected'),
     kpiOrders: document.getElementById('kpiOrders'),
@@ -72,7 +73,15 @@
     els.inventoryBody.innerHTML = '';
   }
 
+  function showFeatureLock(message) {
+    els.featureLock.querySelector('.feature-lock-message').textContent = message;
+    els.featureLock.classList.remove('hidden');
+    els.workspace.classList.add('hidden');
+  }
+
   async function api(path, options = {}) {
+    const requestToken = state.accessToken;
+    const requestRestaurant = state.user?.restaurantId;
     const headers = { ...(options.headers || {}) };
     if (state.accessToken) {
       headers.Authorization = `Bearer ${state.accessToken}`;
@@ -92,7 +101,13 @@
       data = { error: { message: text } };
     }
     if (!resp.ok) {
-      throw new Error(data?.error?.message || `Request failed (${resp.status})`);
+      const error = new Error(data?.error?.message || `Request failed (${resp.status})`);
+      error.code = data?.error?.code;
+      if (error.code === 'PLAN_FEATURE_REQUIRED' &&
+          requestToken === state.accessToken && requestRestaurant === state.user?.restaurantId) {
+        showFeatureLock(error.message);
+      }
+      throw error;
     }
     return data;
   }
@@ -231,18 +246,22 @@
       if (!els.toInput.value && data.range?.to) els.toInput.value = data.range.to;
       els.toastBanner.classList.add('hidden');
       renderOverview(data);
+      els.featureLock.classList.add('hidden');
       els.workspace.classList.remove('hidden');
     } catch (err) {
       if (reqGen === state.generation) {
         resetReportDom();
-        els.workspace.classList.remove('hidden');
-        showToast(err.message, true);
+        els.workspace.classList.add('hidden');
+        if (err.code === 'PLAN_FEATURE_REQUIRED') showFeatureLock(err.message);
+        else showToast(err.message, true);
       }
     }
   }
 
   function applyAuthUi() {
     const signedIn = Boolean(state.accessToken && state.user);
+    els.featureLock.classList.add('hidden');
+    els.toastBanner.classList.add('hidden');
     resetReportDom();
     els.loginPanel.classList.toggle('hidden', signedIn);
     els.workspace.classList.add('hidden');

@@ -1,4 +1,5 @@
 #include "services/PlatformAdminService.h"
+#include "models/PlanFeatures.h"
 
 #include "middleware/Rbac.h"
 #include "validators/AuthValidator.h"
@@ -268,7 +269,7 @@ PlatformAdminServiceResult<models::SubscriptionPlanRecord> PlatformAdminService:
     input.maxEmployees = req.maxEmployees;
     input.maxTables = req.maxTables;
     input.maxMenuItems = req.maxMenuItems;
-    input.features = req.features;
+    input.features = models::normalizePlanFeatures(req.features);
     input.isActive = req.isActive.value_or(true);
 
     const auto res = repo_->createPlan(ctx.userId, input);
@@ -331,7 +332,7 @@ PlatformAdminServiceResult<models::SubscriptionPlanRecord> PlatformAdminService:
     patch.maxEmployees = req.maxEmployees;
     patch.maxTables = req.maxTables;
     patch.maxMenuItems = req.maxMenuItems;
-    patch.features = req.features;
+    if (req.features) patch.features = models::normalizePlanFeatures(*req.features);
     patch.isActive = req.isActive;
 
     const auto res = repo_->updatePlan(ctx.userId, planId, patch);

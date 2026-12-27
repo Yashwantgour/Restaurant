@@ -31,6 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY --from=builder /app/build/restaurant_saas /app/restaurant_saas
+COPY --from=builder /app/build/restaurant-bootstrap-admin /app/restaurant-bootstrap-admin
 COPY frontend ./frontend
 COPY templates ./templates
 COPY .env.example /app/.env.example

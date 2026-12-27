@@ -497,9 +497,9 @@ void AuthController::forgotPassword(
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);
         callback(resp);
-    } catch (const std::exception& ex) {
+    } catch (const std::exception&) {
         utils::Logger::instance().error("AuthController",
-                                        std::string("forgotPassword error: ") + ex.what());
+                                        "Password reset request failed");
         callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
                            "Failed to process password reset request"));
     }
@@ -523,16 +523,18 @@ void AuthController::resetPassword(
         return;
     }
 
-    std::string token;
+    std::string email;
+    std::string otp;
     std::string newPassword;
     std::string fieldErr;
-    if (!readOptionalStringField(*json, "token", token, fieldErr) ||
+    if (!readOptionalStringField(*json, "email", email, fieldErr) ||
+        !readOptionalStringField(*json, "otp", otp, fieldErr) ||
         !readOptionalStringField(*json, "newPassword", newPassword, fieldErr)) {
         callback(jsonError(drogon::k400BadRequest, "VALIDATION_ERROR", fieldErr));
         return;
     }
     try {
-        const auto res = authService_->resetPassword(token, newPassword);
+        const auto res = authService_->resetPassword(email, otp, newPassword);
         if (!res.ok) {
             callback(mapAuthError(res));
             return;
@@ -542,9 +544,9 @@ void AuthController::resetPassword(
         auto resp = drogon::HttpResponse::newHttpJsonResponse(body);
         resp->setStatusCode(drogon::k200OK);
         callback(resp);
-    } catch (const std::exception& ex) {
+    } catch (const std::exception&) {
         utils::Logger::instance().error("AuthController",
-                                        std::string("resetPassword error: ") + ex.what());
+                                        "Password reset operation failed");
         callback(jsonError(drogon::k500InternalServerError, "INTERNAL_ERROR",
                            "Failed to reset password"));
     }

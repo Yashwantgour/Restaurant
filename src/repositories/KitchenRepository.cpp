@@ -164,23 +164,23 @@ std::vector<models::KitchenTicketRecord> MySqlKitchenRepository::listTickets(
     const std::optional<std::string>& statusFilter,
     bool activeOnly) {
     const auto client = db();
+    // A READY ticket is retained as kitchen history after the waiter serves its order.
+    // Active boards must consider both the ticket and its parent order lifecycle.
+    const std::string activePredicate = activeOnly
+        ? "AND kt.status IN ('PENDING', 'ACCEPTED', 'PREPARING', 'READY') "
+          "AND o.status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'READY') "
+        : "";
     drogon::orm::Result rows(nullptr);
     if (statusFilter.has_value() && !statusFilter->empty()) {
         rows = client->execSqlSync(
             std::string(kTicketSelectPrefix) +
-                "WHERE kt.restaurant_id = ? AND kt.status = ? "
+                "WHERE kt.restaurant_id = ? AND kt.status = ? " + activePredicate +
                 "ORDER BY kt.priority DESC, kt.created_at ASC, kt.ticket_id ASC",
             restaurantId, *statusFilter);
-    } else if (activeOnly) {
-        rows = client->execSqlSync(
-            std::string(kTicketSelectPrefix) +
-                "WHERE kt.restaurant_id = ? AND kt.status IN ('PENDING', 'ACCEPTED', 'PREPARING', 'READY') "
-                "ORDER BY kt.priority DESC, kt.created_at ASC, kt.ticket_id ASC",
-            restaurantId);
     } else {
         rows = client->execSqlSync(
             std::string(kTicketSelectPrefix) +
-                "WHERE kt.restaurant_id = ? "
+                "WHERE kt.restaurant_id = ? " + activePredicate +
                 "ORDER BY kt.priority DESC, kt.created_at ASC, kt.ticket_id ASC",
             restaurantId);
     }

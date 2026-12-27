@@ -1,3 +1,4 @@
+#include "models/PlanFeatures.h"
 #include "controllers/RbacController.h"
 #include "middleware/PlatformAuthMiddleware.h"
 #include "middleware/Rbac.h"
@@ -61,6 +62,11 @@ std::unordered_set<std::string> permissionsForRole(const std::string& role) {
 
 class RbacFakeTenantRepo final : public restaurant::repositories::ITenantRepository {
 public:
+    bool premiumEnabled{true};
+    bool planFeatureEnabled(std::uint64_t restaurantId, const std::string&) override {
+        return premiumEnabled && restaurantId == 1;
+    }
+
     void addMember(std::uint64_t userId, std::string role, std::string status = "ACTIVE") {
         roles_[userId] = std::move(role);
         statuses_[userId] = std::move(status);
@@ -245,3 +251,23 @@ TEST(RbacTest, SeparatesPlatformSuperAdminFromRestaurantOwner) {
 }
 
 }  // namespace
+
+
+TEST(PlanEntitlementPolicyTest, CoreIsIncludedAndReportsDependOnInventory) {
+    auto freeFlags = restaurant::models::normalizePlanFeatures({});
+    EXPECT_TRUE(freeFlags.at("qr_ordering"));
+    EXPECT_TRUE(freeFlags.at("kds"));
+    EXPECT_TRUE(freeFlags.at("waiter"));
+    EXPECT_TRUE(freeFlags.at("pos_cash"));
+    EXPECT_FALSE(freeFlags.at("inventory"));
+    EXPECT_FALSE(freeFlags.at("reports"));
+
+    auto starter = restaurant::models::normalizePlanFeatures({{"inventory", true}});
+    EXPECT_TRUE(starter.at("inventory"));
+    EXPECT_FALSE(starter.at("reports"));
+
+    auto pro = restaurant::models::normalizePlanFeatures({{"inventory", true}, {"reports", true}});
+    EXPECT_TRUE(pro.at("reports"));
+    auto invalid = restaurant::models::normalizePlanFeatures({{"inventory", false}, {"reports", true}});
+    EXPECT_FALSE(invalid.at("reports"));
+}

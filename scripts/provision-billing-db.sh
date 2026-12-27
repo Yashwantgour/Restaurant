@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Run as the database administrator. The migration login never provisions application users.
-mode=${1:?Specify migration, runtime or upgrade-runtime}
+mode=${1:?Specify migration, runtime, upgrade-runtime or bootstrap-admin}
 schema=${DB_NAME:-restaurant_saas}
 migrator=${DB_MIGRATION_USER:?DB_MIGRATION_USER is required}
 host=${DB_HOST:-127.0.0.1}
@@ -58,5 +58,25 @@ case "$mode" in
             done < "$policy"
         } | mysql_admin
         ;;
-    *) echo 'Specify migration, runtime or upgrade-runtime' >&2; exit 1 ;;
+    bootstrap-admin)
+        bootstrap=${DB_BOOTSTRAP_USER:?DB_BOOTSTRAP_USER is required}
+        runtime=${DB_RUNTIME_USER:?DB_RUNTIME_USER is required}
+        worker=${DB_BILLING_USER:?DB_BILLING_USER is required}
+        valid_name "$bootstrap" 32 && [[ $bootstrap != "$runtime" && $bootstrap != "$worker" && $bootstrap != "$migrator" && $bootstrap != "$admin" ]] || {
+            echo 'Use a separate, valid bootstrap database login' >&2; exit 1;
+        }
+        [[ -t 0 ]] || { echo 'An interactive terminal is required' >&2; exit 1; }
+        read -r -s -p 'New provisioning database password: ' bootstrap_password
+        printf '\n' >&2
+        read -r -s -p 'Confirm provisioning database password: ' confirmation
+        printf '\n' >&2
+        [[ $bootstrap_password == "$confirmation" && $bootstrap_password =~ ^[[:graph:]]{24,}$ ]] || {
+            echo 'Passwords must match and contain at least 24 visible characters' >&2; exit 1;
+        }
+        {
+            create_login "$bootstrap" "$bootstrap_password"
+            printf "GRANT EXECUTE ON PROCEDURE \x60%s\x60.\x60bootstrap_first_super_admin\x60 TO '%s'@'%%';\n" "$schema" "$bootstrap"
+        } | mysql_admin
+        ;;
+    *) echo 'Specify migration, runtime, upgrade-runtime or bootstrap-admin' >&2; exit 1 ;;
 esac

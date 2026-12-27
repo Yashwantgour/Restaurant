@@ -294,8 +294,6 @@ void PublicOrderController::openTableSession(
         Json::Value body;
         body["message"] = res.message;
         body["sessionToken"] = res.data->sessionToken;
-        body["session"]["sessionId"] = static_cast<Json::UInt64>(res.data->session.sessionId);
-        body["session"]["tableId"] = static_cast<Json::UInt64>(res.data->session.tableId);
         body["session"]["tableName"] = res.data->session.tableName;
         body["session"]["status"] = res.data->session.status;
         body["session"]["openedAt"] = res.data->session.openedAt;

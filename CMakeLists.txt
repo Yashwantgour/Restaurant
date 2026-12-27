@@ -11,6 +11,15 @@ find_package(CURL REQUIRED)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/docker/billing-grants.conf" BILLING_GRANT_POLICY)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/docker/billing-catalog.sql" BILLING_CATALOG_QUERY)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/docker/billing-catalog.expected" BILLING_CATALOG_EXPECTED)
+if(NOT BILLING_CATALOG_EXPECTED MATCHES "migration:017" OR
+   NOT BILLING_CATALOG_EXPECTED MATCHES "migration:016" OR
+   NOT BILLING_CATALOG_EXPECTED MATCHES "table:password_reset_otps" OR
+   NOT BILLING_CATALOG_EXPECTED MATCHES "migration:015" OR
+   NOT BILLING_CATALOG_EXPECTED MATCHES "trigger:billing015_refund_gate" OR
+   NOT BILLING_CATALOG_EXPECTED MATCHES "routine:billing015_refund_decide")
+    message(FATAL_ERROR "Run scripts/prepare-complete-catalog.ps1 before building migration 017")
+endif()
+
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     docker/billing-grants.conf docker/billing-catalog.sql docker/billing-catalog.expected)
 configure_file(include/config/BillingGrantPolicy.h.in generated/BillingGrantPolicy.h @ONLY)
@@ -112,6 +121,9 @@ target_compile_options(restaurant_saas PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic>
     $<$<CXX_COMPILER_ID:MSVC>:/W4>
 )
+
+add_executable(restaurant-bootstrap-admin src/cli/BootstrapSuperAdmin.cpp)
+target_link_libraries(restaurant-bootstrap-admin PRIVATE restaurant_core)
 
 option(BUILD_TESTING "Build unit and integration tests" ON)
 if(BUILD_TESTING)

@@ -1,0 +1,17 @@
+[
+  {
+    "path": "frontend/subscriptions/app.js",
+    "before": "346c622be3c8903661d86fe80e31a09c4e098726c618f6cccb44124c053fe4da",
+    "after": "69eed247996dbcad7083aedc434ecfec7c89252dcd6023bed76225d6f05c6a1e"
+  },
+  {
+    "path": "frontend/subscriptions/styles.css",
+    "before": "193f85a67748d5635f5907cb2fe4782324936a46ad37962069a88b28093faef2",
+    "after": "486c97d43be379807ab4cf06d0b693241edfacab6216df4c7e0754daab99b4b1"
+  },
+  {
+    "path": "frontend/subscriptions/index.html",
+    "before": "1107c3da46ac498963a18eb9b192d1135c0a10ddf1ac6926e4674dc8f2669ba2",
+    "after": "1392c11c00e465ff0214931f12066d0b493bf57724069a868878b6a1ef832a19"
+  }
+]
