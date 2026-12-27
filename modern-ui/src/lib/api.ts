@@ -25,14 +25,14 @@ export async function login(email:string,password:string):Promise<Session>{
  const memberships=(r.memberships??[]).filter(m=>m.status==='ACTIVE'&&['OWNER','MANAGER','CASHIER','WAITER','CHEF','INVENTORY_MANAGER'].includes(m.role??''));
  const first=memberships[0];
  // Staff outside the React workspaces go to their own verified legacy console.
- if(!first||!['OWNER','MANAGER','CASHIER','WAITER','CHEF'].includes(first.role??'')){
+ if(!first||!['OWNER','MANAGER','CASHIER','WAITER','CHEF','INVENTORY_MANAGER'].includes(first.role??'')){
    const gate=(window as unknown as {RoleAccess?:{fromLogin:(data:unknown)=>Promise<unknown>;navigate:(s:unknown)=>void}}).RoleAccess;
    if(!gate)throw new Error('Role routing unavailable. Sign in from the main portal.');
    gate.navigate(await gate.fromLogin(r));
    throw new Error('Opening your assigned workspace…');
  }
 
- return {token:r.accessToken,user:r.user??null,memberships:memberships.filter(m=>['OWNER','MANAGER','CASHIER','WAITER','CHEF'].includes(m.role??''))}
+ return {token:r.accessToken,user:r.user??null,memberships:memberships.filter(m=>['OWNER','MANAGER','CASHIER','WAITER','CHEF','INVENTORY_MANAGER'].includes(m.role??''))}
 }
 export function get<T>(path:string,session:Session,restaurantId:string,signal?:AbortSignal){
  return json<T>(path,{method:'GET',signal,headers:{Accept:'application/json',Authorization:'Bearer '+session.token,'X-Restaurant-Id':restaurantId}})

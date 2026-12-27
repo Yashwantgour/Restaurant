@@ -10,6 +10,7 @@ import {Dialog,DialogContent,DialogTitle,DialogDescription} from './components/u
 import {Status} from './components/Status'
 import {Metric} from './components/Metric'
 import {DataTable} from './components/DataTable'
+const InventoryConsole=lazy(()=>import('./components/InventoryConsole').then(m=>({default:m.InventoryConsole})))
 const CashierConsole=lazy(()=>import('./components/CashierConsole').then(m=>({default:m.CashierConsole})))
 const KitchenConsole=lazy(()=>import('./components/KitchenConsole').then(m=>({default:m.KitchenConsole})))
 const WaiterConsole=lazy(()=>import('./components/WaiterConsole').then(m=>({default:m.WaiterConsole})))
@@ -159,8 +160,9 @@ function AuthorizedWorkspace(props:Parameters<typeof Workspace>[0]){
  })
  const ctx=check.data?.tenantContext
  if(check.isPending)return <div className="p-8" role="status">Verifying workspace access…</div>
- if(check.isError||!ctx||String(ctx.restaurantId)!==id||ctx.role!==membership.role||!['OWNER','MANAGER','CASHIER','WAITER','CHEF'].includes(ctx.role??'')||!Array.isArray(ctx.permissions))
+ if(check.isError||!ctx||String(ctx.restaurantId)!==id||ctx.role!==membership.role||!['OWNER','MANAGER','CASHIER','WAITER','CHEF','INVENTORY_MANAGER'].includes(ctx.role??'')||!Array.isArray(ctx.permissions))
   return <div className="p-8" role="alert">Workspace access denied or changed. Sign in again with your assigned role. <Button onClick={onSignOut}>Sign out</Button></div>
+ if(ctx.role==='INVENTORY_MANAGER')return <Suspense fallback={<div role="status" className="p-8">Loading Inventory Console…</div>}><InventoryConsole {...props} tenant={ctx} restaurant={check.data?.restaurant}/></Suspense>
  if(ctx.role==='CASHIER')return <Suspense fallback={<div role="status" className="p-8">Loading Cashier Console…</div>}><CashierConsole {...props} tenant={ctx} restaurant={check.data?.restaurant}/></Suspense>
  if(ctx.role==='CHEF')return <Suspense fallback={<div role="status" className="p-8">Loading Kitchen Display…</div>}><KitchenConsole {...props} tenant={ctx} restaurant={check.data?.restaurant}/></Suspense>
  if(ctx.role==='WAITER')return <Suspense fallback={<div role="status" className="p-8">Loading Waiter Console…</div>}><WaiterConsole {...props} tenant={ctx} restaurant={check.data?.restaurant}/></Suspense>
