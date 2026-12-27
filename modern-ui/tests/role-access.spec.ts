@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test'
 
-for(const [role,dest] of [['WAITER','waiter'],['CHEF','kitchen'],['INVENTORY_MANAGER','inventory']] as const){
+for(const [role,dest] of [['CHEF','kitchen'],['INVENTORY_MANAGER','inventory']] as const){
  test('React login redirects '+role+' to assigned legacy workspace',async({page})=>{
   await page.route('**/api/v1/auth/login',r=>r.fulfill({json:{accessToken:'qa-token',user:{name:'QA Staff'},memberships:[{restaurantId:1,status:'ACTIVE',role}]}}))
   await page.route('**/api/v1/restaurants/current',r=>r.fulfill({json:{tenantContext:{restaurantId:1,role,permissions:[]}}}))

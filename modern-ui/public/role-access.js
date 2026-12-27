@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   const homes=Object.freeze({OWNER:'/owner/',MANAGER:'/manager/',WAITER:'/waiter/',CHEF:'/kitchen/',CASHIER:'/cashier/',INVENTORY_MANAGER:'/inventory/',SUPER_ADMIN:'/admin/'});
-  const allowed=Object.freeze({OWNER:['owner','waiter','kitchen','cashier','inventory','reports','subscriptions','modern'],MANAGER:['manager','waiter','reports','modern'],WAITER:['waiter'],CHEF:['kitchen'],CASHIER:['cashier','modern'],INVENTORY_MANAGER:['inventory'],SUPER_ADMIN:['admin']});
+  const allowed=Object.freeze({OWNER:['owner','waiter','kitchen','cashier','inventory','reports','subscriptions','modern'],MANAGER:['manager','waiter','reports','modern'],WAITER:['waiter','modern'],CHEF:['kitchen'],CASHIER:['cashier','modern'],INVENTORY_MANAGER:['inventory'],SUPER_ADMIN:['admin']});
   const key='rc.role.session.v1';
   const page=()=>location.pathname.split('/').filter(Boolean)[0]||'';
   const home=role=>homes[role]||'/';
