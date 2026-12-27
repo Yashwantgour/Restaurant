@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base{
+ :root{--background:150 16% 96%;--foreground:158 24% 15%;--card:0 0% 100%;--muted:150 18% 93%;--muted-foreground:150 10% 39%;--border:150 16% 87%;--primary:155 68% 27%;--primary-foreground:0 0% 100%;--accent:151 35% 91%;--destructive:354 55% 43%;--ring:155 55% 35%;--radius:.7rem;color-scheme:light}
+ .dark{--background:159 20% 9%;--foreground:150 19% 94%;--card:155 19% 13%;--muted:154 18% 18%;--muted-foreground:150 12% 70%;--border:153 14% 23%;--primary:154 54% 36%;--primary-foreground:0 0% 100%;--accent:153 29% 22%;--destructive:354 48% 47%;--ring:155 60% 55%;color-scheme:dark}
+ *{@apply border-border;box-sizing:border-box}
+ body{@apply bg-background text-foreground antialiased;min-width:320px;margin:0;font-family:Inter,"Segoe UI",system-ui,-apple-system,sans-serif}
+ button,a,select,input,summary{touch-action:manipulation}
+ a,button,input,select{outline-offset:3px}
+ :focus-visible{outline:3px solid hsl(var(--ring))}
+}
+@layer components{
+ .sidebar{background:#112820;color:#d2e4db}
+ .sidebar-link{@apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-left w-full}
+ .sidebar-link:hover{background:#ffffff12}
+ .sidebar-link.active{background:#d7f9e41c;color:#fff;box-shadow:inset 3px 0 #8bdbab}
+ .select{@apply h-10 rounded-lg border border-border bg-card text-sm px-3 min-w-0 max-w-full}
+ .table-scroll{@apply overflow-x-auto rounded-lg border border-border}
+ .table-scroll th{@apply bg-muted text-muted-foreground text-left text-xs font-semibold uppercase tracking-wide px-3 py-2.5 whitespace-nowrap}
+ .table-scroll td{@apply px-3 py-3 text-sm border-b border-border align-middle}
+ .table-scroll tr:last-child td{@apply border-b-0}
+ .table-scroll tbody tr:hover{@apply bg-muted/60}
+ .status{@apply inline-flex rounded-md px-2 py-1 font-semibold text-xs whitespace-nowrap}
+ .status-good{@apply bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200}
+ .status-warn{@apply bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200}
+ .status-bad{@apply bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200}
+ .status-neutral{@apply bg-muted text-muted-foreground}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

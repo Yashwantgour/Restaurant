@@ -1,0 +1,27 @@
+import {test,expect,type Page} from '@playwright/test'
+async function fixture(page:Page,role='OWNER'){
+ await page.route('**/api/v1/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname.slice('/api/v1'.length),tenant=req.headers()['x-restaurant-id']
+  const response=(json:object,status=200)=>route.fulfill({status,json})
+  if(path==='/auth/login'&&req.method()==='POST')return response({accessToken:'mock-test-token',user:{name:'Test Owner'},memberships:[{restaurantId:1,restaurantName:'Test restaurant',status:'ACTIVE',role},{restaurantId:2,restaurantName:'Second restaurant',status:'ACTIVE',role:'CASHIER'}]})
+  if(req.method()!=='GET'||!tenant||req.headers().authorization!=='Bearer mock-test-token')return response({error:{message:'Not authorized'}},403)
+  const orders=[{orderId:10,orderNumber:'ORDER-001',status:'COMPLETED',paymentStatus:'PAID',tableName:'T-01',currency:'INR',totalAmount:'63.00',createdAt:'2026-12-26T05:45:00Z'},{orderId:11,orderNumber:'ORDER-002',status:'CANCELLED',paymentStatus:'UNPAID',currency:'INR',totalAmount:'30.00'}]
+  const data:Record<string,object>={'/restaurants/current':{restaurant:{restaurantId:1,restaurantName:'Test restaurant',currency:'INR',plan:{name:'Pro'}}},'/orders':{orders},'/billing/orders':{orders:tenant==='2'?[]:orders},'/menu':{categories:[{categoryId:1,name:'Starters',items:[{itemId:1,name:'Samosa',price:'30.00',availabilityStatus:'AVAILABLE'},{itemId:2,name:'Paneer Tikka',price:'180.00',availabilityStatus:'AVAILABLE'}]}]},'/employees':{employees:[{memberId:1,name:'Test Owner',email:'owner@example.test',role:'OWNER',status:'ACTIVE'}]},'/tables':{tables:[{tableId:1,tableName:'T-01',capacity:4,status:'ACTIVE',hasQrCode:true}]},'/subscriptions/current':{subscription:{usage:{menuItemsUsed:2,maxMenuItems:1000,employeesUsed:1,maxEmployees:50,tablesUsed:1,maxTables:100}}},'/payments':{payments:[{paymentId:3,orderId:10,orderNumber:'ORDER-001',invoiceId:5,method:'CASH',provider:'MANUAL',status:'SUCCEEDED',currency:'INR',amount:'63.00'}]},'/billing/orders/10/invoice':{invoice:{invoiceId:5,invoiceNumber:'INV-005',orderId:10,orderNumber:'ORDER-001',status:'PAID',currency:'INR',totalAmount:'63.00',items:[{quantity:2,itemName:'Samosa',lineTotal:'60.00'}]}},'/billing/refund-requests':{requests:[]}}
+  return data[path]?response(data[path]):response({error:{message:'Unknown fixture'}},404)
+ })
+ await page.goto('/modern/');await page.getByLabel('Email').fill('owner@example.test');await page.getByLabel('Password').fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click()
+}
+test('owner dashboard, table search, palette, theme',async({page})=>{
+ await fixture(page);await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();await expect(page.getByRole('img',{name:/Loaded order status/})).toBeVisible();await expect(page.getByText('2 / 1000')).toBeVisible();await page.getByRole('button',{name:'Reset layout'}).click()
+ await page.getByRole('button',{name:'Menu catalog',exact:true}).first().click();await expect(page.getByText('Samosa',{exact:true})).toBeVisible();await page.getByLabel('Search Menu items').fill('paneer');await expect(page.getByText('Paneer Tikka')).toBeVisible();await expect(page.getByText('Samosa',{exact:true})).toHaveCount(0)
+ await page.keyboard.press('Control+k');await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('textbox',{name:'Search workspace pages'}).fill('payment history');await page.getByRole('dialog').getByRole('button',{name:'Payment history'}).click();await expect(page.getByRole('heading',{name:'Payment history'})).toBeVisible()
+ const before=await page.locator('html').getAttribute('class');await page.getByRole('button',{name:/Switch to .* theme/}).click();expect(await page.locator('html').getAttribute('class')).not.toBe(before)
+})
+test('cashier read-only invoice, tenant isolation, sign-out',async({page})=>{
+ await fixture(page,'CASHIER');await expect(page.getByRole('heading',{name:'Checkout queue',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Overview',exact:true})).toHaveCount(0)
+ await page.getByRole('button',{name:'Payment history',exact:true}).click();await page.getByRole('button',{name:'View invoice'}).click();await expect(page.getByRole('dialog')).toContainText('INV-005');await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0)
+ await page.getByLabel('Restaurant workspace').selectOption('2');await page.getByRole('button',{name:'Checkout queue',exact:true}).click();await expect(page.getByText('No matching records.')).toBeVisible();await page.getByRole('button',{name:'Sign out',exact:true}).last().click();await expect(page.getByRole('heading',{name:'Sign in to your workspace'})).toBeVisible();expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('mock-test-token')
+})
+test('mobile navigation does not overflow page',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await fixture(page);await page.getByRole('button',{name:'Open menu'}).click();await page.getByRole('dialog').getByRole('button',{name:'Orders',exact:true}).click();await expect(page.getByRole('heading',{name:'Orders',exact:true})).toBeVisible();await expect(page.getByText('ORDER-001',{exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})

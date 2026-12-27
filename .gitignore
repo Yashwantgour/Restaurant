@@ -55,3 +55,10 @@ coverage/
 # Local temporary files
 *.tmp
 *.bak
+
+# Modern React generated output
+/modern-ui/dist/
+/modern-ui/storybook-static/
+/modern-ui/test-results/
+/modern-ui/playwright-report/
+/modern-ui/.storybook-cache/
