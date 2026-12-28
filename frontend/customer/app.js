@@ -1,3 +1,21 @@
+// Phase 10: use the existing credential-scrubbing customer landing hook.
+(() => {
+  if (new URL(location.href).searchParams.get("legacy") === "1") return;
+  let done = false;
+  const forward = landing => {
+    if (done) return;
+    done = true;
+    const target = new URL("/modern/", location.origin);
+    target.searchParams.set("customer", "1");
+    if (landing?.slug) target.searchParams.set("slug", landing.slug);
+    if (landing?.expectsQr) target.hash = new URLSearchParams({qr: landing.qr || ""}).toString();
+    location.replace(target.pathname + target.search + target.hash);
+  };
+  if (typeof window.startCustomerLanding !== "function") throw new Error("Customer landing hook missing.");
+  window.startCustomerLanding(forward);
+  if (!done) forward({slug: new URL(location.href).searchParams.get("slug") || ""});
+})();
+if (new URL(location.href).searchParams.get("legacy") === "1") {
 (() => {
   const esc = (s) =>
     String(s ?? "")
@@ -662,3 +680,5 @@
   delete window.startCustomerLanding;
   startLanding(loadByParams);
 })();
+
+}

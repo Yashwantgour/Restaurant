@@ -1,0 +1,9 @@
+import {ApiError} from './api'
+import {parseMenu,parseQr,parseSession,parseOrder,placed,type Pending,type Order,type Dining,type Table} from './customer-model'
+async function request(path:string,headers:Record<string,string>={},body?:unknown,signal?:AbortSignal):Promise<unknown>{const r=await fetch('/api/v1/public'+path,{method:body===undefined?'GET':'POST',headers:{Accept:'application/json',...headers,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});const data=await r.json().catch(()=>null);if(!r.ok)throw new ApiError(data?.error?.message||'Request failed ('+r.status+').',r.status,data?.error?.code);if(!data||typeof data!=='object')throw Error('Invalid server response.');return data}
+const restaurant=(s:string)=>'/restaurants/'+encodeURIComponent(s)
+export const validateQr=async(qr:string,s:string,signal?:AbortSignal)=>parseQr(await request('/qr/validate',{'X-QR-Token':qr},undefined,signal),s)
+export const fetchMenu=async(s:string,signal?:AbortSignal)=>parseMenu(await request(restaurant(s)+'/menu',{},undefined,signal),s)
+export const openSession=async(s:string,qr:string,t:Table,signal?:AbortSignal)=>parseSession(await request(restaurant(s)+'/table-session',{'X-QR-Token':qr},{},signal),t)
+export const submitOrder=async(p:Pending)=>placed(await request(restaurant(p.slug)+'/orders',{'Idempotency-Key':p.key,...(p.qr?{'X-QR-Token':p.qr,'X-Order-Recovery-Token':p.recovery}:{})},p.body),p)
+export const trackOrder=async(d:Dining,o:Order,signal?:AbortSignal)=>parseOrder(await request(restaurant(d.slug)+'/orders/'+o.orderId,{'X-Session-Token':d.sessionToken},undefined,signal),{tableName:d.table.tableName,expected:{restaurantId:o.restaurantId,sessionId:o.sessionId},orderId:o.orderId,orderNumber:o.orderNumber})

@@ -1,1 +1,10 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="color-scheme" content="light dark"/><title>RestroCloud | Ultra React</title></head><body><div id="root"></div><script src="/modern/role-access.js"></script><script type="module" src="/src/main.tsx"></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="color-scheme" content="light dark"/><meta name="referrer" content="no-referrer"/>
+<script>
+(() => {
+ const u=new URL(location.href);if(u.searchParams.get("customer")!=="1")return;
+ const f=new URLSearchParams(u.hash.slice(1)),slug=u.searchParams.get("slug")||f.get("slug")||"",qr=f.has("qr")?f.get("qr"):u.searchParams.get("qr")??u.searchParams.get("token");
+ window.__customerLanding={slug,qr:qr||"",expectsQr:qr!==null};
+ for(const k of ["qr","token","qrToken","sessionToken","recoveryToken"])u.searchParams.delete(k);
+ u.hash="";if(slug)u.searchParams.set("slug",slug);history.replaceState(null,"",u.pathname+u.search);
+})();
+</script><title>RestroCloud | Ultra React</title></head><body><div id="root"></div><script src="/modern/role-access.js"></script><script type="module" src="/src/main.tsx"></script></body></html>
